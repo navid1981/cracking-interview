@@ -616,6 +616,11 @@ async fn get_chrome_tabs() -> Result<Vec<chrome::ChromeTab>, String> {
 }
 
 #[tauri::command]
+async fn get_active_chrome_tabs(window_id: Option<i64>) -> Result<Vec<chrome::active_tab::ActiveTab>, String> {
+    chrome::active_tab::get_active_tabs(window_id).await
+}
+
+#[tauri::command]
 async fn get_cdp_status() -> Result<String, String> {
     Ok(chrome::get_cdp_status().await)
 }
@@ -1979,6 +1984,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_chrome_tabs,
+            get_active_chrome_tabs,
             get_cdp_status,
             open_chrome_cdp,
             get_chrome_connection_mode,

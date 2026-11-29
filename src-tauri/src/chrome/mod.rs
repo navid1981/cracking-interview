@@ -2,6 +2,7 @@
 // Supports HTTP mode (--remote-debugging-port) and persistent WS mode
 // (chrome://inspect/#remote-debugging toggle — ONE connection, never re-prompted).
 pub mod launcher;
+pub mod active_tab;
 
 use serde::{Deserialize, Serialize};
 
@@ -616,7 +617,7 @@ pub fn fit_image_bytes(bytes: Vec<u8>, max_bytes: usize) -> Result<Vec<u8>, Stri
 type TabWsStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// One CDP connection to a tab for several commands in a row.
-enum TabSession {
+pub(crate) enum TabSession {
     Ws {
         handle: launcher::WsBrowserHandle,
         session_id: String,
@@ -629,7 +630,7 @@ enum TabSession {
 }
 
 impl TabSession {
-    async fn open(tab_id: &str) -> Result<Self, String> {
+    pub(crate) async fn open(tab_id: &str) -> Result<Self, String> {
         if let Some(handle) = get_ws_browser_handle() {
             let attach = handle
                 .send("Target.attachToTarget", serde_json::json!({"targetId": tab_id, "flatten": true}))
@@ -662,7 +663,17 @@ impl TabSession {
     }
 
     /// Sends a command and returns its `result` object.
-    async fn call(&mut self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    /// Ends the session. In WS mode this detaches from the target so sessions don't pile up
+    /// on the shared browser connection; in HTTP mode dropping the socket is enough.
+    pub(crate) async fn close(self) {
+        if let TabSession::Ws { handle, session_id } = self {
+            let _ = handle
+                .send("Target.detachFromTarget", serde_json::json!({"sessionId": session_id}))
+                .await;
+        }
+    }
+
+    pub(crate) async fn call(&mut self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
         let fut = async {
             match self {
                 TabSession::Ws { handle, session_id } => {
