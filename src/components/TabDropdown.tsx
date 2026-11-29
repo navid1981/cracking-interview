@@ -8,6 +8,8 @@ interface ChromeTab {
   title: string;
   tab_type: string;
   thumbnail?: string;
+  window_id?: number;
+  visible?: boolean;
 }
 
 interface DisplayInfo {

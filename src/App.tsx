@@ -44,6 +44,8 @@ interface ChromeTab {
   title: string;
   tab_type: string;
   thumbnail?: string; // Base64 data URL
+  window_id?: number; // Chrome window this tab is the active tab of
+  visible?: boolean;  // false = window minimized/hidden (last known active tab)
 }
 
 interface DisplayInfo {
@@ -86,6 +88,17 @@ function isAudio(source: InputSource): source is AudioSource {
 function pickDefaultSource(sources: InputSource[]): InputSource | null {
   const displays = sources.filter(isDisplay);
   return displays.find(d => d.is_main) ?? displays[0] ?? sources[0] ?? null;
+}
+
+const CHROME_HIDDEN_MESSAGE = '❌ Chrome window is minimized or hidden. Bring it back on screen and try again.';
+
+/**
+ * The selected Chrome tab, replaced by its window's current active tab. Returns `undefined`
+ * when the window is gone (caller falls back to the default source).
+ */
+function activeTabForSelection(selected: ChromeTab, activeTabs: ChromeTab[]): ChromeTab | undefined {
+  return activeTabs.find(t => t.id === selected.id)
+    ?? (selected.window_id !== undefined ? activeTabs.find(t => t.window_id === selected.window_id) : undefined);
 }
 
 // Matches the "requires pro subscription" rule in messageActions, which adds the Upgrade button.
@@ -460,7 +473,7 @@ function App() {
     quietRefreshInFlightRef.current = true;
     try {
       const tabs = await Promise.race([
-        invoke<ChromeTab[]>('get_chrome_tabs'),
+        invoke<ChromeTab[]>('get_active_chrome_tabs', { windowId: null }),
         new Promise<ChromeTab[]>((_, reject) => setTimeout(() => reject('timeout'), 5000)),
       ]);
       const previousTabs = new Map(
@@ -485,7 +498,8 @@ function App() {
 
       const changed = merged.length !== previousTabs.size || merged.some(t => {
         const p = previousTabs.get(t.id);
-        return !p || p.url !== t.url || p.title !== t.title || p.thumbnail !== t.thumbnail;
+        return !p || p.url !== t.url || p.title !== t.title || p.thumbnail !== t.thumbnail
+          || p.visible !== t.visible || p.window_id !== t.window_id;
       });
       if (!changed || !cdpReadyRef.current) return;
 
@@ -495,10 +509,10 @@ function App() {
 
       const selected = selectedTabRef.current;
       if (selected && isChromeTab(selected)) {
-        const updated = merged.find(t => t.id === selected.id);
+        const updated = activeTabForSelection(selected, merged);
         if (updated) {
           setSelectedTab(updated);
-          if (updated.title !== selected.title) {
+          if (updated.id !== selected.id || updated.title !== selected.title) {
             const title = decodeHtmlEntities(updated.title?.trim() || updated.url);
             setMessage(prev => prev.startsWith('Selected: ') ? `Selected: ${title}` : prev);
           }
@@ -1728,7 +1742,7 @@ function App() {
       if (cdpReady) {
         try {
           chromeTabs = await Promise.race([
-            invoke<ChromeTab[]>('get_chrome_tabs'),
+            invoke<ChromeTab[]>('get_active_chrome_tabs', { windowId: null }),
             new Promise<ChromeTab[]>((_, reject) => setTimeout(() => reject('timeout'), 8000)),
           ]);
         } catch {
@@ -1761,9 +1775,14 @@ function App() {
       const combined: InputSource[] = [...chromeTabs, ...displaysWithThumbnails, audioSource];
       setAllSources(combined);
       
-      const currentSelection = selectedTab ? combined.find(s => s.id === selectedTab.id) : undefined;
+      const currentSelection = !selectedTab ? undefined
+        : isChromeTab(selectedTab) ? activeTabForSelection(selectedTab, chromeTabs)
+        : combined.find(s => s.id === selectedTab.id);
       if (currentSelection) {
         setSelectedTab(currentSelection);
+        if (currentSelection.id !== selectedTab!.id && isChromeTab(currentSelection)) {
+          setMessage(`Selected: ${decodeHtmlEntities(currentSelection.title?.trim() || currentSelection.url)}`);
+        }
       }
       // If selected tab is no longer in the list, select first available source
       else if (selectedTab) {
@@ -1794,17 +1813,22 @@ function App() {
     
     let sourceToUse = selectedTab ?? pickDefaultSource(allSources);
 
-    // The tab may have navigated since the list was last refreshed; use its current URL/title.
+    // The user may have switched tabs (or the tab navigated) since the list was refreshed:
+    // re-resolve the active tab of the selected tab's window right before sending anything.
     if (sourceToUse && isChromeTab(sourceToUse) && cdpReady) {
+      const selected: ChromeTab = sourceToUse;
       try {
         const tabs = await Promise.race([
-          invoke<ChromeTab[]>('get_chrome_tabs'),
+          invoke<ChromeTab[]>('get_active_chrome_tabs', { windowId: selected.window_id ?? null }),
           new Promise<ChromeTab[]>((_, reject) => setTimeout(() => reject('timeout'), 2000)),
         ]);
-        const current = tabs.find(t => t.id === sourceToUse!.id);
+        const current = activeTabForSelection(selected, tabs);
         if (current) {
-          sourceToUse = { ...current, thumbnail: sourceToUse.thumbnail };
+          sourceToUse = { ...current, thumbnail: current.id === selected.id ? selected.thumbnail : undefined };
           setSelectedTab(sourceToUse);
+          if (current.id !== selected.id) {
+            setMessage(`Selected: ${decodeHtmlEntities(current.title?.trim() || current.url)}`);
+          }
         }
       } catch {
         // Fall back to the cached tab info.
@@ -1959,10 +1983,13 @@ function App() {
         // Chrome tab - screenshot mode
         setSolveFlowType('screenshot');
         setSolvePhase('screenshot');
+        if ((sourceToUse as ChromeTab).visible === false) {
+          setSolvePhase('error');
+          setMessage(CHROME_HIDDEN_MESSAGE);
+          return;
+        }
         setMessage('📸 Taking screenshot...');
-        await invoke('activate_tab', { tabId: sourceToUse.id });
-        await new Promise(resolve => setTimeout(resolve, 500));
-        
+
         const screenshotPath = await invoke<string>('capture_tab_screenshot', { 
           tabId: sourceToUse.id 
         });
@@ -2017,7 +2044,6 @@ function App() {
         // Chrome tab - text mode
         setSolvePhase('extract');
         setMessage('📝 Extracting text...');
-        await invoke('activate_tab', { tabId: sourceToUse.id });
 
         // The extraction script itself waits (max 300ms) for the page to settle.
         const tabId = sourceToUse.id;
@@ -2038,6 +2064,8 @@ function App() {
           for (const path of pageImages) if (path) imagePaths.push(path);
           if (pageImages.some(path => !path)) wantScreenshot = true;
         }
+        // A hidden window (minimized) can't be captured; send the text and images without it.
+        if (wantScreenshot && (sourceToUse as ChromeTab).visible === false) wantScreenshot = false;
         if (wantScreenshot && imagePaths.length < MAX_QUESTION_IMAGES) {
           setMessage(isWhiteboard(extraction) ? '🖼️ Whiteboard detected — capturing the visible area...' : '📸 Capturing the page...');
           if (extraction.drawn.length > 0) {
