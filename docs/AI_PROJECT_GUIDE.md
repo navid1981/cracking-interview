@@ -384,10 +384,10 @@ Frontend (`src/App.tsx`):
 
 Backend:
 
-- `get_active_chrome_tabs(window_id?)` → `chrome::active_tab::get_active_tabs()`: lists page targets (`chrome::get_all_tabs()`), then probes each tab **concurrently** (1500 ms timeout each) for its window (`Browser.getWindowForTarget`) and `document.visibilityState`. Returns **one tab per Chrome window** — the visible one. Read-only: never activates/focuses/scrolls a tab.
+- `get_active_chrome_tabs(window_id?)` → `chrome::active_tab::get_active_tabs()`: lists page targets (`chrome::get_all_tabs()`), asks the **browser process** for each tab's window (`Browser.getWindowForTarget` on the browser connection — no attach, so frozen tabs can't stall it), then reads `document.visibilityState` of each tab in its own spawned task (1500 ms timeout; the session is always detached, even if the caller stopped waiting). It returns as soon as every window has a visible tab, so a frozen background tab doesn't add latency. Returns **one tab per Chrome window** — the visible one. Read-only: never activates/focuses/scrolls a tab.
   - Window with no visible tab (minimized/occluded): returns the last tab seen visible in that window (`LAST_KNOWN`), else its first tab, with `visible: false`. Failed/timed-out probes count as not visible.
-  - `window_id` given: tabs already known to be in other windows are skipped (pre-send re-check stays ~5–40 ms).
-  - Pure selection logic: `pick_active_per_window()` (unit-tested). Live check: `CDP_TEST_PORT=<port> cargo test live_active_tabs -- --ignored --nocapture`.
+  - `window_id` given: only that window's tabs get the visibility check (pre-send re-check measured ~8 ms).
+  - Pure logic: `pick_active_per_window()` and `collect_visibility()` (unit-tested). Live check: `CDP_TEST_PORT=<port> cargo test live_active_tabs -- --ignored --nocapture`.
 - Input Source therefore lists only the active Chrome tab of each window (plus displays and Audio). `get_chrome_tabs` (all tabs) still exists but the UI no longer uses it.
 - thumbnails/screenshots are produced through CDP WebSocket per tab
 
@@ -396,9 +396,10 @@ Backend:
 Frontend:
 
 - Pre-send re-check (see "Automatic Tab Refresh"), then — no `activate_tab`, the tab is already the visible one
+- Chrome tab with `visible === false` (window minimized/hidden, tab is only last-known or guessed) → same "Chrome window is minimized or hidden…" error as screenshot mode; nothing is sent
 - `extract_tab_text(tabId)` → `TabExtraction` (`extract.js`; waits up to 300ms for the page to settle)
 - If `extraction.images` is non-empty: `get_tab_images(tabId, urls)` → temp file paths (null where unavailable)
-- If `needsTabScreenshot(extraction)` or an image failed: optional `scroll_drawing_into_view(tabId, extraction.drawn[0])`, then `capture_tab_screenshot(tabId)` (skipped when the tab's window is hidden, `visible === false`)
+- If `needsTabScreenshot(extraction)` or an image failed: optional `scroll_drawing_into_view(tabId, extraction.drawn[0])`, then `capture_tab_screenshot(tabId)`
 - `buildPrompt(template, language, extraction.text)`
 - No pictures: `query_ai_via_proxy(prompt, model, accessToken, sourceUrl)` (proxy users) or `query_ai(prompt, config, sourceUrl)` (BYO API key users)
 - With pictures (max 4): `query_ai_via_proxy_with_image(prompt, imagePaths, …)` or `query_ai_with_image(prompt, imagePaths, …)`

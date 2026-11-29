@@ -23,7 +23,7 @@ pub struct ChromeTab {
     pub tab_type: String,
 }
 
-fn cdp_http_base() -> String {
+pub(crate) fn cdp_http_base() -> String {
     format!("http://localhost:{}", get_cdp_port())
 }
 
@@ -642,7 +642,6 @@ impl TabSession {
             return Ok(TabSession::Ws { handle, session_id });
         }
 
-        use futures_util::StreamExt;
         let tabs: Vec<serde_json::Value> = reqwest::get(&format!("{}/json/list", cdp_http_base()))
             .await
             .map_err(|e| format!("Get tabs: {}", e))?
@@ -655,7 +654,13 @@ impl TabSession {
             .and_then(|t| t["webSocketDebuggerUrl"].as_str())
             .ok_or("Tab not found")?
             .to_string();
-        let (ws, _) = tokio_tungstenite::connect_async(&ws_url)
+        Self::open_ws_url(&ws_url).await
+    }
+
+    /// HTTP mode: connect straight to a known `webSocketDebuggerUrl` (skips the `/json/list` fetch).
+    pub(crate) async fn open_ws_url(ws_url: &str) -> Result<Self, String> {
+        use futures_util::StreamExt;
+        let (ws, _) = tokio_tungstenite::connect_async(ws_url)
             .await
             .map_err(|e| format!("WS: {}", e))?;
         let (write, read) = ws.split();

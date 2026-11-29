@@ -6,14 +6,14 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 use super::{ChromeTab, TabSession};
+use futures_util::{SinkExt, StreamExt};
+use tokio::sync::mpsc;
 
 const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
 
 lazy_static::lazy_static! {
     /// window id -> id of the tab last seen visible in it (fallback for minimized windows).
     static ref LAST_KNOWN: std::sync::Mutex<HashMap<i64, String>> = std::sync::Mutex::new(HashMap::new());
-    /// tab id -> window id from earlier probes; lets a window-filtered call skip other windows.
-    static ref TAB_WINDOWS: std::sync::Mutex<HashMap<String, i64>> = std::sync::Mutex::new(HashMap::new());
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -27,7 +27,7 @@ pub struct ActiveTab {
     pub visible: bool,
 }
 
-/// Result of probing one tab. `window_id: None` means the probe failed or timed out.
+/// Result of probing one tab. `window_id: None` means the window lookup failed.
 pub struct Probe {
     pub tab: ChromeTab,
     pub window_id: Option<i64>,
@@ -74,70 +74,145 @@ pub fn pick_active_per_window(probes: Vec<Probe>, last_known: &mut HashMap<i64, 
     out
 }
 
-async fn probe_tab(tab: ChromeTab) -> Probe {
-    let id = tab.id.clone();
-    let result = tokio::time::timeout(PROBE_TIMEOUT, async {
-        let mut session = TabSession::open(&id).await?;
-        let res = async {
-            let window = session
-                .call("Browser.getWindowForTarget", serde_json::json!({"targetId": id}))
-                .await?;
-            let window_id = window["windowId"].as_i64().ok_or("No windowId")?;
-            let vis = session
-                .call(
-                    "Runtime.evaluate",
-                    serde_json::json!({"expression": "document.visibilityState", "returnByValue": true}),
+/// Window id of each tab, asked of the browser process (`Browser.getWindowForTarget` on the
+/// browser connection: no attach, so frozen/discarded tabs can't stall it).
+async fn window_ids(tab_ids: &[String]) -> HashMap<String, i64> {
+    if let Some(handle) = super::get_ws_browser_handle() {
+        let replies = futures_util::future::join_all(tab_ids.iter().map(|id| {
+            let handle = handle.clone();
+            async move {
+                let r = tokio::time::timeout(
+                    PROBE_TIMEOUT,
+                    handle.send("Browser.getWindowForTarget", serde_json::json!({"targetId": id})),
                 )
-                .await?;
-            Ok::<_, String>((window_id, vis["result"]["value"].as_str() == Some("visible")))
-        }
+                .await;
+                (id.clone(), r.ok().and_then(|r| r.ok()).and_then(|v| v["result"]["windowId"].as_i64()))
+            }
+        }))
         .await;
-        session.close().await;
-        res
-    })
-    .await;
-
-    match result {
-        Ok(Ok((window_id, visible))) => Probe { tab, window_id: Some(window_id), visible },
-        _ => Probe { tab, window_id: None, visible: false },
+        return replies.into_iter().filter_map(|(id, w)| w.map(|w| (id, w))).collect();
     }
+    tokio::time::timeout(PROBE_TIMEOUT, window_ids_http(tab_ids))
+        .await
+        .unwrap_or_default()
 }
 
-/// Active tab of every Chrome window, or only of `window_id` when given (tabs already known
-/// to be in other windows are not probed, which keeps the pre-send re-check fast).
+async fn window_ids_http(tab_ids: &[String]) -> HashMap<String, i64> {
+    let mut out = HashMap::new();
+    let Ok(resp) = reqwest::get(format!("{}/json/version", super::cdp_http_base())).await else { return out };
+    let Ok(ver) = resp.json::<serde_json::Value>().await else { return out };
+    let Some(url) = ver["webSocketDebuggerUrl"].as_str() else { return out };
+    let Ok((ws, _)) = tokio_tungstenite::connect_async(url).await else { return out };
+    let (mut write, mut read) = ws.split();
+    for (i, id) in tab_ids.iter().enumerate() {
+        let cmd = serde_json::json!({"id": i + 1, "method": "Browser.getWindowForTarget", "params": {"targetId": id}});
+        if write.send(tokio_tungstenite::tungstenite::Message::Text(cmd.to_string())).await.is_err() {
+            return out;
+        }
+    }
+    let mut pending = tab_ids.len();
+    while pending > 0 {
+        let Some(Ok(msg)) = read.next().await else { break };
+        let Ok(text) = msg.to_text() else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { continue };
+        let Some(i) = v["id"].as_u64() else { continue };
+        pending -= 1;
+        if let (Some(id), Some(w)) = (tab_ids.get(i as usize - 1), v["result"]["windowId"].as_i64()) {
+            out.insert(id.clone(), w);
+        }
+    }
+    let _ = write.close().await;
+    out
+}
+
+/// HTTP mode: tab id -> `webSocketDebuggerUrl`, from a single `/json/list` fetch.
+async fn tab_ws_urls() -> HashMap<String, String> {
+    let Ok(resp) = reqwest::get(format!("{}/json/list", super::cdp_http_base())).await else { return HashMap::new() };
+    let Ok(list) = resp.json::<Vec<serde_json::Value>>().await else { return HashMap::new() };
+    list.iter()
+        .filter_map(|t| Some((t["id"].as_str()?.to_string(), t["webSocketDebuggerUrl"].as_str()?.to_string())))
+        .collect()
+}
+
+/// Reads `document.visibilityState` of one tab. Runs as its own task so the session is always
+/// closed (detached in WS mode), even when the caller stopped waiting for it.
+async fn visibility_task(id: String, ws_url: Option<String>, tx: mpsc::UnboundedSender<(String, bool)>) {
+    let session = match ws_url {
+        Some(url) => tokio::time::timeout(PROBE_TIMEOUT, TabSession::open_ws_url(&url)).await,
+        None => tokio::time::timeout(PROBE_TIMEOUT, TabSession::open(&id)).await,
+    };
+    let Ok(Ok(mut session)) = session else {
+        let _ = tx.send((id, false));
+        return;
+    };
+    let vis = tokio::time::timeout(
+        PROBE_TIMEOUT,
+        session.call(
+            "Runtime.evaluate",
+            serde_json::json!({"expression": "document.visibilityState", "returnByValue": true}),
+        ),
+    )
+    .await;
+    session.close().await;
+    let visible = matches!(vis, Ok(Ok(v)) if v["result"]["value"].as_str() == Some("visible"));
+    let _ = tx.send((id, visible));
+}
+
+/// Gathers visibility reports until every window in `windows` (tab id -> window id) has a
+/// visible tab, all probes have reported (channel closed), or `deadline` passes. Tabs that
+/// never reported are absent from the result (treated as not visible).
+async fn collect_visibility(
+    windows: &HashMap<String, i64>,
+    mut rx: mpsc::UnboundedReceiver<(String, bool)>,
+    deadline: std::time::Duration,
+) -> HashMap<String, bool> {
+    let wanted: std::collections::HashSet<i64> = windows.values().copied().collect();
+    let mut satisfied = std::collections::HashSet::new();
+    let mut got = HashMap::new();
+    let _ = tokio::time::timeout(deadline, async {
+        while satisfied.len() < wanted.len() {
+            let Some((id, visible)) = rx.recv().await else { break };
+            if visible {
+                if let Some(w) = windows.get(&id) {
+                    satisfied.insert(*w);
+                }
+            }
+            got.insert(id, visible);
+        }
+    })
+    .await;
+    got
+}
+
+/// Active tab of every Chrome window, or only of `window_id` when given.
 pub async fn get_active_tabs(window_id: Option<i64>) -> Result<Vec<ActiveTab>, String> {
     let started = std::time::Instant::now();
     let tabs = super::get_all_tabs().await?;
-
-    let tabs: Vec<ChromeTab> = match window_id {
-        Some(w) => {
-            let known = TAB_WINDOWS.lock().unwrap();
-            tabs.into_iter()
-                .filter(|t| known.get(&t.id).map_or(true, |tw| *tw == w))
-                .collect()
-        }
-        None => tabs,
-    };
-
-    let n = tabs.len();
-    let probes = futures_util::future::join_all(tabs.into_iter().map(probe_tab)).await;
-
-    {
-        let mut known = TAB_WINDOWS.lock().unwrap();
-        if window_id.is_none() {
-            known.clear();
-        }
-        for p in &probes {
-            if let Some(w) = p.window_id {
-                known.insert(p.tab.id.clone(), w);
-            }
-        }
-    }
-
-    let mut out = pick_active_per_window(probes, &mut LAST_KNOWN.lock().unwrap());
+    let ids: Vec<String> = tabs.iter().map(|t| t.id.clone()).collect();
+    let mut windows = window_ids(&ids).await;
     if let Some(w) = window_id {
-        out.retain(|t| t.window_id == w);
+        windows.retain(|_, tw| *tw == w);
     }
+
+    let ws_urls = if super::get_ws_browser_handle().is_none() { tab_ws_urls().await } else { HashMap::new() };
+    let (tx, rx) = mpsc::unbounded_channel();
+    for id in windows.keys() {
+        tokio::spawn(visibility_task(id.clone(), ws_urls.get(id).cloned(), tx.clone()));
+    }
+    drop(tx);
+    // Probes time out at PROBE_TIMEOUT each (open + evaluate); small margin on top.
+    let visibility = collect_visibility(&windows, rx, PROBE_TIMEOUT * 2).await;
+
+    let n = windows.len();
+    let probes = tabs
+        .into_iter()
+        .filter_map(|tab| {
+            let w = *windows.get(&tab.id)?;
+            let visible = visibility.get(&tab.id).copied().unwrap_or(false);
+            Some(Probe { tab, window_id: Some(w), visible })
+        })
+        .collect();
+    let out = pick_active_per_window(probes, &mut LAST_KNOWN.lock().unwrap());
     println!("[active_tab] probed {} tabs in {} ms", n, started.elapsed().as_millis());
     Ok(out)
 }
@@ -223,6 +298,43 @@ mod tests {
         );
         assert_eq!(ids(&out), vec!["b"]);
         assert!(out[0].visible);
+    }
+
+    #[tokio::test]
+    async fn collect_returns_once_each_window_has_visible_tab() {
+        let windows = HashMap::from([("a".to_string(), 1), ("b".to_string(), 1), ("c".to_string(), 2)]);
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        tx.send(("a".to_string(), true)).unwrap();
+        tx.send(("c".to_string(), true)).unwrap();
+        // "b" never reports (frozen tab); tx stays alive.
+        let started = std::time::Instant::now();
+        let got = collect_visibility(&windows, rx, std::time::Duration::from_secs(5)).await;
+        assert!(started.elapsed() < std::time::Duration::from_millis(500));
+        assert_eq!(got, HashMap::from([("a".to_string(), true), ("c".to_string(), true)]));
+        drop(tx);
+    }
+
+    #[tokio::test]
+    async fn collect_waits_for_all_when_window_has_no_visible_tab() {
+        let windows = HashMap::from([("a".to_string(), 1), ("b".to_string(), 1)]);
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        tx.send(("a".to_string(), false)).unwrap();
+        tx.send(("b".to_string(), false)).unwrap();
+        drop(tx);
+        let got = collect_visibility(&windows, rx, std::time::Duration::from_secs(5)).await;
+        assert_eq!(got, HashMap::from([("a".to_string(), false), ("b".to_string(), false)]));
+    }
+
+    #[tokio::test]
+    async fn collect_stops_at_deadline() {
+        let windows = HashMap::from([("a".to_string(), 1)]);
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<(String, bool)>();
+        let started = std::time::Instant::now();
+        let got = collect_visibility(&windows, rx, std::time::Duration::from_millis(100)).await;
+        let took = started.elapsed();
+        assert!(took >= std::time::Duration::from_millis(100) && took < std::time::Duration::from_millis(400));
+        assert!(got.is_empty());
+        drop(tx);
     }
 
     /// Live check against a Chrome started with --remote-debugging-port=$CDP_TEST_PORT.

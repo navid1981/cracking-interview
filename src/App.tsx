@@ -1775,6 +1775,8 @@ function App() {
       const combined: InputSource[] = [...chromeTabs, ...displaysWithThumbnails, audioSource];
       setAllSources(combined);
       
+      // Read the selection now, not when this (slow) refresh started: a Solve may have switched it.
+      const selectedTab = selectedTabRef.current;
       const currentSelection = !selectedTab ? undefined
         : isChromeTab(selectedTab) ? activeTabForSelection(selectedTab, chromeTabs)
         : combined.find(s => s.id === selectedTab.id);
@@ -2042,6 +2044,12 @@ function App() {
         }
       } else {
         // Chrome tab - text mode
+        // Hidden window: the tab is only the last one seen there (or a guess), so don't send it.
+        if ((sourceToUse as ChromeTab).visible === false) {
+          setSolvePhase('error');
+          setMessage(CHROME_HIDDEN_MESSAGE);
+          return;
+        }
         setSolvePhase('extract');
         setMessage('📝 Extracting text...');
 
@@ -2064,8 +2072,6 @@ function App() {
           for (const path of pageImages) if (path) imagePaths.push(path);
           if (pageImages.some(path => !path)) wantScreenshot = true;
         }
-        // A hidden window (minimized) can't be captured; send the text and images without it.
-        if (wantScreenshot && (sourceToUse as ChromeTab).visible === false) wantScreenshot = false;
         if (wantScreenshot && imagePaths.length < MAX_QUESTION_IMAGES) {
           setMessage(isWhiteboard(extraction) ? '🖼️ Whiteboard detected — capturing the visible area...' : '📸 Capturing the page...');
           if (extraction.drawn.length > 0) {
