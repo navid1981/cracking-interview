@@ -224,4 +224,21 @@ mod tests {
         assert_eq!(ids(&out), vec!["b"]);
         assert!(out[0].visible);
     }
+
+    /// Live check against a Chrome started with --remote-debugging-port=$CDP_TEST_PORT.
+    /// Run: CDP_TEST_PORT=9555 cargo test live_active_tabs -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_active_tabs() {
+        let port: u16 = std::env::var("CDP_TEST_PORT").expect("CDP_TEST_PORT").parse().unwrap();
+        crate::chrome::launcher::set_cdp_port_for_test(port);
+        let all = get_active_tabs(None).await.unwrap();
+        println!("all windows: {:#?}", all);
+        assert!(!all.is_empty());
+        let w = all[0].window_id;
+        let one = get_active_tabs(Some(w)).await.unwrap();
+        println!("window {}: {:#?}", w, one);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].window_id, w);
+    }
 }

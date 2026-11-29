@@ -380,21 +380,25 @@ Frontend (`src/App.tsx`):
 
 - Poll CDP status: `get_cdp_status` every 3s
 - On refresh: `get_displays` + `get_display_thumbnail`
-- If CDP ready: `get_chrome_tabs` + `get_tab_thumbnail`
+- If CDP ready: `get_active_chrome_tabs` + `get_tab_thumbnail`
 
 Backend:
 
-- `get_chrome_tabs` → `chrome::get_all_tabs()` → `GET /json/list` filtered to `type == "page"`
+- `get_active_chrome_tabs(window_id?)` → `chrome::active_tab::get_active_tabs()`: lists page targets (`chrome::get_all_tabs()`), then probes each tab **concurrently** (1500 ms timeout each) for its window (`Browser.getWindowForTarget`) and `document.visibilityState`. Returns **one tab per Chrome window** — the visible one. Read-only: never activates/focuses/scrolls a tab.
+  - Window with no visible tab (minimized/occluded): returns the last tab seen visible in that window (`LAST_KNOWN`), else its first tab, with `visible: false`. Failed/timed-out probes count as not visible.
+  - `window_id` given: tabs already known to be in other windows are skipped (pre-send re-check stays ~5–40 ms).
+  - Pure selection logic: `pick_active_per_window()` (unit-tested). Live check: `CDP_TEST_PORT=<port> cargo test live_active_tabs -- --ignored --nocapture`.
+- Input Source therefore lists only the active Chrome tab of each window (plus displays and Audio). `get_chrome_tabs` (all tabs) still exists but the UI no longer uses it.
 - thumbnails/screenshots are produced through CDP WebSocket per tab
 
 ### B) Solve (text mode)
 
 Frontend:
 
-- `activate_tab(tabId)`
+- Pre-send re-check (see "Automatic Tab Refresh"), then — no `activate_tab`, the tab is already the visible one
 - `extract_tab_text(tabId)` → `TabExtraction` (`extract.js`; waits up to 300ms for the page to settle)
 - If `extraction.images` is non-empty: `get_tab_images(tabId, urls)` → temp file paths (null where unavailable)
-- If `needsTabScreenshot(extraction)` or an image failed: optional `scroll_drawing_into_view(tabId, extraction.drawn[0])`, then `capture_tab_screenshot(tabId)`
+- If `needsTabScreenshot(extraction)` or an image failed: optional `scroll_drawing_into_view(tabId, extraction.drawn[0])`, then `capture_tab_screenshot(tabId)` (skipped when the tab's window is hidden, `visible === false`)
 - `buildPrompt(template, language, extraction.text)`
 - No pictures: `query_ai_via_proxy(prompt, model, accessToken, sourceUrl)` (proxy users) or `query_ai(prompt, config, sourceUrl)` (BYO API key users)
 - With pictures (max 4): `query_ai_via_proxy_with_image(prompt, imagePaths, …)` or `query_ai_with_image(prompt, imagePaths, …)`
@@ -403,7 +407,7 @@ Frontend:
 
 Frontend:
 
-- `activate_tab(tabId)` (only for tab screenshot)
+- Chrome tab with `visible === false` (window minimized/hidden) → error "Chrome window is minimized or hidden…", window is never restored
 - `capture_tab_screenshot(tabId)` or `capture_display_screenshot(displayId)`
 - `buildPrompt(template, language)` (prompt without injected text)
 - `query_ai_via_proxy_with_image(prompt, imagePaths: [path], model, accessToken, sourceUrl)`
@@ -446,11 +450,12 @@ Defined in `src-tauri/src/main.rs` and used by the frontend via `invoke(...)`.
 
 Chrome/CDP:
 
-- `get_chrome_tabs() -> Vec<ChromeTab>`
+- `get_chrome_tabs() -> Vec<ChromeTab>` (all page tabs; not used by the UI)
+- `get_active_chrome_tabs(window_id: Option<i64>) -> Vec<ActiveTab>` — active tab per window (`ActiveTab` = `ChromeTab` + `window_id`, `visible`)
 - `get_cdp_status() -> String` — always returns `"🟢 Chrome Ready"` or `"🔴 Chrome Not Running"`
 - `open_chrome_cdp() -> String` — auto-detects user Chrome first, falls back to launching new window
 - `get_chrome_connection_mode() -> String` — returns `"user"` (your Chrome), `"app"` (launched by app), or `"none"`
-- `activate_tab(tab_id: String) -> ()`
+- `activate_tab(tab_id: String) -> ()` (no longer called by Solve)
 - `extract_tab_text(tab_id: String) -> serde_json::Value` (the `extract.js` result; typed as `TabExtraction` in `src/services/tabExtraction.ts`)
 - `get_tab_images(tab_id: String, urls: Vec<String>) -> Vec<Option<String>>` (max 4; temp file path per URL, null if unavailable/undecodable)
 - `scroll_drawing_into_view(tab_id: String, rect: serde_json::Value) -> String` (`"scrolled"` / `"visible"` / `"not-found"`)
@@ -730,9 +735,10 @@ Still Pro-only: Stealth Mode, premium models, Audio/live transcription. **Not** 
 - Gemini 3 Flash (Google)
 - Grok 4.3 (xAI)
 
-**Audio Input:**
-- Always uses Gemini 3 Flash (only model supporting audio input)
-- Model selection is overridden when audio source is used
+**Audio Input (Live Transcription):**
+- Speech-to-text is Deepgram `nova-3` (`TRANSCRIPTION_MODEL`, returned by `deepgram-key`); no audio is ever sent to an LLM
+- The transcript is answered by the user's selected model (`aiConfig.selected_model`, falling back to `default_pro_model`) — there is **no** Gemini override
+- `ai-proxy` still enforces tier rules: free users are forced to `FREE_MODEL`; an unknown/empty Pro model becomes `DEFAULT_PRO_MODEL`
 - Auto-selects "Verbal Interview (Audio)" prompt when audio source is chosen
 - Shows warning if user selects non-audio source with audio prompt active
 
@@ -1171,10 +1177,10 @@ Pro users have a **10-hour/month** audio recording limit and a **90-minute per-s
 
 #### Model Selection
 
-Audio input **always** uses `gemini-3-flash` regardless of user's model selection:
-- This is because only certain models support audio input
-- `gemini-3-flash` → OpenRouter model ID: `google/gemini-3-flash-preview`
-- Other Pro models (GPT-5.2, Claude Sonnet 5, Grok 4.3) don't support audio input
+Live transcription uses two separate models:
+- **Speech-to-text:** Deepgram `nova-3` (`TRANSCRIPTION_MODEL` in `supabase/functions/_shared/models.ts`, returned by the `deepgram-key` function). Not user-selectable. Raw audio goes only to Deepgram, never to an LLM.
+- **Answering the transcript:** `sendTranscriptToAI()` in `src/App.tsx` sends `aiConfig.selected_model` (or `default_pro_model` if empty) via `query_ai_via_proxy_conversation`. The user's model selection is respected — any Pro model (GPT-5.2 Codex, Claude Sonnet 5, Gemini 3 Flash, Grok 4.3) works, since it only receives text.
+- `ai-proxy` applies the usual tier rules: free users → `FREE_MODEL`; unknown/empty Pro model → `DEFAULT_PRO_MODEL`.
 
 #### Audio Prompt Auto-Selection
 
@@ -1757,8 +1763,8 @@ The refresh button for input sources includes visual feedback:
 `refreshChromeTabsQuietly()` keeps the Chrome tab list current without the spinner (the manual 🔄 `fetchTabs()` still does a full refresh including displays):
 - Runs (while Chrome is connected) on window `focus` and when the input dropdown opens — no periodic polling (`TabDropdown` `onOpen`); skipped while a solve is in progress (`isLoadingRef`) or another refresh is running
 - Re-captures thumbnails only for new tabs or tabs whose URL changed, at most once per tab+URL (`thumbnailAttemptedRef`), since background tabs often can't be screenshotted
-- Updates the selected tab object in place so its URL/title stay current; if it was closed, selects the first source
-- `solveWithAI()` also re-reads the selected tab's current URL (2s timeout) before solving, so the free-tier site check and `source_url` never use a stale page (important for hotkey solves while the app is unfocused)
+- Reconciles the selection with `activeTabForSelection()`: if the user switched tabs, the selection moves to its window's current active tab (`Selected: <title>`); if the window was closed, selects the default source
+- `solveWithAI()` re-resolves the active tab of the selected tab's window (`get_active_chrome_tabs({ windowId })`, 2s timeout) **before sending any text or screenshot**, switching the selection if the user changed tabs — so content, the free-tier site check and `source_url` always come from the tab on screen (important for hotkey solves while the app is unfocused). On failure it falls back to the cached selection.
 
 #### Always on Top
 
