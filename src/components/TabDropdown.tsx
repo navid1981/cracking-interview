@@ -63,7 +63,7 @@ function ChromeIcon() {
 const SOURCE_GROUPS: ReadonlyArray<{ key: 'displays' | 'audio' | 'chrome'; icon: ReactNode; label: string }> = [
   { key: 'displays', icon: '🖥', label: 'Displays' },
   { key: 'audio', icon: '🎧', label: 'Audio' },
-  { key: 'chrome', icon: <ChromeIcon />, label: 'Chrome tabs' },
+  { key: 'chrome', icon: <ChromeIcon />, label: 'Active Chrome Tab' },
 ];
 
 function sourceGroup(source: InputSource): number {

@@ -6,7 +6,7 @@ This document is written for an AI coding agent (and future maintainers) to quic
 
 CrackingInterview is a **Tauri (Rust) + React** desktop app that helps a software engineer solve algorithm questions in sites like LeetCode/HackerRank by:
 
-- **Listing Chrome tabs** (via **Chrome DevTools Protocol** / CDP) and letting the user choose an input source
+- **Listing the active Chrome tab of each window** (via **Chrome DevTools Protocol** / CDP) and letting the user choose an input source
 - **Extracting content** from the selected source either as:
   - **Text** (run `src-tauri/src/chrome/extract.js` in the tab: a structure-aware page reader that returns the question text, code-editor contents, and question images; images/charts are sent to the AI along with the text), or
   - **Screenshot** (CDP tab screenshot or OS display capture)
@@ -281,7 +281,7 @@ The frontend's `InputSource` is a union of:
 This is why the UI shows "Input Source" rather than only tabs.
 
 **Dropdown (`src/components/TabDropdown.tsx`):**
-- Sections in fixed order **Displays → Audio → Chrome tabs**, each with a sticky header (icon, uppercase label, count when >1). The Chrome header uses an inline SVG Chrome logo (`ChromeIcon`); Audio uses 🎧. Sorting happens only in the dropdown — `allSources` in `App.tsx` keeps its own order (Chrome tabs, displays, audio).
+- Sections in fixed order **Displays → Audio → Active Chrome Tab** (one entry per Chrome window), each with a sticky header (icon, uppercase label, count when >1). The Chrome header uses an inline SVG Chrome logo (`ChromeIcon`); Audio uses 🎧. Sorting happens only in the dropdown — `allSources` in `App.tsx` keeps its own order (Chrome tabs, displays, audio).
 - When Chrome is not connected, the Chrome section shows a "Chrome not connected · Open Chrome" row (`chromeConnected` / `onOpenChrome` props) instead of disappearing.
 - Free users see a `PRO` badge (`.source-pro-badge`) on the Audio item (`isPro` prop).
 - Thumbnails are 64×40; Audio gets a same-size 🎧 tile (`.item-audio-icon`). All colours use theme variables, so it follows dark mode.
