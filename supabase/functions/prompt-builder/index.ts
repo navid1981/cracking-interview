@@ -15,16 +15,17 @@ import {
   FREE_LIFETIME_CALL_LIMIT as FREE_LIFETIME_LIMIT,
   PRO_MONTHLY_REQUEST_LIMIT as MONTHLY_REQUEST_LIMIT,
   PROMPT_BUILDER_SESSION_MINUTES,
+  PROMPT_BUILDER_SESSIONS_PER_HOUR,
 } from "../_shared/limits.ts";
 import {
   BUILDER_CAPABILITIES_VERSION,
   GENERATE_MAX_TOKENS,
   QUESTIONS_MAX_TOKENS,
   buildMessages,
-  chargePlan,
   checkSessionForCall,
-  decideSessionStart,
   extractJsonObject,
+  mapChargeResult,
+  mapStartResult,
   parseQuestions,
   parseResult,
   validateAnswers,
@@ -245,30 +246,20 @@ async function handleQuestions(
       return fail("call_cap", "Another request is in progress for this session", { session_id: s.id, calls_used: s.calls_used });
     }
   } else {
-    const quotaOk = await checkQuota(supabase, userId, sub, isPaid);
-    const since = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
-    const { count, error: countError } = await supabase
-      .from("prompt_builder_sessions")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .gte("created_at", since);
-    if (countError) console.error("[prompt-builder] Failed to count sessions:", countError.message);
-    const decision = decideSessionStart(count || 0, { allowed: quotaOk });
-    if (!decision.ok) {
-      return fail(decision.code, decision.code === "rate_limited" ? "Too many Create with AI sessions. Try again later." : "Request quota exceeded");
-    }
-    const expires = new Date(now.getTime() + PROMPT_BUILDER_SESSION_MINUTES * 60 * 1000);
-    const { data: created, error: insertError } = await supabase
-      .from("prompt_builder_sessions")
-      .insert({ user_id: userId, expires_at: expires.toISOString(), calls_used: 1 })
-      .select("id")
-      .single();
-    if (insertError || !created) {
-      console.error("[prompt-builder] Failed to create session:", insertError?.message);
+    if (!(await checkQuota(supabase, userId, sub, isPaid))) return fail("quota_exceeded", "Request quota exceeded");
+    // Atomic: per-user lock + hourly cap + insert in one SQL function.
+    const started = mapStartResult(await supabase.rpc("start_prompt_builder_session", {
+      p_user_id: userId,
+      p_ttl_minutes: PROMPT_BUILDER_SESSION_MINUTES,
+      p_max_per_hour: PROMPT_BUILDER_SESSIONS_PER_HOUR,
+    }));
+    if (started.kind === "rate_limited") return fail("rate_limited", "Too many Create with AI sessions. Try again later.");
+    if (started.kind === "error") {
+      console.error("[prompt-builder] Failed to start session");
       return fail("provider_error", "Server error");
     }
-    sessionId = created.id;
-    callsUsed = 1;
+    sessionId = started.sessionId;
+    callsUsed = started.callsUsed;
   }
 
   const result = await callModel(model, buildMessages("questions", { goal }), QUESTIONS_MAX_TOKENS);
@@ -280,34 +271,27 @@ async function handleQuestions(
     return fail("bad_model_output", "The AI did not return usable questions", { session_id: sessionId, calls_used: callsUsed });
   }
 
-  // Usable: claim the charge ATOMICALLY first (only the claimant that flips charged false -> true
-  // pays), so overlapping retries can never both be charged. An unusable result never reaches here.
-  const { data: claimed, error: claimError } = await supabase
-    .from("prompt_builder_sessions")
-    .update({ charged: true })
-    .eq("id", sessionId)
-    .eq("charged", false)
-    .select("id");
-  if (claimError) console.error("[prompt-builder] Failed to claim charge:", claimError.message);
-  const alreadyCharged = !!claimError || !claimed || claimed.length === 0;
-  const plan = chargePlan(isPaid, sub.lifetime_ai_calls || 0, alreadyCharged, true);
-  if (plan.insertUsageRow) {
-    const { error } = await supabase.from("api_usage").insert({
-      user_id: userId,
-      ai_model: `prompt_builder:${model}`,
-      tokens_used: 0,
-      request_count: 1,
-    });
-    if (error) console.error("[prompt-builder] Failed to log usage:", error.message);
-  }
-  if (plan.incrementLifetimeTo !== null) {
-    const { error } = await supabase.from("users").update({ lifetime_ai_calls: plan.incrementLifetimeTo }).eq("id", userId);
-    if (error) console.error("[prompt-builder] Failed to update lifetime calls:", error.message);
+  // Usable: charge ONCE in a single SQL transaction (claim + usage row + free lifetime +1).
+  // Fail-closed: if the charge cannot be recorded it was rolled back, so do NOT return the questions;
+  // a retry (same session, still uncharged) charges normally. `already` = a concurrent retry paid.
+  const charge = mapChargeResult(await supabase.rpc("charge_prompt_builder_session", {
+    p_session_id: sessionId,
+    p_user_id: userId,
+    p_model: model,
+    p_is_paid: isPaid,
+  }));
+  if (charge.kind === "error") {
+    console.error("[prompt-builder] Failed to record charge");
+    return fail("provider_error", "Could not record usage, please try again", { session_id: sessionId, calls_used: callsUsed });
   }
 
   const usage = isPaid
     ? { requests_limit: MONTHLY_REQUEST_LIMIT, is_paid: true }
-    : { requests_used: plan.incrementLifetimeTo ?? sub.lifetime_ai_calls, requests_limit: FREE_LIFETIME_LIMIT, is_paid: false };
+    : {
+      requests_used: (sub.lifetime_ai_calls || 0) + (charge.kind === "charged" ? 1 : 0),
+      requests_limit: FREE_LIFETIME_LIMIT,
+      is_paid: false,
+    };
   console.log(`[prompt-builder] questions ok: count=${questions.length} calls_used=${callsUsed}`);
   return json({ session_id: sessionId, calls_used: callsUsed, questions, usage });
 }

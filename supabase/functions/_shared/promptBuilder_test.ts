@@ -8,8 +8,8 @@ import {
   QUESTIONS_MAX_TOKENS,
   buildMessages,
   checkSessionForCall,
-  chargePlan,
-  decideSessionStart,
+  mapChargeResult,
+  mapStartResult,
   extractJsonObject,
   parseQuestions,
   parseResult,
@@ -112,20 +112,22 @@ Deno.test("session_check_rejects_other_user_expired_and_cap", () => {
   assertEquals(checkSessionForCall({ ...base, calls_used: 3 }, "u1", now), { ok: false, code: "call_cap" });
 });
 
-Deno.test("session_start_rate_limited_at_5_per_hour_and_quota", () => {
-  assertEquals(decideSessionStart(4, { allowed: true }), { ok: true });
-  assertEquals(decideSessionStart(5, { allowed: true }), { ok: false, code: "rate_limited" });
-  assertEquals(decideSessionStart(0, { allowed: false }), { ok: false, code: "quota_exceeded" });
+Deno.test("start_rpc_result_maps_ok_rate_limited_error", () => {
+  const id = "11111111-1111-1111-1111-111111111111";
+  assertEquals(mapStartResult({ data: [{ session_id: id, calls_used: 1, status: "ok" }], error: null }), { kind: "ok", sessionId: id, callsUsed: 1 });
+  assertEquals(mapStartResult({ data: [{ session_id: null, calls_used: 0, status: "rate_limited" }], error: null }), { kind: "rate_limited" });
+  assertEquals(mapStartResult({ data: null, error: { message: "boom" } }), { kind: "error" });
+  assertEquals(mapStartResult({ data: [], error: null }), { kind: "error" });
+  assertEquals(mapStartResult({ data: [{ session_id: null, calls_used: 1, status: "ok" }], error: null }), { kind: "error" });
+  assertEquals(mapStartResult({ data: [{ session_id: id, calls_used: 1, status: "weird" }], error: null }), { kind: "error" });
 });
 
-Deno.test("charge_plan_once", () => {
-  assertEquals(chargePlan(false, 2, false, true), { insertUsageRow: true, incrementLifetimeTo: 3, markCharged: true });
-  assertEquals(chargePlan(true, 2, false, true), { insertUsageRow: true, incrementLifetimeTo: null, markCharged: true });
-  const none = { insertUsageRow: false, incrementLifetimeTo: null, markCharged: false };
-  assertEquals(chargePlan(false, 2, false, false), none);
-  assertEquals(chargePlan(true, 2, false, false), none);
-  assertEquals(chargePlan(false, 2, true, true), none);
-  assertEquals(chargePlan(true, 2, true, true), none);
+Deno.test("charge_rpc_result_maps_charged_already_error", () => {
+  assertEquals(mapChargeResult({ data: true, error: null }), { kind: "charged" });
+  assertEquals(mapChargeResult({ data: false, error: null }), { kind: "already" });
+  assertEquals(mapChargeResult({ data: null, error: { message: "boom" } }), { kind: "error" });
+  assertEquals(mapChargeResult({ data: null, error: null }), { kind: "error" });
+  assertEquals(mapChargeResult({ data: "true", error: null }), { kind: "error" });
 });
 
 Deno.test("goal_over_600_chars_is_a_bad_request", () => {

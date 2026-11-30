@@ -4,7 +4,6 @@
 import {
   PROMPT_BUILDER_GOAL_MAX_CHARS,
   PROMPT_BUILDER_MAX_CALLS,
-  PROMPT_BUILDER_SESSIONS_PER_HOUR,
 } from "./limits.ts";
 
 export const BUILDER_CAPABILITIES_VERSION = "2026-11-30.2";
@@ -274,24 +273,28 @@ export function checkSessionForCall(
   return { ok: true };
 }
 
-export function decideSessionStart(
-  recentSessions: number,
-  quota: { allowed: boolean },
-): { ok: true } | { ok: false; code: "rate_limited" | "quota_exceeded" } {
-  if (!quota.allowed) return { ok: false, code: "quota_exceeded" };
-  if (recentSessions >= PROMPT_BUILDER_SESSIONS_PER_HOUR) return { ok: false, code: "rate_limited" };
-  return { ok: true };
+interface RpcResult { data: unknown; error: unknown }
+
+/** Maps the `start_prompt_builder_session` RPC result; anything unexpected is an error (fail-closed). */
+export function mapStartResult(
+  r: RpcResult,
+): { kind: "ok"; sessionId: string; callsUsed: number } | { kind: "rate_limited" } | { kind: "error" } {
+  if (r.error || !Array.isArray(r.data) || r.data.length !== 1) return { kind: "error" };
+  const row = r.data[0] as Record<string, unknown> | null;
+  if (!row || typeof row !== "object") return { kind: "error" };
+  if (row.status === "rate_limited") return { kind: "rate_limited" };
+  if (row.status === "ok" && typeof row.session_id === "string" && typeof row.calls_used === "number") {
+    return { kind: "ok", sessionId: row.session_id, callsUsed: row.calls_used };
+  }
+  return { kind: "error" };
 }
 
-/** Mirrors ai-proxy's logging, but only once per session and only after usable questions. */
-export function chargePlan(
-  isPaid: boolean,
-  lifetimeCalls: number,
-  alreadyCharged: boolean,
-  usable: boolean,
-): { insertUsageRow: boolean; incrementLifetimeTo: number | null; markCharged: boolean } {
-  if (alreadyCharged || !usable) return { insertUsageRow: false, incrementLifetimeTo: null, markCharged: false };
-  return { insertUsageRow: true, incrementLifetimeTo: isPaid ? null : lifetimeCalls + 1, markCharged: true };
+/** Maps the `charge_prompt_builder_session` RPC result: true = charged now, false = already charged. */
+export function mapChargeResult(r: RpcResult): { kind: "charged" } | { kind: "already" } | { kind: "error" } {
+  if (r.error) return { kind: "error" };
+  if (r.data === true) return { kind: "charged" };
+  if (r.data === false) return { kind: "already" };
+  return { kind: "error" };
 }
 
 const isStr = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
