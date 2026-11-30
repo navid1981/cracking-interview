@@ -109,10 +109,10 @@ describe('validateGenerated', () => {
     const clean = validateGenerated(
       {
         ...good,
-        systemPrompt: `${SYS}\n{LANGUAGE} {INTERVIEW_LANGUAGE} {my_var}`,
-        userPrompt: '{CONTENT} {My_Doc}',
+        systemPrompt: `${SYS}\n{LANGUAGE} {INTERVIEW_LANGUAGE} {MY_VAR}`,
+        userPrompt: '{CONTENT} {MY_DOC}',
       },
-      { variableNames: ['MY_VAR'], documentNames: ['my doc'] },
+      { variableNames: ['MY_VAR'], documentNames: ['MY_DOC'] },
     );
     expect(clean.ok).toBe(true);
     if (clean.ok) expect(clean.warnings).toEqual([]);
@@ -476,5 +476,56 @@ describe('review fixes round 1', () => {
       expect(r.warnings.join(' ')).toContain('{Problem} in the system prompt is never filled');
       expect(r.warnings.join(' ')).not.toContain('{CONTENT}');
     }
+  });
+});
+
+describe('final fixes', () => {
+  const LOST =
+    'The connection was lost. Your request may already have been used — check your remaining requests, then start again.';
+
+  it('proxy_questions_transport_failure_without_session_is_not_retryable', async () => {
+    for (const rejection of ['Prompt builder request timed out after 80 seconds. Please try again.', 'plain string']) {
+      mockInvoke.mockReset();
+      mockInvoke.mockRejectedValueOnce(rejection);
+      const t = createProxyTransport({ model: 'm', accessToken: 't' });
+      const err = await t.questions('g').catch((e) => e);
+      expect(err).toBeInstanceOf(BuilderError);
+      expect(err.chargeUncertain).toBe(true);
+      const loading = builderReducer({ phase: 'goal', goal: '' }, { type: 'submitGoal', goal: 'g' });
+      const s = builderReducer(loading, { type: 'questionsFailed', error: err, callsUsed: 1 });
+      expect(s).toMatchObject({ phase: 'error', canRetry: false, retry: null, message: LOST });
+    }
+  });
+
+  it('proxy_questions_server_error_with_session_stays_retryable', async () => {
+    mockInvoke.mockRejectedValueOnce(
+      JSON.stringify({ error: 'x', code: 'provider_error', session_id: 'S1', calls_used: 1 }),
+    );
+    const t = createProxyTransport({ model: 'm', accessToken: 't' });
+    const err = await t.questions('g').catch((e) => e);
+    expect(err.chargeUncertain).toBeFalsy();
+    const loading = builderReducer({ phase: 'goal', goal: '' }, { type: 'submitGoal', goal: 'g' });
+    const s = builderReducer(loading, { type: 'questionsFailed', error: err, callsUsed: 1 });
+    expect(s).toMatchObject({ phase: 'error', canRetry: true, retry: 'questions' });
+  });
+
+  const W = (sys: string, usr: string, known = { variableNames: ['TONE'], documentNames: ['My_Resume'] }) => {
+    const r = validateGenerated({ systemPrompt: SYS + sys, userPrompt: usr, notes: [] }, known);
+    if (!r.ok) throw new Error('invalid');
+    return r.warnings.join('\n');
+  };
+
+  it('lowercase_known_names_warn_as_unfilled', () => {
+    const w = W('{tone}', '{CONTENT} {language} {interview_language} {my_resume}');
+    for (const t of ['{tone}', '{language}', '{interview_language}', '{my_resume}']) expect(w).toContain(t);
+    expect(w).toContain('case-sensitive');
+  });
+
+  it('content_and_problem_stay_case_insensitive', () => {
+    expect(W('', '{content} {Problem}')).toBe('');
+  });
+
+  it('exact_known_names_do_not_warn', () => {
+    expect(W('{TONE} {LANGUAGE} {INTERVIEW_LANGUAGE}', '{CONTENT} {My_Resume}')).toBe('');
   });
 });

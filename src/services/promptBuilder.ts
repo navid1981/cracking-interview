@@ -1,7 +1,6 @@
 // "Create with AI" for custom prompts: types, validation, reducer and transports.
 // Privacy: nothing in this module may log the goal, the answers or the AI output.
 import { invoke } from '@tauri-apps/api/core';
-import { toPlaceholderKey } from './variables';
 
 export const BUILDER_MAX_CALLS = 3;
 const MAX_QUESTIONS = 5;
@@ -54,12 +53,20 @@ export interface BuilderErrorInfo {
   message: string;
   sessionId?: string;
   callsUsed?: number;
+  /** Transport-level failure of call A with no session learned: the server may have charged a session we cannot see. Never retry. */
+  chargeUncertain?: boolean;
 }
+
+export const CONNECTION_LOST_MESSAGE =
+  'The connection was lost. Your request may already have been used — check your remaining requests, then start again.';
 
 export class BuilderError extends Error implements BuilderErrorInfo {
   code: BuilderErrorCode;
   sessionId?: string;
   callsUsed?: number;
+  chargeUncertain?: boolean;
+  /** Set by toBuilderError when the rejection was not a server JSON error (timeout, unreadable response, ...). */
+  transportFailure?: boolean;
   constructor(code: BuilderErrorCode, message: string, extra: { sessionId?: string; callsUsed?: number } = {}) {
     super(message);
     this.name = 'BuilderError';
@@ -85,7 +92,9 @@ export function toBuilderError(e: unknown): BuilderError {
   } catch {
     // not JSON: a readable message
   }
-  return new BuilderError('unknown', text || 'Request failed');
+  const err = new BuilderError('unknown', text || 'Request failed');
+  err.transportFailure = true;
+  return err;
 }
 
 // ---------- JSON / questions parsing (mirrors supabase/functions/_shared/promptBuilder.ts) ----------
@@ -176,12 +185,16 @@ export function parseQuestions(raw: unknown): BuilderQuestion[] {
 // ---------- Validation of the generated prompt ----------
 
 const MARKERS = ['EXPLANATION_START', 'EXPLANATION_END', 'SOLUTION_START', 'SOLUTION_END'];
-const APP_TOKENS = ['CONTENT', 'PROBLEM', 'INTERVIEW_LANGUAGE', 'LANGUAGE'];
+const APP_TOKENS = ['INTERVIEW_LANGUAGE', 'LANGUAGE'];
 
+/** Placeholders are case-sensitive in the app, except {CONTENT}/{PROBLEM}: anything else must match exactly. */
 function unknownTokens(text: string, known: Set<string>): string[] {
   const found = new Set<string>();
   for (const m of text.matchAll(/\{([A-Za-z0-9_]+)\}/g)) {
-    if (!known.has(toPlaceholderKey(m[1]))) found.add(`{${m[1]}}`);
+    const name = m[1];
+    const upper = name.toUpperCase();
+    if (upper === 'CONTENT' || upper === 'PROBLEM') continue;
+    if (!known.has(name)) found.add(`{${name}}`);
   }
   return [...found];
 }
@@ -210,15 +223,15 @@ export function validateGenerated(
 
   const knownKeys = new Set<string>([
     ...APP_TOKENS,
-    ...known.variableNames.map(toPlaceholderKey),
-    ...known.documentNames.map(toPlaceholderKey),
+    ...known.variableNames,
+    ...known.documentNames,
   ]);
   const warnings: string[] = [];
   for (const m of new Set(sys.match(/\{(?:CONTENT|PROBLEM)\}/gi) ?? [])) {
     warnings.push(`${m} in the system prompt is never filled.`);
   }
   for (const t of unknownTokens(`${sys}\n${usr}`, knownKeys)) {
-    warnings.push(`${t} is not a built-in placeholder: create a variable or upload a document with that name, or it stays as literal text.`);
+    warnings.push(`${t} is not a built-in placeholder: create a variable or upload a document with that name, or it stays as literal text (placeholders are case-sensitive).`);
   }
   const modelNotes = r && Array.isArray(r.notes)
     ? r.notes.filter((n): n is string => typeof n === 'string' && n.trim() !== '').map((n) => clip(n.trim(), MAX_ERROR_LEN)).slice(0, 10)
@@ -288,6 +301,12 @@ export function builderReducer(state: BuilderState, event: BuilderEvent): Builde
     case 'questionsFailed': {
       if (state.phase !== 'loadingQuestions') return state;
       // A retry of A uses a call and must leave one for generate.
+      if (event.error.chargeUncertain) {
+        return {
+          phase: 'error', goal: state.goal, message: CONNECTION_LOST_MESSAGE, code: event.error.code,
+          retry: null, canRetry: false, callsUsed: event.callsUsed,
+        };
+      }
       const canRetry = event.error.code !== 'call_cap' && event.callsUsed + 1 < BUILDER_MAX_CALLS && isRetryable(event.error.code);
       return {
         phase: 'error', goal: state.goal, message: event.error.message, code: event.error.code,
@@ -414,6 +433,9 @@ export function createProxyTransport(args: { model: string; accessToken: string 
       } catch (e) {
         const err = toBuilderError(e);
         if (err.sessionId) sessionId = err.sessionId; // a retry of A reuses the same session
+        // No session learned and not a server JSON error: the server may have charged a session we
+        // never saw, so a retry (which opens a new session) could charge twice.
+        if (err.transportFailure && !sessionId) err.chargeUncertain = true;
         throw err;
       }
     },

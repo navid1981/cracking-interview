@@ -1,6 +1,12 @@
 //! Pure helpers for the AI Prompt Builder commands (see main.rs wrappers).
 //! Nothing here logs: request/response bodies contain the user's text and AI output.
 
+/// Whole-request timeout of `prompt_builder_request`. It MUST stay above the edge function's own
+/// model-call timeout (40 s, `API_TIMEOUT_MS` in supabase/functions/prompt-builder/index.ts) so the
+/// server always answers (or errors WITH `session_id`/`calls_used`) before the client gives up;
+/// otherwise a client timeout could hide a charged session and "Try again" would charge twice.
+pub const PROMPT_BUILDER_TIMEOUT_SECS: u64 = 80;
+
 /// Parses the request body and requires a JSON object.
 pub fn parse_request_body(body_json: &str) -> Result<serde_json::Value, String> {
     let v: serde_json::Value =
@@ -83,6 +89,12 @@ mod tests {
         assert!(t.contains("502"));
         assert!(!t.contains("<html>"));
         assert!(error_text_for_status(500, "").contains("500"));
+    }
+
+    #[test]
+    fn client_timeout_exceeds_server_model_timeout() {
+        // prompt-builder/index.ts calls the model with a 40 s timeout.
+        assert!(PROMPT_BUILDER_TIMEOUT_SECS > 40);
     }
 
     #[test]

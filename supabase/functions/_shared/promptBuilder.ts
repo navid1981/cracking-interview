@@ -7,7 +7,12 @@ import {
   PROMPT_BUILDER_SESSIONS_PER_HOUR,
 } from "./limits.ts";
 
-export const BUILDER_CAPABILITIES_VERSION = "2026-11-30.1";
+export const BUILDER_CAPABILITIES_VERSION = "2026-11-30.2";
+
+// max_tokens per step. Reasoning tokens of the default Pro model count against max_tokens, so these
+// are generous. Both must stay <= MAX_OUTPUT_TOKENS (limits.ts).
+export const QUESTIONS_MAX_TOKENS = 3000;
+export const GENERATE_MAX_TOKENS = 10000;
 
 export interface Question {
   id: string;
@@ -60,7 +65,7 @@ SOLUTION_END
 PLACEHOLDERS (written in curly braces inside the system or user prompt)
 - {CONTENT} and {PROBLEM} work ONLY in the user prompt (never in the system prompt): they are replaced by the captured page text / transcription / problem. The user prompt MUST contain {CONTENT} or {PROBLEM}; do not put them in the system prompt.
 - {INTERVIEW_LANGUAGE}: works in both the system prompt and the user prompt, but ONLY during live transcription (verbal interview); it is replaced by an instruction sentence such as "The interview is conducted in X. You MUST respond entirely in X." (or "Respond in the same language the interviewer is using." for auto-detect), not by a bare language name. Outside live transcription it stays literal text, so use it only in prompts meant for live verbal interviews (for example "LANGUAGE: {INTERVIEW_LANGUAGE}" in the system prompt).
-- {LANGUAGE}: a default user variable (a dropdown of programming languages the user picks in the app); the user may edit or delete it. Use it only for coding-related prompts, and mention in "notes" that it is a variable.
+- {LANGUAGE}: a default user variable (a dropdown of programming languages the user picks in the app); the user may edit its values. Use it only for coding-related prompts, and mention in "notes" that it is a variable.
 - User variables {NAME}: the user creates a variable in the Variables screen with a name and a list of values (a dropdown); the chosen value replaces {NAME} in the prompt. Examples: {TONE}, {ROLE}. You never know which variables exist.
 - Document placeholders: the user uploads a document in Upload Docs and gives it a name; {THAT_NAME} (for example {MY_RESUME}) is replaced by the document's text. You never know which documents exist.
 - Names (variables and documents) may only contain letters, digits and underscore, e.g. MY_RESUME. Do not use spaces or dashes in a placeholder.
@@ -203,7 +208,12 @@ export function parseQuestions(raw: unknown): Question[] {
     const type = q.type;
     if (!text || (type !== "choice" && type !== "multi" && type !== "text")) continue;
     let id = typeof q.id === "string" && q.id.trim() ? clip(q.id.trim(), 40) : `q${out.length + 1}`;
-    if (seen.has(id)) id = `${id}_${out.length + 1}`;
+    // Clip AFTER suffixing: the final id must stay <= 40 chars (validateAnswers) and unique.
+    const base = id;
+    for (let n = out.length + 1; seen.has(id); n++) {
+      const suffix = `_${n}`;
+      id = clip(base, 40 - suffix.length) + suffix;
+    }
     seen.add(id);
     const question: Question = { id, text: clip(text, 400), type };
     if (type !== "text") {

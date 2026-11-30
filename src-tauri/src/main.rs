@@ -1527,7 +1527,7 @@ async fn prompt_builder_request(
 
     let response = AI_PROXY_CLIENT
         .post(format!("{}/functions/v1/prompt-builder", SUPABASE_URL))
-        .timeout(std::time::Duration::from_secs(50))
+        .timeout(std::time::Duration::from_secs(prompt_builder::PROMPT_BUILDER_TIMEOUT_SECS))
         .header("Authorization", format!("Bearer {}", access_token))
         .header("Content-Type", "application/json")
         .json(&body)
@@ -1535,7 +1535,7 @@ async fn prompt_builder_request(
         .await
         .map_err(|e| {
             if e.is_timeout() {
-                "Prompt builder request timed out after 50 seconds. Please try again.".to_string()
+                format!("Prompt builder request timed out after {} seconds.", prompt_builder::PROMPT_BUILDER_TIMEOUT_SECS)
             } else {
                 "Prompt builder request failed. Check your connection and try again.".to_string()
             }

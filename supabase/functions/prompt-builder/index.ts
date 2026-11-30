@@ -18,6 +18,8 @@ import {
 } from "../_shared/limits.ts";
 import {
   BUILDER_CAPABILITIES_VERSION,
+  GENERATE_MAX_TOKENS,
+  QUESTIONS_MAX_TOKENS,
   buildMessages,
   chargePlan,
   checkSessionForCall,
@@ -36,9 +38,10 @@ const corsHeaders = {
 };
 
 const FREE_MODEL = FREE_MODEL_INFO.id;
-const API_TIMEOUT_MS = 50000;
-const QUESTIONS_MAX_TOKENS = 1500;
-const GENERATE_MAX_TOKENS = 4000;
+// Model-call timeout. It MUST stay below the desktop client's whole-request timeout (80 s,
+// PROMPT_BUILDER_TIMEOUT_SECS in src-tauri/src/prompt_builder.rs) so the server always answers, or
+// errors WITH session_id/calls_used, before the client gives up and a "Try again" could charge twice.
+const API_TIMEOUT_MS = 40000;
 
 type ErrorCode =
   | "unauthorized" | "quota_exceeded" | "rate_limited" | "session_invalid" | "session_expired"

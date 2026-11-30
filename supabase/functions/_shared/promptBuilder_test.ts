@@ -4,6 +4,8 @@ const assert = (v: unknown, msg?: string) => ok(v, msg);
 const assertEquals = (a: unknown, b: unknown) => deepStrictEqual(a, b);
 import {
   BUILDER_CAPABILITIES_VERSION,
+  GENERATE_MAX_TOKENS,
+  QUESTIONS_MAX_TOKENS,
   buildMessages,
   checkSessionForCall,
   chargePlan,
@@ -15,6 +17,7 @@ import {
   validateGoal,
   validateRepair,
 } from "./promptBuilder.ts";
+import { MAX_OUTPUT_TOKENS } from "./limits.ts";
 
 Deno.test("build_messages_has_capabilities_and_marks_user_text_as_data", () => {
   const goal = "UNIQUE_GOAL_TEXT_123";
@@ -201,4 +204,32 @@ Deno.test("parse_questions_downgrades_thin_choice_and_suffixes_duplicate_ids", (
   assertEquals(out[0].type, "text");
   assertEquals(out[0].options, undefined);
   assertEquals(out[1].id, "a_2");
+});
+
+Deno.test("duplicate_long_ids_stay_within_40_chars_and_unique", () => {
+  const long = "x".repeat(60);
+  const out = parseQuestions({
+    questions: [
+      { id: long, text: "A", type: "text" },
+      { id: long, text: "B", type: "text" },
+      { id: long, text: "C", type: "text" },
+    ],
+  });
+  assertEquals(out.length, 3);
+  assert(out.every((q) => q.id.length <= 40));
+  assertEquals(new Set(out.map((q) => q.id)).size, 3);
+});
+
+Deno.test("capabilities_do_not_claim_language_can_be_deleted", () => {
+  const system = buildMessages("questions", { goal: "g" })[0].content;
+  assert(!system.includes("edit or delete"));
+  assert(system.includes("the user may edit its values"));
+  assert((BUILDER_CAPABILITIES_VERSION as string) !== "2026-11-30.1");
+});
+
+Deno.test("step_token_limits_fit_the_provider_cap", () => {
+  assert(QUESTIONS_MAX_TOKENS <= MAX_OUTPUT_TOKENS);
+  assert(GENERATE_MAX_TOKENS <= MAX_OUTPUT_TOKENS);
+  assert(QUESTIONS_MAX_TOKENS >= 3000);
+  assert(GENERATE_MAX_TOKENS >= 8000);
 });
