@@ -74,8 +74,12 @@ function pruneChosen(chosen: Record<string, string>, variables: PromptVariable[]
 }
 
 export function saveVariables(variables: PromptVariable[]): void {
-  localStorage.setItem(VARIABLES_KEY, JSON.stringify(variables));
-  writeChosen(pruneChosen(getChosenValues(), variables));
+  const normalized = variables.map((v) => ({
+    name: toPlaceholderKey(v.name),
+    values: v.values.map((x) => x.trim()),
+  }));
+  localStorage.setItem(VARIABLES_KEY, JSON.stringify(normalized));
+  writeChosen(pruneChosen(getChosenValues(), normalized));
 }
 
 export function setChosenValue(name: string, value: string | null): void {
@@ -98,7 +102,7 @@ export function effectiveValues(
 }
 
 export function ensureSeeded(): void {
-  if (localStorage.getItem(VARIABLES_KEY) !== null) return;
+  if (Array.isArray(readJson<unknown>(VARIABLES_KEY))) return;
   localStorage.setItem(
     VARIABLES_KEY,
     JSON.stringify([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]),

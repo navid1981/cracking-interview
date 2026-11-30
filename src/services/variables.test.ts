@@ -156,3 +156,51 @@ describe('summarizeVariables', () => {
     expect(summarizeVariables(five, {})).toBe('A: x · B: x · C: x · +2 more');
   });
 });
+
+describe('normalization on save (review round 1)', () => {
+  it('save_normalizes_names_and_trims_values', () => {
+    saveVariables([{ name: 'my var', values: [' a ', 'b'] }]);
+    expect(getVariables()).toEqual([{ name: 'MY_VAR', values: ['a', 'b'] }]);
+    expect(applyVariables('x {MY_VAR}', getVariables(), {})).toBe('x a');
+  });
+
+  it('save_prunes_chosen_against_normalized_names', () => {
+    saveVariables([{ name: 'tone', values: ['Formal', 'Casual'] }]);
+    setChosenValue('TONE', 'Casual');
+    saveVariables([{ name: 'my tone', values: ['Casual'] }]);
+    expect(getChosenValues()).toEqual({});
+    saveVariables([{ name: 'tone', values: ['Formal', 'Casual'] }]);
+    setChosenValue('TONE', 'Casual');
+    saveVariables([{ name: 'Tone', values: [' Casual ', 'Formal'] }]);
+    expect(getChosenValues()).toEqual({ TONE: 'Casual' });
+  });
+
+  it('validate_rejects_post_normalization_duplicate', () => {
+    const m = validateVariables(
+      [{ name: 'my var', values: ['a'] }, { name: 'MY_VAR', values: ['a'] }],
+      [],
+    );
+    expect(m).toContain('MY_VAR');
+  });
+});
+
+describe('reseeding corrupt state (review round 1)', () => {
+  it('reseeds_on_corrupt_json', () => {
+    localStorage.setItem('prompt_variables', '{not json');
+    ensureSeeded();
+    expect(getVariables()).toEqual([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]);
+  });
+
+  it('reseeds_on_non_array_json', () => {
+    localStorage.setItem('prompt_variables', '{}');
+    ensureSeeded();
+    expect(getVariables()).toEqual([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]);
+  });
+
+  it('keeps_valid_edited_array', () => {
+    const edited = [{ name: 'LANGUAGE', values: ['Rust'] }];
+    localStorage.setItem('prompt_variables', JSON.stringify(edited));
+    ensureSeeded();
+    expect(getVariables()).toEqual(edited);
+  });
+});
