@@ -28,6 +28,7 @@ describe('detectDiagramType', () => {
     expect(detectDiagramType('stateDiagram\n[*] --> A')).toBe('state');
     expect(detectDiagramType('mindmap\n  root')).toBe('other');
     expect(detectDiagramType('%% comment\ngraph TD\nA-->B')).toBe('flowchart');
+    expect(detectDiagramType('---\ntitle: T\n---\nsequenceDiagram\nA->>B: x')).toBe('sequence');
   });
 });
 
@@ -95,6 +96,31 @@ describe('fixMermaid', () => {
     expect(fixed).toContain('Repo~T~ --> Item');
   });
 
+  it('flowchart_label_starting_with_bracket_keeps_plain_shape', async () => {
+    expect(await expectFixed('graph TD\n A[(x) and (y)] --> B[Load (L7)]')).toContain('A["(x) and (y)"]');
+    expect(await expectFixed('graph TD\n A((v1) to (v2)) --> B[Load (L7)]')).toContain('A("(v1) to (v2)")');
+    expect(await expectFixed('graph TD\n A([x] and [y]) --> B[Load (L7)]')).toContain('A("[x] and [y]")');
+    expect(await expectFixed('graph TD\n A[[x] y [z]] --> B[Load (L7)]')).toContain('A["[x] y [z]"]');
+  });
+
+  it('class_generics_keep_stereotypes_and_label_text', async () => {
+    const fixed = await expectFixed(
+      'classDiagram\nclass Repository<T> {\n  <<interface>>\n  +save(T item)\n}\nRepository<T> <|.. UserRepo : implements <T>'
+    );
+    expect(fixed).toContain('<<interface>>');
+    expect(fixed).toContain('class Repository~T~');
+    expect(fixed).toContain('Repository~T~ <|.. UserRepo');
+    expect(fixed).toContain(': implements <T>');
+  });
+
+  it('common_keeps_frontmatter_and_directives', async () => {
+    const fixed = await expectFixed(
+      'Here you go:\n```mermaid\n---\ntitle: My Flow\n---\n%%{init: {"theme":"dark"}}%%\ngraph TD\n A[Load (L7)] --> B\n```'
+    );
+    expect(fixed.startsWith('---\ntitle: My Flow\n---\n%%{init: {"theme":"dark"}}%%\ngraph TD')).toBe(true);
+    expect(fixed).not.toContain('Here you go');
+  });
+
   it('valid_input_returned_unchanged', async () => {
     const src = 'graph TD\n A["ok"] --> B';
     expect(await fixMermaid(src, isValid)).toBe(src);
@@ -128,6 +154,14 @@ describe('renderWithAutoFix', () => {
     const result = await renderWithAutoFix('graph TD\n A[x (y)] --> B', render, isValid);
     expect(result).toMatchObject({ fixed: true });
     expect('svg' in result && result.svg).toContain('A["x (y)"]');
+  });
+
+  it('error_message_keeps_parser_expectation', async () => {
+    const failing = async () => {
+      throw new Error("Parse error on line 2:\n...D LB[Load (L7)] --> B\n----^\nExpecting 'SQE', 'PE', got 'PS'");
+    };
+    const result = await renderWithAutoFix('pie\n "a" 10 "b"', failing, isValid);
+    expect(result).toEqual({ error: "Parse error on line 2: Expecting 'SQE', 'PE', got 'PS'" });
   });
 
   it('returns_first_error_line_when_unfixable', async () => {

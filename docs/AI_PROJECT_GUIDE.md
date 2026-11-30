@@ -1689,15 +1689,15 @@ When the AI returns Mermaid diagram syntax in the SOLUTION block (System Design 
 - Mermaid is initialized with `startOnLoad: false`, `theme: 'default'`
 
 **Auto-fix (local, no AI request):** only after the original fails to render, `fixMermaid()` applies rules cumulatively in order and returns the first variant `mermaid.parse()` accepts; a diagram that renders is never modified. Rules target what Mermaid 11 actually rejects:
-- **All types:** strip text before the diagram keyword and leftover ``` fences; smart quotes → plain
-- **Flowchart:** quote node labels (`A[LB (L7)]` → `A["LB (L7)"]`, all shapes; inner `"` → `#quot;`), quote edge labels (`|calls (REST)|` → `|"calls (REST)"|`), rename node ID `end` → `end_` (a lone `end` closing a subgraph stays)
+- **All types:** strip prose before the diagram keyword and leftover ``` fences (a `---` frontmatter block and `%%` directives are kept); smart quotes → plain
+- **Flowchart:** quote node labels (`A[LB (L7)]` → `A["LB (L7)"]`, all shapes; inner `"` → `#quot;`; a label that merely starts with `(`/`[` — `A[(x) and (y)]` — keeps the plain shape, not cylinder/circle/stadium/subroutine), quote edge labels (`|calls (REST)|` → `|"calls (REST)"|`), rename node ID `end` → `end_` (a lone `end` closing a subgraph stays)
 - **Sequence:** `;` in message/note text → `,`
 - **ER:** `decimal(10,2)` → `decimal`
-- **Class:** generics in names/relations `Repo<T>` → `Repo~T~`
+- **Class:** generics in names/relations `Repo<T>` → `Repo~T~` (`<<interface>>` stereotypes and label text after `:` untouched)
 - **State / other types:** common rules only
 - Success logs `[Mermaid] Diagram had syntax errors; rendered an auto-fixed version`
 
-**Fallback:** "Diagram couldn't be rendered", Mermaid's error (first line), the raw source, and a `📋 Copy` button (→ `✅ Copied!` for 2 s).
+**Fallback:** "Diagram couldn't be rendered", Mermaid's error on one line (`Parse error on line N: <expectation>`), the raw source, and a `📋 Copy` button (→ `✅ Copied!` for 2 s).
 
 **Tests:** `npm test` (Vitest + jsdom, dev-only) runs `src/services/mermaidFix.test.ts` against the real `mermaid.parse`.
 

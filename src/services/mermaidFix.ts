@@ -9,8 +9,21 @@ type Rule = (src: string) => string;
 const DIAGRAM_KEYWORD =
   /^\s*(graph|flowchart|sequenceDiagram|erDiagram|classDiagram(-v2)?|stateDiagram(-v2)?|mindmap|pie|gantt|timeline|journey|gitGraph|quadrantChart|requirementDiagram|xychart-beta|sankey-beta|block-beta|packet-beta|architecture-beta|kanban|C4\w+)\b/;
 
+/** First line that isn't blank, a `%%` comment/directive, or inside a leading `---` frontmatter block. */
 function firstContentLine(src: string): string {
-  return src.split('\n').find(l => l.trim() !== '' && !l.trim().startsWith('%%')) ?? '';
+  let inFrontmatter = false;
+  let seenContent = false;
+  for (const line of src.split('\n')) {
+    const t = line.trim();
+    if (!seenContent && t === '---') {
+      inFrontmatter = !inFrontmatter;
+      continue;
+    }
+    if (inFrontmatter || t === '' || t.startsWith('%%')) continue;
+    seenContent = true;
+    return line;
+  }
+  return '';
 }
 
 export function detectDiagramType(src: string): DiagramType {
@@ -25,11 +38,26 @@ export function detectDiagramType(src: string): DiagramType {
 
 // ── Common ──────────────────────────────────────────────────────────────────
 
-/** Drops ``` fences and any text before the diagram keyword (e.g. "Here is the diagram:"). */
+/**
+ * Drops ``` fences and prose before the diagram keyword (e.g. "Here is the diagram:"), keeping
+ * Mermaid's own preamble: a `---` frontmatter block and `%%` directive/comment lines.
+ */
 const stripWrapper: Rule = src => {
   const lines = src.split('\n').filter(l => !/^\s*```/.test(l));
   const start = lines.findIndex(l => DIAGRAM_KEYWORD.test(l));
-  return (start > 0 ? lines.slice(start) : lines).join('\n');
+  if (start <= 0) return lines.join('\n');
+  const preamble: string[] = [];
+  let inFrontmatter = false;
+  for (const line of lines.slice(0, start)) {
+    const t = line.trim();
+    if (t === '---') {
+      inFrontmatter = !inFrontmatter;
+      preamble.push(line);
+    } else if (inFrontmatter || t.startsWith('%%')) {
+      preamble.push(line);
+    }
+  }
+  return [...preamble, ...lines.slice(start)].join('\n');
 };
 
 const plainQuotes: Rule = src => src.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'");
@@ -56,11 +84,32 @@ const quoteNodeLabels: Rule = src =>
   src.replace(NODE_LABEL, (m, id: string, ...rest: unknown[]) => {
     const i = rest.findIndex(g => typeof g === 'string');
     if (i < 0 || i >= SHAPES.length) return m;
-    const label = rest[i] as string;
+    let label = rest[i] as string;
     if (label.trim().startsWith('"') || label.trim() === '') return m;
-    const [open, close] = SHAPES[i];
+    let [open, close] = SHAPES[i];
+    // `A[(x) and (y)]` matches the `[(`…`)]` cylinder with label `x) and (y`. An unbalanced
+    // label means the opener grabbed part of it: read it as the plain one-char shape instead.
+    if (open.length === 2 && !isBalanced(label)) {
+      label = open.slice(1) + label + close.slice(0, -1);
+      open = open[0];
+      close = close.slice(-1);
+      if (!isBalanced(label)) return m;
+    }
     return `${id}${open}"${label.replace(/"/g, '#quot;')}"${close}`;
   });
+
+/** `()` and `[]` in `s` are balanced (never close before open, all closed). */
+function isBalanced(s: string): boolean {
+  let paren = 0;
+  let bracket = 0;
+  for (const ch of s) {
+    if (ch === '(') paren++;
+    else if (ch === ')' && --paren < 0) return false;
+    else if (ch === '[') bracket++;
+    else if (ch === ']' && --bracket < 0) return false;
+  }
+  return paren === 0 && bracket === 0;
+}
 
 /** `-->|calls (REST)|` → `-->|"calls (REST)"|`. */
 const quoteEdgeLabels: Rule = src =>
@@ -95,9 +144,25 @@ const simplifyErTypes: Rule = src => src.replace(/^(\s*)([A-Za-z]\w*)\([^)\n]*\)
 
 // ── Class ───────────────────────────────────────────────────────────────────
 
-/** Generics `Repo<T>` → `Repo~T~` (Mermaid 11 rejects `<>` in class names and relations;
- *  relationship arrows like `<|--` are untouched). */
-const tildeGenerics: Rule = src => src.replace(/(?<=\w)<(?!\|)/g, '~').replace(/(?<=[\w>~])>/g, '~');
+/**
+ * Generics `Repo<T>` → `Repo~T~` (Mermaid 11 rejects `<>` in class names and relations).
+ * Only a `<...>` pair directly after a word is converted (innermost first, for nesting), so
+ * `<<interface>>`, arrows like `<|--`, and label text after `:` are untouched.
+ */
+const tildeGenerics: Rule = src =>
+  src
+    .split('\n')
+    .map(line => {
+      const i = line.indexOf(':');
+      let head = i < 0 ? line : line.slice(0, i);
+      const tail = i < 0 ? '' : line.slice(i);
+      for (let prev = ''; prev !== head; ) {
+        prev = head;
+        head = head.replace(/(\w)<([\w ,~]+)>/g, '$1~$2~');
+      }
+      return head + tail;
+    })
+    .join('\n');
 
 // ── Pipeline ────────────────────────────────────────────────────────────────
 
@@ -160,7 +225,7 @@ export async function renderWithAutoFix(
   try {
     return { svg: await render(chart), fixed: false };
   } catch (e) {
-    const firstError = String((e as Error)?.message ?? e ?? 'Failed to render diagram').split('\n')[0].trim();
+    const firstError = summarizeError(String((e as Error)?.message ?? e ?? ''));
     const fixed = await fixMermaid(chart, isValid);
     if (fixed !== null && fixed !== chart) {
       try {
@@ -171,4 +236,12 @@ export async function renderWithAutoFix(
     }
     return { error: firstError || 'Failed to render diagram' };
   }
+}
+
+/** One-line error: Mermaid's multi-line parse errors become "Parse error on line N: <expectation>". */
+function summarizeError(message: string): string {
+  const lines = message.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) return '';
+  if (lines.length > 1 && lines[0].endsWith(':')) return `${lines[0]} ${lines[lines.length - 1]}`;
+  return lines[0];
 }
