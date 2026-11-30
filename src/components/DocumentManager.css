@@ -32,7 +32,7 @@
 .doc-manager-header h3 {
   margin: 0;
   font-size: 16px;
-  color: var(--text, #333);
+  color: var(--text-primary);
 }
 
 .doc-manager-close {
@@ -45,7 +45,7 @@
   line-height: 1;
 }
 .doc-manager-close:hover {
-  color: var(--text, #333);
+  color: var(--text-primary);
 }
 
 .doc-manager-hint {
@@ -106,7 +106,7 @@
   font-size: 13px;
   font-family: monospace;
   background: var(--surface, #fff);
-  color: var(--text, #333);
+  color: var(--text-primary);
   text-transform: uppercase;
 }
 .doc-slot-name::placeholder {

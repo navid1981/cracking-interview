@@ -224,7 +224,7 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
         </div>
 
         <p className="doc-manager-hint">
-          Upload documents and assign <code>{'{PLACEHOLDER}'}</code> names to use in your prompts.
+          Upload documents and give each a placeholder name, e.g. <code>{'{MY_RESUME}'}</code>.
         </p>
 
         <div className="doc-slots">
@@ -235,7 +235,7 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
                 <input
                   type="text"
                   className="doc-slot-name"
-                  placeholder="PLACEHOLDER_NAME"
+                  placeholder="e.g. MY_RESUME"
                   value={slot.placeholderName}
                   onChange={(e) => updateSlot(idx, { placeholderName: e.target.value })}
                   disabled={saving}
@@ -296,7 +296,7 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
 
         <div className="doc-manager-footer">
           <p className="doc-manager-tip">
-            Use <code>{'{MY_RESUME}'}</code> in any prompt to inject your document text.
+            A placeholder like <code>{'{MY_RESUME}'}</code> in any prompt is replaced with the text of your document.
           </p>
           <div className="doc-manager-actions">
             <button className="dialog-btn cancel" onClick={onClose} disabled={saving}>

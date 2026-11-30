@@ -125,8 +125,7 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
         </div>
 
         <p className="vars-hint">
-          Define <code>{'{NAME}'}</code> variables with dropdown values. The chosen value replaces{' '}
-          <code>{'{NAME}'}</code> in your prompts.
+          A placeholder like <code>{'{LANGUAGE}'}</code> in any prompt is replaced with the value you choose here.
         </p>
 
         <div className="vars-list">
@@ -142,7 +141,7 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
                   <input
                     type="text"
                     className="vars-name"
-                    placeholder="NAME"
+                    placeholder="TONE"
                     value={v.name}
                     readOnly={!canRename}
                     autoFocus={v.isNew && v.name === ''}

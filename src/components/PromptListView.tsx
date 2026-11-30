@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { getAllTemplates, CustomPromptsManager, PromptTemplate, newCustomPrompt, getDefaultSystemPromptForTemplate, getDefaultUserTemplate, DEEPGRAM_LANGUAGES } from '../services/prompts';
-import { getVariables, getChosenValues, summarizeVariables } from '../services/variables';
+import { getVariables, getChosenValues, summarizeVariables, summarizeDocuments } from '../services/variables';
 import './PromptListView.css';
 
 interface PromptListViewProps {
@@ -12,6 +12,8 @@ interface PromptListViewProps {
   onInterviewLanguageChange: (langCode: string) => void;
   onOpenDocuments: () => void;
   onOpenVariables: () => void;
+  /** Uploaded documents (placeholder name + file name) for the summary rows. */
+  documents: Array<{ name: string; file_name: string }>;
   variablesVersion: number;
 }
 
@@ -24,10 +26,12 @@ export default function PromptListView({
   onInterviewLanguageChange,
   onOpenDocuments,
   onOpenVariables,
+  documents,
   variablesVersion,
 }: PromptListViewProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const variablesSummary = useMemo(() => summarizeVariables(getVariables(), getChosenValues()), [variablesVersion]);
+  const documentsSummary = summarizeDocuments(documents);
   const [templates, setTemplates] = useState(getAllTemplates());
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
@@ -233,20 +237,35 @@ export default function PromptListView({
         <button
           onClick={onOpenDocuments}
           className="action-btn primary prompt-new-btn"
-          title="Upload documents and create @placeholders"
+          title="Upload documents and use them as placeholders, e.g. {MY_RESUME}"
         >
           Upload Docs
         </button>
         <button
           onClick={onOpenVariables}
           className="action-btn primary prompt-new-btn"
-          title="Create variables with dropdown values, e.g. {LANGUAGE}"
+          title="Create placeholders with dropdown values, e.g. {LANGUAGE}"
         >
           Variables
         </button>
       </div>
 
-      {variablesSummary && <div className="variables-summary" title={variablesSummary}>{variablesSummary}</div>}
+      {(variablesSummary || documentsSummary) && (
+        <div className="placeholder-summary">
+          {variablesSummary && (
+            <div className="placeholder-summary-row">
+              <span className="placeholder-summary-label">Variables</span>
+              <span className="placeholder-summary-items">{variablesSummary}</span>
+            </div>
+          )}
+          {documentsSummary && (
+            <div className="placeholder-summary-row">
+              <span className="placeholder-summary-label">Documents</span>
+              <span className="placeholder-summary-items">{documentsSummary}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="prompts-list">
         {templates.map(template => {

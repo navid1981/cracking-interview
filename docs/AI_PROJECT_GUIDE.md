@@ -1599,7 +1599,7 @@ The live transcription flow uses the Verbal Interview template via `getConversat
 
 ### Document Placeholders
 
-Users can upload documents (resume, cover letter, etc.) and assign `{PLACEHOLDER}` names. When a placeholder like `{MY_RESUME}` appears in any prompt (built-in or custom), it is automatically replaced with the extracted document text before the prompt is sent to AI. Document placeholders use the same `{NAME}` syntax as built-in placeholders (`{CONTENT}`, `{PROBLEM}`) and as prompt variables (`{LANGUAGE}`, `{TONE}`, ... see "Prompt Variables"). Variables and documents share **one namespace**: a document cannot take a variable's name (so not `LANGUAGE`), a variable cannot take a document's name, and `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE` are reserved for both.
+Users can upload documents (resume, cover letter, etc.) and give each a placeholder name, e.g. `{MY_RESUME}`. When a placeholder like `{MY_RESUME}` appears in any prompt (built-in or custom), it is automatically replaced with the extracted document text before the prompt is sent to AI. Document placeholders use the same `{NAME}` syntax as built-in placeholders (`{CONTENT}`, `{PROBLEM}`) and as prompt variables (`{LANGUAGE}`, `{TONE}`, ... see "Prompt Variables"). Variables and documents share **one namespace**: a document cannot take a variable's name (so not `LANGUAGE`), a variable cannot take a document's name, and `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE` are reserved for both.
 
 #### How it works
 
@@ -1660,24 +1660,30 @@ quick-xml = "0.36"
 
 ### Prompt Variables
 
-User-defined `{NAME}` placeholders with a dropdown of values. They replace the old Programming Language selector. Pure data rules live in `src/services/variables.ts`; the editor is the Variables screen in the prompt tab.
+User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of values. They replace the old Programming Language selector. Pure data rules live in `src/services/variables.ts`; the editor is the Variables screen in the prompt tab.
 
 #### Prompt tab
 
 - A **Variables** button sits next to **Upload Docs**.
-- A read-only summary line shows the effective values, e.g. `LANGUAGE: Python · TONE: Formal`: the first 3 variables, then `+N more`.
+- A read-only summary under the buttons has up to two rows (a row with nothing to show is hidden; everything is shown, wrapped, no `+N more`):
+  - **Variables:** the effective values, e.g. `{LANGUAGE}: Python · {TONE}: Formal` (`summarizeVariables`).
+  - **Documents:** the uploaded documents' file names, e.g. `{MY_RESUME}: resume.pdf` (`summarizeDocuments`; `PromptListView` gets the document list via its `documents` prop from `App.tsx`).
+  - Both rows refresh after the Variables screen saves (`variablesVersion`) and after Upload Docs saves (new `documents` prop).
 - There is no Programming Language dropdown and no "Supports language selection" checkbox in the custom prompt editor any more.
 - Custom prompts still carry a legacy `supportsLanguage: false` field. TypeScript keeps writing it because the Rust `CustomPromptEntry.supports_language` is a required field; it has no behavior.
 
 #### Variables screen rules
 
-- Max **10 variables**, **1-10 values** each; a value is trimmed, non-empty, unique within its variable, at most **60** characters.
+- Max **5 variables** (counting `LANGUAGE`), **1-10 values** each; a value is trimmed, non-empty, unique within its variable, at most **60** characters.
 - Names match `^[A-Z][A-Z0-9_]*$` after normalization (`toPlaceholderKey`: trim, uppercase, whitespace to `_`, drop other characters).
 - `LANGUAGE` is seeded with Java, Python, JavaScript, C++, Swift, Go, PHP, Ruby, SQL (`DEFAULT_LANGUAGES`); its values are editable, it cannot be deleted and its name is read-only.
 - Other variables: the name can be edited only while creating; afterwards it is fixed.
 - Deleting a variable asks for confirmation and lists the prompts that use it; prompts are never rewritten (an unknown `{NAME}` simply stays literal).
 - Reserved names `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE`; one shared namespace with document placeholders (see above).
-- A **Current value** dropdown per variable is applied on Save.
+- Layout: one row per variable — `{NAME}` on the left, the **value dropdown** on the right, a trash icon at the end (not for `LANGUAGE`). The dropdown (`ValueDropdown.tsx`, a custom component; its popover is `position: fixed` so the dialog never clips it) shows the **current value** on its trigger; the open list shows every value with the current one ticked, a ✎ (rename) and ✕ (remove) per value, and a **+ Add value** row at the end (hidden at 10 values; it turns into a text box — Enter adds, Escape cancels). Clicking a value makes it current; the pick is applied on Save and stays sparse (an untouched variable stores nothing).
+- **+ Add variable** (hidden at 5 variables) appends a row with a focused name box and a dropdown reading "Add value". Escape closes an inline edit first, then the dropdown, then the dialog.
+- The value rules for add/rename/remove (trim, non-empty, unique, ≤60 chars, ≤10 values, pick follows a rename, removing the picked value falls back to the first) live in `src/services/variableDraft.ts` (unit-tested); errors are shown inline in the dropdown.
+- Wording: the screens, button tooltips and hints all say "placeholder" with braces and a real example — `{LANGUAGE}` on Variables, `{MY_RESUME}` on Upload Docs.
 
 #### Storage and chosen values
 

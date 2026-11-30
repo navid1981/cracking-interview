@@ -3168,6 +3168,7 @@ function App() {
                       }}
                       onOpenDocuments={() => setShowDocumentManager(true)}
                       onOpenVariables={() => setShowVariablesManager(true)}
+                      documents={documentPlaceholders}
                       variablesVersion={variablesVersion}
                     />
                   ) : (
