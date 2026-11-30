@@ -3113,15 +3113,17 @@ function App() {
                     )}
                   </div>
 
-                  {/* BYO API Key section - shown when free user exhausted their free calls */}
-                  {!isPaidUser && freeCallsExhausted && (
+                  {/* BYO API Key section - shown when a free user exhausted their free calls, or whenever a key is saved (so it can always be removed) */}
+                  {!isPaidUser && (freeCallsExhausted || !!aiConfig.gemini_api_key) && (
                     <div className="form-group" style={{ marginTop: '16px', padding: '16px', backgroundColor: '#f0f9ff', borderRadius: '8px', border: '1px solid #0ea5e9' }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: '#0369a1', fontWeight: 600 }}>
                         🔑 Bring Your Own API Key
                         {aiConfig.gemini_api_key && <span style={{ color: '#16a34a', fontSize: '12px' }}>✓ Active</span>}
                       </label>
                       <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '12px' }}>
-                        Your {freeCallLimitLabel} free tries are used. Add your own Gemini API key to continue using AI{freeSitesRestricted ? ' (with same domain restrictions)' : ''}.
+                        {freeCallsExhausted
+                          ? <>Your {freeCallLimitLabel} free tries are used. Add your own Gemini API key to continue using AI{freeSitesRestricted ? ' (with same domain restrictions)' : ''}.</>
+                          : 'A saved Gemini API key is used instead of your free tries (nothing is counted against them). Remove it to use your free tries again.'}
                       </p>
                       <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
                         <input
