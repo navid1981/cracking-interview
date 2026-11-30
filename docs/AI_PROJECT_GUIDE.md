@@ -1449,6 +1449,7 @@ The webhook handler (`stripe-webhook` / `stripe-webhook-test`) processes:
 - `002_cleanup_old_api_usage.sql`: Enables `pg_cron`, schedules `cleanup-old-api-usage` (daily 3:00 AM UTC)
 - `003_audio_usage.sql`: Creates `audio_usage` + index, `sum_audio_seconds()` RPC, schedules `cleanup-old-audio-usage` (daily 4:00 AM UTC)
 - `004_prompt_builder_sessions.sql`: Creates `prompt_builder_sessions` (RLS on, no policies) + index, schedules `cleanup-old-prompt-builder-sessions` (daily 3:15 AM UTC)
+- `005_prompt_builder_functions.sql`: `start_prompt_builder_session` (advisory lock, hourly cap, insert) and `charge_prompt_builder_session` (atomic claim + `api_usage` + free `lifetime_ai_calls`), `SECURITY DEFINER`, `service_role` only
 
 To apply migrations:
 ```bash
@@ -1731,14 +1732,15 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 
 ### AI Prompt Builder ("Create with AI")
 
-Creates a **new** custom prompt from a plain-language goal. The AI asks a few tailored questions, the user answers, the AI writes the system + user prompt, the app validates it and saves it as an ordinary custom prompt. **Create-only**: there is no edit-by-AI, no refine and no undo/backup. Not live-verified, see "What was and was not verified" below.
+Creates a **new** custom prompt from a plain-language goal. The AI asks a few tailored questions, the user answers, the AI writes the system + user prompt, the app validates it and saves it as an ordinary custom prompt. **Create-only**: there is no edit-by-AI, no refine and no undo/backup. Not live-verified against the real Supabase project, see "What was and was not verified" below.
 
 #### Flow and entry point
 
 - Only entry point: **New Prompt** in the Prompts tab (`PromptListView.tsx`). The dialog asks for the **name first**; **Create manually** and **Create with AI** are both disabled until a name is typed.
 - `PromptBuilderDialog.tsx` phases (reducer `builderReducer` in `src/services/promptBuilder.ts`): `goal` (goal text, max 600 chars) -> `loadingQuestions` (call A) -> `form` (up to 5 questions) -> `generating` (call B, plus at most one repair) -> `done` (auto-saved) or `error`.
+- Client `parseQuestions` keeps question ids unique and <= 40 chars: duplicates get a `_<n>` suffix, the base is clipped *after* suffixing, and the loop repeats until the id is unique.
 - Question types: `choice` (pick one), `multi` (pick several), `text`. **Only `choice` questions are required** (`questionsComplete`); empty `multi`/`text` answers are omitted from the request (`buildAnswers`).
-- On success the prompt is saved via `CustomPromptsManager.save(newCustomPrompt(...))` with the typed name, then the editor opens (`onCreated` in `App.tsx`). If the model returned notes/warnings, `PromptEditor` shows a dismissible **"Created by AI - review and edit"** banner listing them (`aiNotes`). Notes belong to that one prompt: `notesForPrompt()` only passes them while the same prompt id is open, and `App.tsx` clears them when the editor returns to the list.
+- On success the prompt is saved via `CustomPromptsManager.save(newCustomPrompt(...))` with the typed name, then Settings opens on the Prompts tab with the new prompt's editor (`onCreated` in `App.tsx`). The dialog is rendered at the **App root**, not inside Settings, so closing Settings mid-run does not lose it; on done, `onCreated` switches to Settings -> Prompts if Settings is already open, else calls `openSettingsAt('prompts')`. If the model returned notes/warnings, `PromptEditor` shows a dismissible **"Created by AI - review and edit"** banner listing them (`aiNotes`). Notes belong to that one prompt: `notesForPrompt()` only passes them while the same prompt id is open, and `App.tsx` clears them when the editor returns to the list.
 - Nothing is saved on any failure; the error screen offers Retry only where allowed (see limits) and "Start again".
 - **Lost connection rule**: a transport-level failure of call A on the proxy path where no `session_id` was learned (client timeout, unreadable/non-JSON response, any rejection that is not a server JSON error) sets `chargeUncertain` on the `BuilderError`. The reducer then enters a non-retryable error state (`canRetry: false`, message "The connection was lost. Your request may already have been used — check your remaining requests, then start again.") and the dialog offers only "Start again" (a Retry would open a second, charged session). A server JSON error that carries a `session_id` (`provider_error`/`bad_model_output`) stays retryable with the same session.
 
@@ -1761,6 +1763,14 @@ Creates a **new** custom prompt from a plain-language goal. The AI asks a few ta
 
 `prompt_builder_sessions(id uuid, user_id, created_at, expires_at, calls_used int default 1, charged bool default false)`. RLS is on with **no policies** (only the service role used by the edge function can touch it). It holds ids, timestamps and counters only: **no goal, answers, messages, prompt text or model output**. A pg_cron job `cleanup-old-prompt-builder-sessions` (daily 3:15 AM UTC) deletes rows older than 2 days (`cleanup_old_prompt_builder_sessions()`).
 
+#### Atomic SQL functions (`supabase/migrations/005_prompt_builder_functions.sql`)
+
+Both are `SECURITY DEFINER` with `search_path = public`; `EXECUTE` is revoked from `PUBLIC`, `anon` and `authenticated` and granted to `service_role` only (the edge function calls them with the service-role client via `supabase.rpc`). They store no prompt text.
+
+- `start_prompt_builder_session(p_user_id, p_ttl_minutes, p_max_per_hour)` returns `TABLE(session_id, calls_used, status)`. Takes a per-user advisory transaction lock (`pg_advisory_xact_lock`), counts that user's sessions created in the last hour (**including failed ones**), and either inserts a session (`calls_used = 1`, status `'ok'`) or returns status `'rate_limited'`. Parallel starts are serialized, so the hourly cap cannot be exceeded.
+- `charge_prompt_builder_session(p_session_id, p_user_id, p_model, p_is_paid)` returns `boolean`. In **one transaction** it claims the session (`charged = false` -> `true`), inserts the `api_usage` row and, for free users, does `users.lifetime_ai_calls + 1` in SQL (no read-then-write). `true` = charged now; `false` = already charged or session not found (nothing written). Any error rolls back all steps, including the claim.
+- The edge function maps results with `mapStartResult` / `mapChargeResult` in `_shared/promptBuilder.ts` (these replaced `chargePlan` / `decideSessionStart`); anything unexpected is treated as an error.
+
 #### Limits and charging
 
 Constants in `_shared/limits.ts` (served to the app in the `prompt_builder` block of `get-models?v=2`: `max_calls`, `session_minutes`, `sessions_per_hour`, `goal_max_chars`):
@@ -1774,12 +1784,13 @@ Constants in `_shared/limits.ts` (served to the app in the `prompt_builder` bloc
 | Questions / options per question | 5 / 6 |
 | Generated `systemPrompt` / `userPrompt` | 6000 / 3000 characters (`SYSTEM_PROMPT_MAX`, `USER_PROMPT_MAX` in `src/services/promptBuilder.ts`) |
 
-Charging rule (`handleQuestions`, `chargePlan`):
+Charging rule (`handleQuestions`, `charge_prompt_builder_session`):
 - A session costs **one request**, charged **once**, only after the first call A that returned at least one usable question. B and the repair never charge.
-- The charge is claimed atomically (`UPDATE ... SET charged = true WHERE charged = false`); only the claimant writes an `api_usage` row (`ai_model: 'prompt_builder:<model>'`, `tokens_used: 0`, `request_count: 1`) and, for free users, `users.lifetime_ai_calls + 1`. Same accounting as `ai-proxy`. Pro usage counts against `PRO_MONTHLY_REQUEST_LIMIT` through the `api_usage` row.
-- A failed or unparsable A (`provider_error`, `bad_model_output`) is **not charged**, but it still consumed a call slot and its session row counts toward the 5/hour limit (the row is created before the model call).
+- The charge is one atomic SQL call (see above); the `api_usage` row has `ai_model: 'prompt_builder:<model>'`, `tokens_used: 0`, `request_count: 1`, and free users get `lifetime_ai_calls + 1`. Same accounting as `ai-proxy`. Pro usage counts against `PRO_MONTHLY_REQUEST_LIMIT` through the `api_usage` row.
+- **Fail-closed**: if the charge RPC errors, the charge was rolled back and the questions are **not** returned; the response is `provider_error` with `session_id` and `calls_used`, so a retry in the same (still uncharged) session charges normally. If the RPC returns `false` (a concurrent retry already charged), the questions are returned without charging again.
+- A failed or unparsable A (`provider_error`, `bad_model_output`) is **not charged**, but it still consumed a call slot and its session row counts toward the 5/hour limit (the row is created by `start_prompt_builder_session` before the model call).
 - Retry of A reuses the same session (`session_id` in the request) and is only allowed while the session is **uncharged** and a slot for `generate` remains: at most **2 A attempts** (`checkSessionForCall(..., 'questions')`). After an A retry the session has used 2 calls, so B is the last call and **there is no repair slot**: if B's output fails validation the dialog reports `NO_REPAIR_LEFT` and saves nothing.
-- Session start order: quota check (`quota_exceeded`) then the hourly count (`rate_limited`). `generate` needs a session that belongs to the caller (`session_invalid` otherwise), is not expired (`session_expired`), has a free slot (`call_cap`) and is already charged. Slot use is a conditional update on the old `calls_used`, so parallel calls cannot both take the last slot.
+- Session start order: quota check (`quota_exceeded`) then `start_prompt_builder_session` (`rate_limited`; an RPC error gives `provider_error` without session). `generate` needs a session that belongs to the caller (`session_invalid` otherwise), is not expired (`session_expired`), has a free slot (`call_cap`) and is already charged. Slot use is a conditional update on the old `calls_used`, so parallel calls cannot both take the last slot.
 
 #### Transport choice (`createBuilderTransport` in `App.tsx`)
 
@@ -1804,7 +1815,7 @@ A second invalid result after the repair ends in an error ("Nothing was saved").
 - The transport is created once per dialog; creation errors (e.g. token gone) show inside the dialog.
 - `transport.reset()` runs **once per fresh start** (`shouldResetTransport(next)`: `loadingQuestions` with `freshStart`), from the submit handler, not an effect. A Retry of call A has `freshStart: false` and must not reset (it reuses the session).
 - Guards: `inFlightRef` (no double submit), `requestRef` counter (responses from a request superseded by Start again/unmount are ignored), `savedRef` (never save twice). The repair call is chained automatically from `runGenerate`.
-- `onCharged` fires when call A succeeds; `App.tsx` then refetches the subscription (free users on the proxy path only) so the remaining-requests count updates.
+- The remaining-requests count is refreshed in `App.tsx`: `createBuilderTransport` wraps the proxy transport so `refreshUsageCounts()` runs after **every** `questions` call settles (success or failure, in a `finally`), for **Pro and free** users, because a failed call may still have charged or consumed a session. It refetches the subscription (and Pro usage stats). The direct BYO path has no refresh (nothing is charged).
 - Save-time re-check: see below. If it fails, the generated prompt is kept in `pendingSave` and the user can save again after fixing the cause.
 
 #### New Prompt dialog rules (`newPromptRules.ts`, `PromptListView.tsx`)
@@ -1832,22 +1843,25 @@ The builder prompt describes the app's prompt-related features. When any of thes
 
 #### Deployment (the feature does nothing until done)
 
-1. Apply migration `004_prompt_builder_sessions.sql` the usual way you apply migrations (e.g. `supabase db push`).
+1. Apply migrations `004_prompt_builder_sessions.sql` **and** `005_prompt_builder_functions.sql` the usual way you apply migrations (e.g. `supabase db push`). Without 005 every new session fails with `provider_error`.
 2. Deploy the `prompt-builder` function and the updated `get-models` function the usual way you deploy edge functions (e.g. `supabase functions deploy prompt-builder`, then `supabase functions deploy get-models`).
 3. The `OPENROUTER_API_KEY` secret that `ai-proxy` already uses must be available to `prompt-builder` (`Deno.env.get("OPENROUTER_API_KEY")`; without it every model call fails with `provider_error`). `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are used as in the other functions.
 4. Older app builds ignore the new `prompt_builder` block in `get-models?v=2`; the legacy (no `v`) response is unchanged.
 
 #### What was and was not verified
 
-- Verified: unit tests (Vitest for validation/reducer/transports/new-prompt rules, Rust tests for `prompt_builder.rs`, Deno tests for `_shared/promptBuilder.ts`) and browser checks of the dialog with a fake transport.
-- **Not exercised:** the deployed edge function, migration `004` against a real database, real model output (prompt quality, JSON compliance, the marker rules in practice) and the real Tauri app (Rust commands, direct Gemini call).
+- Verified: unit tests (Vitest for validation/reducer/transports/new-prompt rules, Rust tests for `prompt_builder.rs`, Deno tests for `_shared/promptBuilder.ts` incl. `mapStartResult`/`mapChargeResult`) and browser checks of the dialog with a fake transport.
+- Verified against a **throwaway `postgres:15` container**: the two SQL functions from `005` (5 starts succeed and the 6th is refused; a double charge writes one usage row; a forced failure rolls back the claim and usage; 6 concurrent starts at count 4 give exactly one success; only `service_role` has execute). The `pg_cron` statements in `004` were skipped there.
+- **Not exercised:** the real Supabase project (migrations 004/005 applied there), the `supabase-js` `rpc` result shapes against the real service, the deployed edge function, real model output (prompt quality, JSON compliance, the marker rules in practice), the real Tauri app (Rust commands, direct Gemini call) and the manual UI check (closing Settings mid-run, count refresh in the real app).
 - Manual smoke test after deploying: (1) free user: the cost notice appears, one question round charges once, the remaining count drops by exactly 1, B/repair do not charge; (2) Pro user: no notice, one `api_usage` row with `ai_model` `prompt_builder:<model>`; (3) BYO key (also as Pro): no server session row, no usage row, no notice, a 4th call is refused locally; (4) rate limit: a 6th session within an hour gives `rate_limited`; (5) expiry: generating after 20 minutes gives `session_expired`; (6) New Prompt dialog: buttons disabled without a name, duplicate name and a 4th custom prompt are rejected before anything is spent, a prompt that became invalid during generation is rejected at save time; (7) the saved prompt opens with the AI banner and works in a real solve; (8) check step B with the default Pro model (a reasoning model) for truncation (`bad_model_output` on a long answer would mean `max_tokens` is still too small).
 
 #### Known small gaps
 
-- Session start (count of recent sessions, then insert) is not atomic, so parallel starts can slightly exceed 5/hour.
-- Usage writes (`api_usage` insert, `lifetime_ai_calls` update) are not transactional, same as `ai-proxy`.
-- For free users `lifetime_ai_calls` is read before the model call and written after it (read-then-write), so overlapping sessions can lose an increment.
+- The quota check is separate from the charge (and the quota read is not locked), so a free user one request below the limit can start two sessions concurrently and end one over.
+- If the `users` row is missing, the free `lifetime_ai_calls` update in `charge_prompt_builder_session` matches zero rows and is a silent no-op (the `api_usage` row is still written).
+- If the `rpc` call itself throws (network) rather than returning an error, the client loses the `session_id`; the "lost connection" rule then applies.
+- `usage.requests_used` in the response is approximate (read before the charge, +1 when charged); the app refetches instead of using it.
+- The `004` cleanup function `cleanup_old_prompt_builder_sessions()` has no explicit grant restriction (only the `005` functions revoke `PUBLIC`/`anon`/`authenticated`).
 - `AI_PROXY_CLIENT`, reused by `prompt_builder_request`, accepts invalid TLS certificates (pre-existing, shared with the proxy commands).
 
 ### UI/UX Features
