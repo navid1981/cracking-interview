@@ -711,7 +711,7 @@ function App() {
   // Create with AI: why it cannot start right now (null = ok).
   const builderBlockedMessage = (): string | null => {
     if (!modelConfig) return 'Models are still loading. Please try again in a moment.';
-    const hasByoKey = !!aiConfig.gemini_api_key;
+    const hasByoKey = !isPro && !!aiConfig.gemini_api_key;
     // The direct path also fetches its prompt messages through the signed-in proxy.
     if (!getAccessToken()) return 'Please sign in to use Create with AI.';
     if (!isPro && !hasByoKey && (subscription?.lifetime_ai_calls || 0) >= modelConfig.free_call_limit) {
@@ -726,7 +726,7 @@ function App() {
     const accessToken = getAccessToken();
     if (!models) throw new Error('Models are still loading. Please try again in a moment.');
     if (!accessToken) throw new Error('Please sign in to use Create with AI.');
-    if (aiConfig.gemini_api_key) {
+    if (!isPro && aiConfig.gemini_api_key) {
       return createDirectTransport({
         accessToken,
         geminiConfig: {
@@ -1742,11 +1742,11 @@ function App() {
       return { allowed: true };
     } else {
       const lifetimeUsed = subscription.lifetime_ai_calls || 0;
+      // A saved Gemini key is always used by non-Pro users (free tries are not spent while it is saved).
+      if (aiConfig.gemini_api_key) {
+        return { allowed: true, useBYOKey: true };
+      }
       if (lifetimeUsed >= freeCallLimit) {
-        // Check if user has their own Gemini API key
-        if (aiConfig.gemini_api_key) {
-          return { allowed: true, useBYOKey: true };
-        }
         return { 
           allowed: false, 
           reason: `Free trial expired (${freeCallLimit} lifetime calls used). Add your own Gemini API key or subscribe to continue.`
@@ -2427,7 +2427,7 @@ function App() {
   const freeCallsUsed = subscription?.lifetime_ai_calls || 0;
   const freeCallsExhausted = freeCallLimit !== undefined && freeCallsUsed >= freeCallLimit;
   const freeSitesRestricted = !modelConfig || !allowsAllDomains(modelConfig);
-  const usingByoKey = !isPaidUser && freeCallsExhausted && !!aiConfig.gemini_api_key;
+  const usingByoKey = !isPaidUser && !!aiConfig.gemini_api_key;
   const proRequestLimitLabel = usageStats?.requests_limit ?? modelConfig?.pro_request_limit ?? '…';
   const proAudioHoursLabel = modelConfig ? +(modelConfig.pro_audio_seconds_limit / 3600).toFixed(1) : '…';
   const proModelNames = modelConfig?.pro_models.map(m => m.name).join(', ') ?? '';
@@ -3258,7 +3258,7 @@ function App() {
                       onCreateWithAI={(name: string) => setBuilderPromptName(name)}
                       aiCostNotice={builderCostNotice({
                         isPro,
-                        hasByoKey: !!aiConfig.gemini_api_key,
+                        hasByoKey: !isPro && !!aiConfig.gemini_api_key,
                         lifetimeUsed: subscription?.lifetime_ai_calls || 0,
                         freeLimit: modelConfig?.free_call_limit ?? 0,
                       })}
@@ -3325,7 +3325,7 @@ function App() {
           promptName={builderPromptName}
           costNotice={builderCostNotice({
             isPro,
-            hasByoKey: !!aiConfig.gemini_api_key,
+            hasByoKey: !isPro && !!aiConfig.gemini_api_key,
             lifetimeUsed: subscription?.lifetime_ai_calls || 0,
             freeLimit: modelConfig?.free_call_limit ?? 0,
           })}

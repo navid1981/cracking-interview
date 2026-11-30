@@ -853,7 +853,7 @@ The app supports two AI request paths:
    - Calls Supabase Edge Function → OpenRouter
    - Provider sorted by throughput for fastest response
 
-2. **Direct API calls** (BYO API key for free users who exhausted quota)
+2. **Direct API calls** (saved BYO API key, non-Pro users only; the key section in AI Models is always shown to free users)
    - No quota limits from the app
    - Uses `query_ai`, `query_ai_with_image` commands
    - Calls the Gemini API directly with `byo_model.id` from the server
@@ -1793,7 +1793,7 @@ Charging rule (`handleQuestions`, `charge_prompt_builder_session`):
 
 #### Transport choice (`createBuilderTransport` in `App.tsx`)
 
-- **Saved BYO Gemini key -> direct path** (`createDirectTransport`): for **every** user with a saved key, **including Pro**. This differs from the solve flow, which uses the BYO key only for free users who ran out of requests. The app calls `messages_only` (still needs a signed-in session) to get the builder messages, flattens them with `flatten_builder_messages`, and calls Gemini with `query_ai_direct(prompt, config)` using `byo_model.id` and `max_output_tokens`. No server session, no charge, no cost notice. The 3-call cap is enforced locally (slot reserved synchronously; handed back only if the `messages_only` fetch fails; it stays used if `flatten_builder_messages` fails or once Gemini was called, even on failure).
+- **Saved BYO Gemini key -> direct path** (`createDirectTransport`): for every **non-Pro** user with a saved key (a Pro user's saved key is ignored everywhere). The solve flow follows the same rule: a saved key is always used by non-Pro users and free tries are not spent while it is saved. The app calls `messages_only` (still needs a signed-in session) to get the builder messages, flattens them with `flatten_builder_messages`, and calls Gemini with `query_ai_direct(prompt, config)` using `byo_model.id` and `max_output_tokens`. No server session, no charge, no cost notice. The 3-call cap is enforced locally (slot reserved synchronously; handed back only if the `messages_only` fetch fails; it stays used if `flatten_builder_messages` fails or once Gemini was called, even on failure).
 - **Otherwise -> proxy path** (`createProxyTransport`): `prompt_builder_request` with the tier model (free: `models.free_model.id`; Pro: `aiConfig.selected_model || default_pro_model`); the transport remembers `session_id`.
 - Both need models loaded and a signed-in user (`builderBlockedMessage`).
 
