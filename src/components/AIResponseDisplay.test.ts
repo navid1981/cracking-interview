@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseResponse } from './AIResponseDisplay';
+import { parseResponse, renderMarkdown } from './AIResponseDisplay';
 
 describe('parseResponse with an empty EXPLANATION (Exam / Quiz answers)', () => {
   it('complete_response_has_empty_explanation_and_answers', () => {
@@ -55,5 +55,37 @@ describe('parseResponse with answers in EXPLANATION and an empty SOLUTION (Exam 
   it('answers_in_explanation_without_solution_markers', () => {
     const r = parseResponse('EXPLANATION_START\n1. Large\nEXPLANATION_END');
     expect(r).toEqual({ explanation: '1. Large', solution: '' });
+  });
+});
+
+describe('renderMarkdown', () => {
+  it('shows_html_like_text_literally', () => {
+    const html = renderMarkdown('5. <b>bold</b> tag & more');
+    expect(html).toContain('&lt;b&gt;bold&lt;/b&gt;');
+    expect(html).toContain('&amp; more');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('shows_generics_literally', () => {
+    expect(renderMarkdown('Use List<String> here')).toContain('List&lt;String&gt;');
+  });
+
+  it('does_not_let_page_text_inject_elements', () => {
+    const html = renderMarkdown('<img src=x onerror=alert(1)> <script>alert(1)</script>');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('<script');
+  });
+
+  it('escapes_inside_inline_code', () => {
+    expect(renderMarkdown('`a<b`')).toContain('<code class="inline-code">a&lt;b</code>');
+  });
+
+  it('keeps_markdown_formatting', () => {
+    const html = renderMarkdown('## Title\n**bold** *it* `code`');
+    expect(html).toContain('<h3');
+    expect(html).toContain('<strong>bold</strong>');
+    expect(html).toContain('<em>it</em>');
+    expect(html).toContain('<code class="inline-code">code</code>');
+    expect(html).toContain('<br/>');
   });
 });

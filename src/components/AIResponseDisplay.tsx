@@ -148,9 +148,14 @@ function parseSolutionBlocks(solution: string): SolutionBlock[] {
   return blocks;
 }
 
-// Render basic markdown: **bold**, *italic*, `inline code`, headings, line breaks
-function renderMarkdown(text: string): string {
+// Render basic markdown: **bold**, *italic*, `inline code`, headings, line breaks.
+// The text is HTML-escaped first (it is injected with dangerouslySetInnerHTML), so `<b>`,
+// `List<String>` or `a & b` show literally and page/AI text can't inject elements.
+export function renderMarkdown(text: string): string {
   return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
     .replace(/^### (.*$)/gm, '<h4 style="margin: 12px 0 6px; font-size: 14px;">$1</h4>')
     .replace(/^## (.*$)/gm, '<h3 style="margin: 14px 0 8px; font-size: 15px;">$1</h3>')
     .replace(/^# (.*$)/gm, '<h2 style="margin: 16px 0 8px; font-size: 16px;">$1</h2>')
