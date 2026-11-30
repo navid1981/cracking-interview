@@ -62,8 +62,18 @@ export function getChosenValues(): Record<string, string> {
   return out;
 }
 
-function writeChosen(chosen: Record<string, string>): void {
-  localStorage.setItem(VALUES_KEY, JSON.stringify(chosen));
+/** localStorage write that reports failure (blocked or full storage) instead of throwing. */
+function safeSet(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function writeChosen(chosen: Record<string, string>): boolean {
+  return safeSet(VALUES_KEY, JSON.stringify(chosen));
 }
 
 /** Keep only choices whose variable exists and whose value is still offered. */
@@ -76,20 +86,21 @@ function pruneChosen(chosen: Record<string, string>, variables: PromptVariable[]
   return out;
 }
 
-export function saveVariables(variables: PromptVariable[]): void {
+/** Returns false when storage rejected the write (nothing is half-saved: definitions are written first). */
+export function saveVariables(variables: PromptVariable[]): boolean {
   const normalized = variables.map((v) => ({
     name: toPlaceholderKey(v.name),
     values: v.values.map((x) => x.trim()),
   }));
-  localStorage.setItem(VARIABLES_KEY, JSON.stringify(normalized));
-  writeChosen(pruneChosen(getChosenValues(), normalized));
+  if (!safeSet(VARIABLES_KEY, JSON.stringify(normalized))) return false;
+  return writeChosen(pruneChosen(getChosenValues(), normalized));
 }
 
-export function setChosenValue(name: string, value: string | null): void {
+export function setChosenValue(name: string, value: string | null): boolean {
   const chosen = getChosenValues();
   if (value === null) delete chosen[name];
   else chosen[name] = value;
-  writeChosen(chosen);
+  return writeChosen(chosen);
 }
 
 export function effectiveValues(
@@ -106,12 +117,27 @@ export function effectiveValues(
 
 export function ensureSeeded(): void {
   if (Array.isArray(readJson<unknown>(VARIABLES_KEY))) return;
-  localStorage.setItem(
-    VARIABLES_KEY,
-    JSON.stringify([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]),
-  );
-  const old = localStorage.getItem(OLD_LANGUAGE_KEY)?.trim();
+  // Best effort: a blocked/full storage must never crash app start (variables then read as empty).
+  if (!safeSet(VARIABLES_KEY, JSON.stringify([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]))) return;
+  let old: string | undefined;
+  try {
+    old = localStorage.getItem(OLD_LANGUAGE_KEY)?.trim();
+  } catch {
+    old = undefined;
+  }
   if (old) writeChosen({ LANGUAGE: old });
+}
+
+/** Serialized definitions + chosen values (stable key order), to detect edits made elsewhere. */
+export function snapshotVariables(): string {
+  const chosen = getChosenValues();
+  const sorted = Object.fromEntries(Object.keys(chosen).sort().map((k) => [k, chosen[k]]));
+  return JSON.stringify({ variables: getVariables(), chosen: sorted });
+}
+
+/** True when the stored variables/choices differ from `snapshot` (taken when a screen opened). */
+export function changedSince(snapshot: string): boolean {
+  return snapshotVariables() !== snapshot;
 }
 
 function escapeRegExp(s: string): string {

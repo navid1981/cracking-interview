@@ -10,18 +10,6 @@ export enum PromptTemplate {
   VerbalInterviewAudio = 'verbal_interview_audio',
 }
 
-export enum ProgrammingLanguage {
-  Java = 'Java',
-  Python = 'Python',
-  JavaScript = 'JavaScript',
-  Cpp = 'C++',
-  Swift = 'Swift',
-  Go = 'Go',
-  PHP = 'PHP',
-  Ruby = 'Ruby',
-  SQL = 'SQL',
-}
-
 export interface CustomPrompt {
   id: string;
   name: string;

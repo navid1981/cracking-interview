@@ -9,6 +9,8 @@ import {
   setChosenValue,
   validateVariables,
   toPlaceholderKey,
+  snapshotVariables,
+  changedSince,
 } from '../services/variables';
 import { addValueToDraft, removeValueFromDraft, renameValueInDraft } from '../services/variableDraft';
 import { findPromptsUsingVariable } from '../services/prompts';
@@ -41,6 +43,8 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
     }));
   });
   const [saveError, setSaveError] = useState('');
+  // State of the stored variables when this screen opened: Save refuses to overwrite newer changes.
+  const [openedWith] = useState(snapshotVariables);
   const [pendingDelete, setPendingDelete] = useState<number | null>(null);
 
   useEffect(() => {
@@ -99,16 +103,24 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
       setSaveError(message);
       return;
     }
+    if (changedSince(openedWith)) {
+      setSaveError('Variables were changed elsewhere (another window) while this screen was open. Close and reopen it to see the latest, then redo your edits.');
+      return;
+    }
     const toSave: PromptVariable[] = variables.map((v) => ({
       name: toPlaceholderKey(v.name),
       values: v.values.map((x) => x.trim()),
     }));
-    saveVariables(toSave);
+    let stored = saveVariables(toSave);
     variables.forEach((v, i) => {
       // Persist only explicit picks; an unpicked variable stays sparse (follows values[0]).
       const pick = v.pick?.trim();
-      setChosenValue(toSave[i].name, pick && toSave[i].values.includes(pick) ? pick : null);
+      stored = setChosenValue(toSave[i].name, pick && toSave[i].values.includes(pick) ? pick : null) && stored;
     });
+    if (!stored) {
+      setSaveError("Couldn't save: browser storage is full or blocked.");
+      return;
+    }
     onSaved();
     onClose();
   };

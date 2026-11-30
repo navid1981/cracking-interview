@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   DEFAULT_LANGUAGES,
   applyVariables,
@@ -12,6 +12,8 @@ import {
   summarizeVariables,
   summarizeDocuments,
   namesForbiddenToDocuments,
+  snapshotVariables,
+  changedSince,
   findNameConflicts,
   findPlaceholderToken,
   MAX_VARIABLES,
@@ -283,6 +285,53 @@ describe('placeholders inside values', () => {
       expect(msg, val).toContain('placeholder');
     }
     expect(validateVariables([{ name: 'X', values: ['C++', 'a { b', '{}'] }], [])).toBeNull();
+  });
+});
+
+describe('blocked or full storage', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const block = () =>
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError');
+    });
+
+  it('ensure_seeded_never_throws_when_storage_is_blocked', () => {
+    block();
+    expect(() => ensureSeeded()).not.toThrow();
+  });
+
+  it('save_variables_and_set_chosen_report_failure', () => {
+    ensureSeeded();
+    expect(saveVariables([{ name: 'TONE', values: ['a'] }])).toBe(true);
+    expect(setChosenValue('TONE', 'a')).toBe(true);
+    block();
+    expect(saveVariables([{ name: 'TONE', values: ['a', 'b'] }])).toBe(false);
+    expect(setChosenValue('TONE', 'b')).toBe(false);
+  });
+});
+
+describe('changes made elsewhere while a screen is open', () => {
+  beforeEach(() => ensureSeeded());
+
+  it('snapshot_detects_definition_and_choice_changes', () => {
+    const snap = snapshotVariables();
+    expect(changedSince(snap)).toBe(false);
+    saveVariables([{ name: 'LANGUAGE', values: ['Java', 'Go'] }]);
+    expect(changedSince(snap)).toBe(true);
+    const snap2 = snapshotVariables();
+    expect(changedSince(snap2)).toBe(false);
+    setChosenValue('LANGUAGE', 'Go');
+    expect(changedSince(snap2)).toBe(true);
+  });
+
+  it('snapshot_is_stable_across_key_order', () => {
+    saveVariables([{ name: 'LANGUAGE', values: ['Java', 'Go'] }, { name: 'TONE', values: ['a'] }]);
+    setChosenValue('TONE', 'a');
+    setChosenValue('LANGUAGE', 'Go');
+    const a = snapshotVariables();
+    localStorage.setItem('prompt_variable_values', JSON.stringify({ LANGUAGE: 'Go', TONE: 'a' }));
+    expect(changedSince(a)).toBe(false);
   });
 });
 
