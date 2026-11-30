@@ -115,14 +115,14 @@ RESPONSE FORMAT:
 Always structure your response using these exact markers:
 
 EXPLANATION_START
+[One line per question, in page order: the exact text of the chosen option(s), copied exactly as shown on the page. Several options for one question are separated by " | ". If the page numbers its questions, start each line with that number.]
 EXPLANATION_END
 
 SOLUTION_START
-[One line per question, in page order: the exact text of the chosen option(s), copied exactly as shown on the page. Several options for one question are separated by " | ". If the page numbers its questions, start each line with that number.]
 SOLUTION_END
 
 STRICT RULES:
-- Answers only: leave EXPLANATION empty — no reasoning, no commentary
+- Answers only: put the answers in EXPLANATION and leave SOLUTION empty — no reasoning, no commentary
 - Copy option text exactly as shown; never answer with only a letter or number
 - If a question has no options, give the shortest correct answer
 - Do NOT repeat or restate the question
@@ -274,8 +274,8 @@ Instructions:
 
 Requirements:
 - Pick the correct option(s) for every question
-- In SOLUTION: the exact option text (with the page's question number, if it has one), one line per question, in page order
-- Leave EXPLANATION empty
+- Put the answers in EXPLANATION: the exact option text (with the page's question number, if it has one), one line per question, in page order
+- Leave SOLUTION empty
 
 {CONTENT}`,
 
@@ -394,8 +394,8 @@ export function buildPrompt(
   if (userTemplate) {
     finalPrompt += userTemplate
       .replace(/{LANGUAGE}/g, language)
-      .replace(/{CONTENT}/gi, content || '')
-      .replace(/{PROBLEM}/gi, content || '');
+      // Function replacer + one pass: page text containing `$&`, `$$`, or `{PROBLEM}` stays verbatim.
+      .replace(/{CONTENT}|{PROBLEM}/gi, () => content || '');
   } else if (content) {
     finalPrompt += '\nQuestion:\n' + content;
   }
@@ -437,8 +437,7 @@ export function getConversationPrompts(
   if (userTemplate) {
     userMessage = userTemplate
       .replace(/{INTERVIEW_LANGUAGE}/g, langInstruction)
-      .replace(/{CONTENT}/gi, content)
-      .replace(/{PROBLEM}/gi, content);
+      .replace(/{CONTENT}|{PROBLEM}/gi, () => content);
   } else {
     userMessage = content;
   }

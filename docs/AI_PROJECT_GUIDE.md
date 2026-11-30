@@ -1560,7 +1560,7 @@ Each of the 6 built-in prompts has its **own tailored system prompt** (not a sha
 | Algorithm - Optimal | `ALGORITHM_SYSTEM_PROMPT` | Algorithm & DS engineer | Raw compilable code only |
 | Algorithm - Beginner | `ALGORITHM_SYSTEM_PROMPT` | Algorithm & DS engineer | Raw compilable code only |
 | System Design | `SYSTEM_DESIGN_SYSTEM_PROMPT` | System design architect | Structured design with Mermaid diagrams |
-| Exam / Quiz | `EXAM_QUIZ_SYSTEM_PROMPT` | Exam assistant | Exact option text, one line per question (EXPLANATION left empty) |
+| Exam / Quiz | `EXAM_QUIZ_SYSTEM_PROMPT` | Exam assistant | Empty — the answers go in EXPLANATION (exact option text, one line per question) |
 | Explain Concept | `EXPLAIN_CONCEPT_SYSTEM_PROMPT` | Technical educator | Code example or structured summary |
 | Verbal Interview | `VERBAL_INTERVIEW_SYSTEM_PROMPT` | Interview coach | Code or bullet-point answer |
 
@@ -1574,9 +1574,10 @@ The live transcription flow uses the Verbal Interview template via `getConversat
 
 **Exam / Quiz prompt specifics** (replaced the Code Review template; saved id `exam_quiz`):
 - The system prompt explains the extractor's markers: `( )` pick one, `[ ]` pick every correct option, `[choose: a | b]` pick one listed item, `[blank]` write the answer text (several controls in one question → one answer each, joined by ` | `); letters/numbers are never invented
-- Answers only: EXPLANATION is left empty (the display hides an empty Explanation panel); SOLUTION has one line per question in page order, the exact option text (several options joined by ` | `), prefixed with the page's own question number when it has one; a question with no options gets the shortest correct answer
+- Answers only: **EXPLANATION holds the answers and SOLUTION is left empty** (the display hides an empty Solution panel): one line per question in page order, the exact option text (several options joined by ` | `), prefixed with the page's own question number when it has one; a question with no options gets the shortest correct answer
 - All instructions are in the visible, editable prompt text — nothing is injected behind the scenes. Custom prompts and edited built-ins are unaffected
-- Display: plain-text SOLUTION renders in the code-style block (with its line-number gutter and Copy Code), like Verbal Interview's non-code answers
+- Display: the answers render in the Explanation panel as markdown text (not the code-style block). Known limit: `renderMarkdown()` is shared and doesn't escape HTML, so option text like `a * b and c * d`, `__init__` or `<b>bold</b>` is shown reformatted (italics/bold/real tag) instead of verbatim
+- Prompt building inserts page text verbatim: `buildPrompt()` / `getConversationPrompts()` use a function replacer and a single pass for `{CONTENT}`/`{PROBLEM}`, so `$$`, `$&`, `` $` ``, `$'`, `$1` or a literal `{PROBLEM}` in the page text are never rewritten
 - `parseResponse()` (exported from `AIResponseDisplay.tsx`) treats a *matched but empty* EXPLANATION/SOLUTION as a complete section, so a response missing `SOLUTION_END` doesn't leak `EXPLANATION_END`/`SOLUTION_START` marker text into the Explanation panel
 - Migration: `normalizeTemplateId()` maps a saved `code_review` (initial state in `App.tsx`, the session-snapshot restore, the shared prompt-state pull, and `applySharedPromptBundle` in `promptStateSync.ts`) to `algorithm_optimal`; leftover `custom_code_review_*` overrides stay in localStorage, unused
 

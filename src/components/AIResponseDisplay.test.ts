@@ -45,3 +45,15 @@ describe('parseResponse truncation handling still works for real explanations', 
     expect(r).toEqual({ explanation: 'Some text', solution: 'code()' });
   });
 });
+
+describe('parseResponse with answers in EXPLANATION and an empty SOLUTION (Exam / Quiz)', () => {
+  it('answers_in_explanation_with_empty_solution', () => {
+    const r = parseResponse('EXPLANATION_START\n1. Large\n2. Red | Blue\nEXPLANATION_END\n\nSOLUTION_START\nSOLUTION_END');
+    expect(r).toEqual({ explanation: '1. Large\n2. Red | Blue', solution: '' });
+  });
+
+  it('answers_in_explanation_without_solution_markers', () => {
+    const r = parseResponse('EXPLANATION_START\n1. Large\nEXPLANATION_END');
+    expect(r).toEqual({ explanation: '1. Large', solution: '' });
+  });
+});

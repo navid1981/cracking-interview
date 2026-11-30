@@ -4,6 +4,7 @@ import {
   ProgrammingLanguage,
   buildPrompt,
   getAllTemplates,
+  getConversationPrompts,
   normalizeTemplateId,
 } from './prompts';
 
@@ -47,7 +48,7 @@ describe('Exam / Quiz template', () => {
     expect(prompt).toContain('[choose:');
     expect(prompt).toContain('[blank]');
     expect(prompt).toContain('exact text');
-    expect(prompt).toContain('leave EXPLANATION empty');
+    expect(prompt).toContain('leave SOLUTION empty');
   });
 
   it('exam_quiz_user_template_keeps_question_numbers', () => {
@@ -56,11 +57,40 @@ describe('Exam / Quiz template', () => {
     expect(prompt).not.toContain('exact option text only');
   });
 
+  it('exam_quiz_puts_answers_in_explanation', () => {
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, 'PAGE');
+    expect(prompt).toContain('put the answers in EXPLANATION');
+    expect(prompt).toContain('Put the answers in EXPLANATION');
+    expect(prompt).not.toContain('leave EXPLANATION empty');
+    expect(prompt).not.toContain('Leave EXPLANATION empty');
+  });
+
   it('leftover_code_review_overrides_are_ignored', () => {
     localStorage.setItem('custom_code_review_system', 'LEFTOVER-SYSTEM-TEXT');
     localStorage.setItem('custom_code_review_user', 'LEFTOVER-USER-TEXT');
     expect(() => getAllTemplates()).not.toThrow();
     const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, 'x');
     expect(prompt).not.toContain('LEFTOVER');
+  });
+});
+
+describe('page text is inserted verbatim', () => {
+  const TRICKY = "Cost $$5, match $&, before $`, after $', group $1, named $<n>, braces {PROBLEM} and {LANGUAGE}";
+
+  it('buildPrompt_keeps_dollar_patterns_and_placeholders', () => {
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, TRICKY);
+    expect(prompt).toContain(TRICKY);
+    expect(prompt.split(TRICKY).length - 1).toBe(1);
+  });
+
+  it('getConversationPrompts_keeps_dollar_patterns_and_placeholders', () => {
+    const { userMessage } = getConversationPrompts(PromptTemplate.ExamQuiz, 'en', TRICKY);
+    expect(userMessage).toContain(TRICKY);
+    expect(userMessage.split(TRICKY).length - 1).toBe(1);
+  });
+
+  it('buildPrompt_fallback_without_template_keeps_text', () => {
+    const prompt = buildPrompt('no_such_template', ProgrammingLanguage.Java, TRICKY);
+    expect(prompt).toContain(TRICKY);
   });
 });
