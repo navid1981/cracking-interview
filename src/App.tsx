@@ -1147,21 +1147,25 @@ function App() {
     })();
   }, []);
 
-  // Load document placeholders from disk on startup and cache in localStorage for sync access in buildPrompt
+  // Load document placeholders from disk and cache them in localStorage for sync access in buildPrompt.
+  // Called on startup and again whenever the Upload Docs or Variables screen opens, so name-conflict checks
+  // see documents another window (e.g. the desktop worker) added since this one started.
+  const refreshDocumentPlaceholders = async () => {
+    try {
+      const placeholders = await invoke<DocumentPlaceholder[]>('get_document_placeholders');
+      setDocumentPlaceholders(placeholders);
+      const forPrompts: StoredDocPlaceholder[] = placeholders.map(p => ({
+        name: p.name,
+        extractedText: p.extracted_text,
+      }));
+      localStorage.setItem('document_placeholders', JSON.stringify(forPrompts));
+    } catch {
+      // Non-critical — placeholders just won't be available
+    }
+  };
   useEffect(() => {
-    (async () => {
-      try {
-        const placeholders = await invoke<DocumentPlaceholder[]>('get_document_placeholders');
-        setDocumentPlaceholders(placeholders);
-        const forPrompts: StoredDocPlaceholder[] = placeholders.map(p => ({
-          name: p.name,
-          extractedText: p.extracted_text,
-        }));
-        localStorage.setItem('document_placeholders', JSON.stringify(forPrompts));
-      } catch {
-        // Non-critical — placeholders just won't be available
-      }
-    })();
+    void refreshDocumentPlaceholders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Global hotkey support (registered on Rust side). This lets user stay in Chrome and trigger Solve.
@@ -3166,8 +3170,8 @@ function App() {
                         setInterviewLanguage(langCode);
                         localStorage.setItem('interview_language', langCode);
                       }}
-                      onOpenDocuments={() => setShowDocumentManager(true)}
-                      onOpenVariables={() => setShowVariablesManager(true)}
+                      onOpenDocuments={async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); }}
+                      onOpenVariables={async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); }}
                       documents={documentPlaceholders}
                       variablesVersion={variablesVersion}
                     />

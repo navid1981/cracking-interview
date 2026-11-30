@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { RESERVED_NAMES, LANGUAGE_NAME } from '../services/variables';
+import { RESERVED_NAMES, LANGUAGE_NAME, findNameConflicts } from '../services/variables';
 import './DocumentManager.css';
 
 export interface DocumentPlaceholder {
@@ -42,6 +42,8 @@ interface DocumentManagerProps {
 }
 
 export default function DocumentManager({ onClose, existingPlaceholders, onSaved, variableNames }: DocumentManagerProps) {
+  // Names already used twice (e.g. created from another window) or clashing with an app placeholder.
+  const conflicts = findNameConflicts(variableNames, existingPlaceholders.map((p) => p.name));
   const [slots, setSlots] = useState<SlotState[]>(() => {
     const initial: SlotState[] = [];
     for (let i = 0; i < 3; i++) {
@@ -220,6 +222,13 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
           <h3>Document Placeholders</h3>
           <button className="doc-manager-close" onClick={onClose}>&times;</button>
         </div>
+
+        {conflicts.length > 0 && (
+          <div className="doc-manager-warning" role="alert">
+            ⚠ {conflicts.map((c) => `{${c}}`).join(', ')} {conflicts.length === 1 ? 'is' : 'are'} used by more than one
+            variable, document or app placeholder. Rename or delete one of them.
+          </div>
+        )}
 
         <p className="doc-manager-hint">
           Upload documents and give each a placeholder name, e.g. <code>{'{MY_RESUME}'}</code>.

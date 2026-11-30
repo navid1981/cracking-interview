@@ -63,6 +63,15 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
     });
   }, [open, values.length]);
 
+  // Move focus into the list when it opens (the current value, else the first row).
+  useEffect(() => {
+    if (!open || !style || editing) return;
+    const pop = document.querySelector<HTMLElement>('.vd-popover');
+    const target = pop?.querySelector<HTMLElement>('.vd-option.current .vd-option-main') ?? pop?.querySelector<HTMLElement>('.vd-option-main, .vd-add');
+    target?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, style !== null]);
+
   // Outside click, resize and scroll close the popover (a fixed popover would detach otherwise).
   useEffect(() => {
     if (!open) return;
@@ -132,8 +141,30 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
       setError(message);
       return;
     }
-    setEditing(null);
     setError('');
+    // Rapid entry: after adding, stay in add mode (focused, empty) while there is room for another value.
+    if (editing.kind === 'add' && values.length + 1 < maxValues) {
+      setText('');
+      return;
+    }
+    setEditing(null);
+  };
+
+  // Up/Down/Home/End move between the values and "+ Add value" (typing in the inline input is untouched).
+  const onPopoverKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('.vd-option-main, .vd-add'));
+    if (items.length === 0) return;
+    e.preventDefault();
+    const row = (e.target as HTMLElement).closest('.vd-option, .vd-add');
+    const here = items.findIndex((el) => el === row || row?.contains(el));
+    let next: number;
+    if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    else if (e.key === 'ArrowDown') next = here < 0 ? 0 : Math.min(items.length - 1, here + 1);
+    else next = here < 0 ? items.length - 1 : Math.max(0, here - 1);
+    items[next].focus();
   };
 
   const editInput = (
@@ -163,7 +194,7 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
         type="button"
         ref={triggerRef}
         className={`vd-trigger ${open ? 'open' : ''}`}
-        aria-haspopup="listbox"
+        aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
       >
@@ -174,7 +205,8 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
       {open && style && (
         <div
           className="vd-popover"
-          role="listbox"
+          role="menu"
+          onKeyDown={onPopoverKeyDown}
           style={{
             top: style.openUp ? undefined : style.top,
             bottom: style.openUp ? window.innerHeight - style.top : undefined,
@@ -190,8 +222,8 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
               <div className={`vd-option ${v === current ? 'current' : ''}`} key={i}>
                 <button
                   type="button"
-                  role="option"
-                  aria-selected={v === current}
+                  role="menuitemradio"
+                  aria-checked={v === current}
                   className="vd-option-main"
                   onClick={() => {
                     onSelect(v);

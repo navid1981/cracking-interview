@@ -516,6 +516,7 @@ export function getDefaultUserTemplate(template: PromptTemplate): string {
  * text actually in effect (override wins over default, like buildPrompt).
  */
 export function findPromptsUsingVariable(name: string): string[] {
+  if (!name.trim()) return []; // an unnamed variable has no placeholder (`{}` would match code samples)
   const token = `{${name}}`;
   const uses = (...texts: Array<string | null | undefined>) => texts.some(t => !!t && t.includes(token));
   const found: string[] = [];

@@ -202,3 +202,14 @@ describe('document placeholders are single-pass', () => {
   });
 });
 
+describe('findPromptsUsingVariable edge cases', () => {
+  it('empty_name_matches_nothing', () => {
+    localStorage.setItem(
+      'custom_prompts',
+      JSON.stringify([{ id: 'custom_1', name: 'Braces', systemPrompt: 'function f() {}', userPrompt: 'a {} b {CONTENT}', supportsLanguage: false }]),
+    );
+    expect(findPromptsUsingVariable('')).toEqual([]);
+    expect(findPromptsUsingVariable('   ')).toEqual([]);
+  });
+});
+

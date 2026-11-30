@@ -11,6 +11,7 @@ import {
   toPlaceholderKey,
   snapshotVariables,
   changedSince,
+  findNameConflicts,
 } from '../services/variables';
 import { addValueToDraft, removeValueFromDraft, renameValueInDraft } from '../services/variableDraft';
 import { findPromptsUsingVariable } from '../services/prompts';
@@ -45,6 +46,9 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
   const [saveError, setSaveError] = useState('');
   // State of the stored variables when this screen opened: Save refuses to overwrite newer changes.
   const [openedWith] = useState(snapshotVariables);
+  // Names already used twice (a variable AND a document) or clashing with an app placeholder — e.g. created
+  // from another window. Warn instead of staying silent.
+  const [conflicts] = useState(() => findNameConflicts(getVariables().map((v) => v.name), documentNames));
   const [pendingDelete, setPendingDelete] = useState<number | null>(null);
 
   useEffect(() => {
@@ -130,11 +134,18 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
 
   return (
     <div className="vars-overlay" onClick={onClose}>
-      <div className="vars-dialog" onClick={(e) => e.stopPropagation()}>
+      <div className="vars-dialog" role="dialog" aria-modal="true" aria-labelledby="vars-title" onClick={(e) => e.stopPropagation()}>
         <div className="vars-header">
-          <h3>Variables</h3>
-          <button className="vars-close" onClick={onClose}>&times;</button>
+          <h3 id="vars-title">Variables</h3>
+          <button className="vars-close" onClick={onClose} aria-label="Close">&times;</button>
         </div>
+
+        {conflicts.length > 0 && (
+          <div className="vars-warning" role="alert">
+            ⚠ {conflicts.map((c) => `{${c}}`).join(', ')} {conflicts.length === 1 ? 'is' : 'are'} used by more than one
+            variable, document or app placeholder. Rename or delete one of them.
+          </div>
+        )}
 
         <p className="vars-hint">
           A placeholder like <code>{'{LANGUAGE}'}</code> in any prompt is replaced with the value you choose here.
@@ -178,7 +189,15 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
                 ) : (
                   <button
                     className="vars-delete"
-                    onClick={() => setPendingDelete(vi)}
+                    onClick={() => {
+                      // A never-saved variable can't be used by any prompt: remove it without asking.
+                      if (v.isNew) {
+                        setVariables((prev) => prev.filter((_, i) => i !== vi));
+                        setSaveError('');
+                      } else {
+                        setPendingDelete(vi);
+                      }
+                    }}
                     title="Delete variable"
                     aria-label="Delete variable"
                   >
