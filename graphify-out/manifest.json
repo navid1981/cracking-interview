@@ -126,9 +126,9 @@
     "semantic_hash": "8e734ea5be135a77623dec3091fe2439"
   },
   "src-tauri/src/main.rs": {
-    "mtime": 1795990341.0132172,
-    "seen": 1795990577.0489569,
-    "ast_hash": "c52274fe7a5972cd3bbf54d11d6733ce",
+    "mtime": 1796032737.1221046,
+    "seen": 1796033035.153916,
+    "ast_hash": "975831894566c7308c2b418ba5e02803",
     "semantic_hash": ""
   },
   "src-tauri/src/screenshot.rs": {
@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1796023161.6123238,
-    "seen": 1796023209.787025,
-    "ast_hash": "34f965f4b268edce22ca13fcb0d6169e",
+    "mtime": 1796035836.8236108,
+    "seen": 1796035921.4524329,
+    "ast_hash": "1dabdc8c18b856e70b2a1c8b654c17b5",
     "semantic_hash": ""
   },
   "src/components/AIResponseDisplay.tsx": {
@@ -174,9 +174,9 @@
     "semantic_hash": "cad9195bd521a32cd0a0b4b13515dc7d"
   },
   "src/components/DocumentManager.tsx": {
-    "mtime": 1796022573.2785125,
-    "seen": 1796023209.7870688,
-    "ast_hash": "b0efeedcd5f53c88eeef9c90b9bd42ca",
+    "mtime": 1796027643.7186143,
+    "seen": 1796027946.6331232,
+    "ast_hash": "cc15e7d9b1bbac15c951cde8f3e229f4",
     "semantic_hash": ""
   },
   "src/components/LiveTranscript.tsx": {
@@ -186,15 +186,15 @@
     "semantic_hash": "58d965edf81411527afb8164a8fb93ef"
   },
   "src/components/PromptEditor.tsx": {
-    "mtime": 1796022955.81425,
-    "seen": 1796023209.7871099,
-    "ast_hash": "6950c8d0a44e1a204689612f8718294e",
+    "mtime": 1796031521.917293,
+    "seen": 1796033035.1542568,
+    "ast_hash": "17f7cf356e1d8ae68ad1b1cff4fc001b",
     "semantic_hash": ""
   },
   "src/components/PromptListView.tsx": {
-    "mtime": 1796022930.7381737,
-    "seen": 1796023209.7871108,
-    "ast_hash": "e9397cee71cc0f21b1a3ea555e1d7119",
+    "mtime": 1796031507.4083927,
+    "seen": 1796033035.154258,
+    "ast_hash": "8ea7f8fd6a320d6236c41df8f9cf3f5f",
     "semantic_hash": ""
   },
   "src/components/SignInForm.tsx": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "src/services/prompts.ts": {
-    "mtime": 1796022921.9849834,
-    "seen": 1796023209.787333,
-    "ast_hash": "e6ddfe4b3e7ef84c498719fe3e4cb0f2",
+    "mtime": 1796027903.0221524,
+    "seen": 1796027946.633416,
+    "ast_hash": "d0ea8e8bc515f8cd84e7b4f98cf8bfb5",
     "semantic_hash": ""
   },
   "src/services/supabase.ts": {
@@ -276,9 +276,9 @@
     "semantic_hash": ""
   },
   "supabase/functions/get-models/index.ts": {
-    "mtime": 1793943764.4555793,
-    "seen": 1793953209.077777,
-    "ast_hash": "e945d148f0c30cc0431ac7b1668f14bf",
+    "mtime": 1796030332.7036927,
+    "seen": 1796033035.1548538,
+    "ast_hash": "75ff7c435367d422677624884eae6f6d",
     "semantic_hash": ""
   },
   "supabase/functions/log-audio-usage/index.ts": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "docs/AI_PROJECT_GUIDE.md": {
-    "mtime": 1796023178.5042465,
-    "seen": 1796023209.788067,
-    "ast_hash": "95d5d579e96ff91d9f8986fb1204c650",
+    "mtime": 1796035836.8253586,
+    "seen": 1796035921.4538739,
+    "ast_hash": "3d4f770f03e7ff2d7454ac945705c1c6",
     "semantic_hash": ""
   },
   "index.html": {
@@ -414,9 +414,9 @@
     "semantic_hash": "1d3aed177b455eed97e241a67b23debe"
   },
   "readme.txt": {
-    "mtime": 1795588933.3751035,
-    "seen": 1795592191.911658,
-    "ast_hash": "c8e1f294991db923f79a6e367085a396",
+    "mtime": 1796035429.529,
+    "seen": 1796035921.454371,
+    "ast_hash": "7a596963a994515433a49921d38c4993",
     "semantic_hash": ""
   },
   "docs/Certificate.pdf": {
@@ -540,15 +540,15 @@
     "semantic_hash": ""
   },
   "src/services/modelConfig.ts": {
-    "mtime": 1793943764.4454916,
-    "seen": 1793953209.07759,
-    "ast_hash": "0657912b63d117f3d91a39b5632abff4",
+    "mtime": 1796030332.704848,
+    "seen": 1796033035.154508,
+    "ast_hash": "b9bd0522ebb8fff2c7ca1e3271a32910",
     "semantic_hash": ""
   },
   "supabase/functions/_shared/limits.ts": {
-    "mtime": 1793943764.446689,
-    "seen": 1793953209.077594,
-    "ast_hash": "8ff7f173ffebd3997aed307e4fd403bd",
+    "mtime": 1796030286.2695084,
+    "seen": 1796033035.154741,
+    "ast_hash": "af99c364d5d326642bf083ab0038ea42",
     "semantic_hash": ""
   },
   "src-tauri/src/setup.rs": {
@@ -762,9 +762,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/resilience/session.rs": {
-    "mtime": 1796023122.2805448,
-    "seen": 1796023209.786931,
-    "ast_hash": "7a4336a0d5345ceef7d2a334b9dc60c5",
+    "mtime": 1796027169.5660946,
+    "seen": 1796027946.632981,
+    "ast_hash": "639425dd7a52e4a1705e7500b56f5006",
     "semantic_hash": ""
   },
   "src-tauri/src/resilience/windows.rs": {
@@ -930,9 +930,9 @@
     "semantic_hash": ""
   },
   "src/services/promptStateSync.ts": {
-    "mtime": 1796023161.6108177,
-    "seen": 1796023209.787332,
-    "ast_hash": "3fd8db0a6045e215f9c12b1fbc723cf7",
+    "mtime": 1796027594.639726,
+    "seen": 1796027946.633415,
+    "ast_hash": "a9a1cf1efbe0ab4615931d1722b8427b",
     "semantic_hash": ""
   },
   "src-tauri/src/selection.rs": {
@@ -1008,9 +1008,9 @@
     "semantic_hash": ""
   },
   "src/services/prompts.test.ts": {
-    "mtime": 1796022912.7126188,
-    "seen": 1796023209.787333,
-    "ast_hash": "be94e4025a7fe85c4f99324a320edaea",
+    "mtime": 1796027895.3356597,
+    "seen": 1796027946.633415,
+    "ast_hash": "80f85713c23f53b54ee3eaecd952913c",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-29-exam-quiz-prompt.md": {
@@ -1032,27 +1032,27 @@
     "semantic_hash": ""
   },
   "src/components/VariablesManager.tsx": {
-    "mtime": 1796022623.8899274,
-    "seen": 1796023209.787165,
-    "ast_hash": "eb516c66abf7bf923e54c1278fcf7cfa",
+    "mtime": 1796027643.7172651,
+    "seen": 1796027946.633257,
+    "ast_hash": "e2d761ba63ef0d94a467b7d63e97184e",
     "semantic_hash": ""
   },
   "src/services/promptStateSync.test.ts": {
-    "mtime": 1796023146.5877361,
-    "seen": 1796023209.787331,
-    "ast_hash": "7fe199f1d090747e1e81e7fd1ea4b2f6",
+    "mtime": 1796027614.7727191,
+    "seen": 1796027946.6334138,
+    "ast_hash": "5126810b230619b7720cce107106f8b7",
     "semantic_hash": ""
   },
   "src/services/variables.test.ts": {
-    "mtime": 1796022415.611014,
-    "seen": 1796023209.7873778,
-    "ast_hash": "c77e379e6f29c69c3c000a8dcfaad60d",
+    "mtime": 1796027614.7722745,
+    "seen": 1796027946.6334562,
+    "ast_hash": "5375da4361de417b0fe30488442ce4a4",
     "semantic_hash": ""
   },
   "src/services/variables.ts": {
-    "mtime": 1796022421.2462165,
-    "seen": 1796023209.7873778,
-    "ast_hash": "9901b10c5543d0cf60428061b72daab4",
+    "mtime": 1796027643.7167792,
+    "seen": 1796027946.633457,
+    "ast_hash": "407d967e5f9f6f1232b39d361c3d3900",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-30-prompt-variables.md": {
@@ -1065,6 +1065,114 @@
     "mtime": 1796022069.8417988,
     "seen": 1796023209.788198,
     "ast_hash": "230c291124a7cf82d90deb1b59b69da9",
+    "semantic_hash": ""
+  },
+  "src/components/ValueDropdown.tsx": {
+    "mtime": 1796027643.7181237,
+    "seen": 1796027946.633257,
+    "ast_hash": "436c0cef6cadf6559eb45d0649d9c81c",
+    "semantic_hash": ""
+  },
+  "src/services/variableDraft.test.ts": {
+    "mtime": 1796027566.2563107,
+    "seen": 1796027946.633455,
+    "ast_hash": "0b4768d01109863b45431c7016b6bfe8",
+    "semantic_hash": ""
+  },
+  "src/services/variableDraft.ts": {
+    "mtime": 1796026941.7877123,
+    "seen": 1796027946.6334562,
+    "ast_hash": "8acf044d6798f2faf6d35e25245aa831",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-11-30-variables-screen-rework.md": {
+    "mtime": 1796025514.4795542,
+    "seen": 1796026478.56097,
+    "ast_hash": "182846cf59e6b891f1fb4bc03395405b",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-11-30-variables-screen-rework-design.md": {
+    "mtime": 1796025514.4622746,
+    "seen": 1796026478.561054,
+    "ast_hash": "e87a0c5054de9b4e6b0b0780af5b1069",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-11-30-hardening-sweep.md": {
+    "mtime": 1796026899.5559545,
+    "seen": 1796027946.634167,
+    "ast_hash": "748fadfd82655cf6728fd9d86f9c12b6",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/prompt_builder.rs": {
+    "mtime": 1796032737.1224062,
+    "seen": 1796033035.153918,
+    "ast_hash": "ad0ff50355574011de83e70826552abb",
+    "semantic_hash": ""
+  },
+  "src/components/PromptBuilderDialog.tsx": {
+    "mtime": 1796035825.8706324,
+    "seen": 1796035921.452587,
+    "ast_hash": "e58588ef580f92b53760bf38df8a2a34",
+    "semantic_hash": ""
+  },
+  "src/services/newPromptRules.test.ts": {
+    "mtime": 1796031837.8152862,
+    "seen": 1796033035.154509,
+    "ast_hash": "d7b1c5980ef9f7fcc0030aeb885a5118",
+    "semantic_hash": ""
+  },
+  "src/services/newPromptRules.ts": {
+    "mtime": 1796031844.6428132,
+    "seen": 1796033035.154509,
+    "ast_hash": "39dff94955a9dc22071c705cccb1ef21",
+    "semantic_hash": ""
+  },
+  "src/services/promptBuilder.test.ts": {
+    "mtime": 1796035836.8240333,
+    "seen": 1796035921.4529338,
+    "ast_hash": "90e868e751d997d5f68333ea09387257",
+    "semantic_hash": ""
+  },
+  "src/services/promptBuilder.ts": {
+    "mtime": 1796035514.8511531,
+    "seen": 1796035921.452935,
+    "ast_hash": "b79b0e92e65958598696cd86817c107b",
+    "semantic_hash": ""
+  },
+  "supabase/functions/_shared/promptBuilder.ts": {
+    "mtime": 1796035269.5610414,
+    "seen": 1796035921.453166,
+    "ast_hash": "3195875e9771525f57f8370afee14360",
+    "semantic_hash": ""
+  },
+  "supabase/functions/_shared/promptBuilder_test.ts": {
+    "mtime": 1796035258.1517518,
+    "seen": 1796035921.453166,
+    "ast_hash": "57037d4fd661c7df705a9d36ec156183",
+    "semantic_hash": ""
+  },
+  "supabase/functions/prompt-builder/index.ts": {
+    "mtime": 1796035269.5616255,
+    "seen": 1796035921.453322,
+    "ast_hash": "b90188e6ad66da0a825210548a2ec8d6",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-11-30-ai-prompt-builder.md": {
+    "mtime": 1796029580.066177,
+    "seen": 1796033035.155458,
+    "ast_hash": "5545f80cd4664a314e5129f39848ddce",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-11-30-ai-prompt-builder-design.md": {
+    "mtime": 1796029493.4477148,
+    "seen": 1796033035.155603,
+    "ast_hash": "1101286119b7cc2a10b4d472a99f8770",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-01-prompt-builder-hardening.md": {
+    "mtime": 1796035160.3017974,
+    "seen": 1796035921.454015,
+    "ast_hash": "57fee8a2b5e012463002d5c5d0f6b63f",
     "semantic_hash": ""
   }
 }

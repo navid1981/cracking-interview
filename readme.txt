@@ -23,7 +23,9 @@ cargo tree
   Rust tests, from src-tauri/:
   cargo test                                  # unit tests
   cargo test -- --ignored chrome_integration  # real Rust code against headless Chrome
+-------------------------------------------------
 
+supabase functions deploy prompt-builder --use-api
 
 ---------------------------
 Where it lives: The app already stores local JSON settings files (stealth.json, hotkeys.json, resilience.json) in:
