@@ -5,7 +5,7 @@ export interface PromptVariable {
   values: string[];
 }
 
-export const MAX_VARIABLES = 10;
+export const MAX_VARIABLES = 5;
 export const MAX_VALUES = 10;
 export const MAX_VALUE_LENGTH = 60;
 
@@ -175,11 +175,12 @@ export function mergeChosenValues(
 export function summarizeVariables(
   variables: PromptVariable[],
   chosen: Record<string, string>,
-  max = 3,
 ): string {
   const effective = effectiveValues(variables, chosen);
-  const parts = variables.slice(0, max).map((v) => `${v.name}: ${effective[v.name]}`);
-  const extra = variables.length - max;
-  if (extra > 0) parts.push(`+${extra} more`);
-  return parts.join(' · ');
+  return variables.map((v) => `{${v.name}}: ${effective[v.name]}`).join(' · ');
+}
+
+/** `{MY_RESUME}: resume.pdf · {LETTER}: cover.docx` — placeholder name and the uploaded file's name. */
+export function summarizeDocuments(docs: Array<{ name: string; file_name: string }>): string {
+  return docs.map((d) => `{${d.name}}: ${d.file_name}`).join(' · ');
 }

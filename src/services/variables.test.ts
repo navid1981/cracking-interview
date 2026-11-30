@@ -10,6 +10,8 @@ import {
   saveVariables,
   setChosenValue,
   summarizeVariables,
+  summarizeDocuments,
+  MAX_VARIABLES,
   toPlaceholderKey,
   validateVariables,
   type PromptVariable,
@@ -92,7 +94,7 @@ describe('validateVariables', () => {
       validateVariables([{ name: 'CONTENT', values: ['a'] }], []),
       validateVariables([{ name: 'DOCX', values: ['a'] }], ['DOCX']),
       validateVariables(
-        Array.from({ length: 11 }, (_, i) => ({ name: `V${i}`, values: ['a'] })),
+        Array.from({ length: 6 }, (_, i) => ({ name: `V${i}`, values: ['a'] })),
         [],
       ),
       validateVariables([{ name: 'EMPTYSET', values: [] }], []),
@@ -148,12 +150,34 @@ describe('mergeChosenValues', () => {
   });
 });
 
-describe('summarizeVariables', () => {
-  it('summarize_variables', () => {
-    expect(summarizeVariables([LANGUAGE, TONE], {})).toBe('LANGUAGE: Java · TONE: Formal');
-    expect(summarizeVariables([LANGUAGE, TONE], { TONE: 'Casual' })).toBe('LANGUAGE: Java · TONE: Casual');
+describe('limit of variables', () => {
+  it('validate_rejects_sixth_variable', () => {
+    expect(MAX_VARIABLES).toBe(5);
+    const five = Array.from({ length: 5 }, (_, i) => ({ name: `V${i}`, values: ['a'] }));
+    expect(validateVariables(five, [])).toBeNull();
+    const msg = validateVariables([...five, { name: 'V5', values: ['a'] }], []);
+    expect(msg).not.toBeNull();
+    expect(msg).toContain('5');
+  });
+});
+
+describe('summaries', () => {
+  it('summarize_variables_shows_braces_and_all_items', () => {
+    expect(summarizeVariables([LANGUAGE, TONE], {})).toBe('{LANGUAGE}: Java · {TONE}: Formal');
+    expect(summarizeVariables([LANGUAGE, TONE], { TONE: 'Casual' })).toBe('{LANGUAGE}: Java · {TONE}: Casual');
     const five = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, values: ['x'] }));
-    expect(summarizeVariables(five, {})).toBe('A: x · B: x · C: x · +2 more');
+    expect(summarizeVariables(five, {})).toBe('{A}: x · {B}: x · {C}: x · {D}: x · {E}: x');
+    expect(summarizeVariables([], {})).toBe('');
+  });
+
+  it('summarize_documents_shows_file_names', () => {
+    expect(
+      summarizeDocuments([
+        { name: 'MY_RESUME', file_name: 'resume.pdf' },
+        { name: 'LETTER', file_name: 'cover.docx' },
+      ]),
+    ).toBe('{MY_RESUME}: resume.pdf · {LETTER}: cover.docx');
+    expect(summarizeDocuments([])).toBe('');
   });
 });
 
