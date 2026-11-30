@@ -7,6 +7,7 @@ mod screenshot;
 pub(crate) mod audio;
 mod transcription;
 mod documents;
+mod prompt_builder;
 mod stealth_hotkey;
 mod selection;
 mod setup;
@@ -1512,6 +1513,61 @@ async fn query_ai_via_proxy_conversation(
     })
 }
 
+/// AI Prompt Builder: POSTs the body to the prompt-builder edge function.
+/// Never logs bodies (user text / AI output); only status and elapsed time.
+#[tauri::command]
+async fn prompt_builder_request(
+    body_json: String,
+    access_token: String,
+) -> Result<serde_json::Value, String> {
+    const SUPABASE_URL: &str = "https://uudwpcjxbwtszhhcgybj.supabase.co";
+
+    let body = prompt_builder::parse_request_body(&body_json)?;
+    let start = std::time::Instant::now();
+
+    let response = AI_PROXY_CLIENT
+        .post(format!("{}/functions/v1/prompt-builder", SUPABASE_URL))
+        .timeout(std::time::Duration::from_secs(50))
+        .header("Authorization", format!("Bearer {}", access_token))
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| {
+            if e.is_timeout() {
+                "Prompt builder request timed out after 50 seconds. Please try again.".to_string()
+            } else {
+                "Prompt builder request failed. Check your connection and try again.".to_string()
+            }
+        })?;
+
+    let status = response.status();
+    println!("[Rust Prompt Builder] HTTP {} in {:?}", status.as_u16(), start.elapsed());
+
+    let text = response
+        .text()
+        .await
+        .map_err(|_| "Failed to read prompt builder response".to_string())?;
+
+    if !status.is_success() {
+        return Err(prompt_builder::error_text_for_status(status.as_u16(), &text));
+    }
+
+    serde_json::from_str(&text)
+        .map_err(|_| format!("Prompt builder returned an invalid response (HTTP {})", status.as_u16()))
+}
+
+/// Gemini with the user's own key, without the source-URL check `query_ai` applies.
+#[tauri::command]
+async fn query_ai_direct(prompt: String, config: ai::AIConfig) -> Result<String, String> {
+    ai::query_with_text(&prompt, &config).await
+}
+
+#[tauri::command]
+fn flatten_builder_messages(messages_json: String) -> Result<String, String> {
+    prompt_builder::messages_to_prompt(&messages_json)
+}
+
 // ============================================================================
 // DOCUMENT PLACEHOLDER COMMANDS
 // ============================================================================
@@ -2005,6 +2061,9 @@ fn main() {
             query_ai_via_proxy,
             query_ai_via_proxy_with_image,
             query_ai_via_proxy_conversation,
+            prompt_builder_request,
+            query_ai_direct,
+            flatten_builder_messages,
             start_live_transcription,
             stop_live_transcription,
             extract_document_text,
