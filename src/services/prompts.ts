@@ -4,7 +4,7 @@ export enum PromptTemplate {
   AlgorithmOptimal = 'algorithm_optimal',
   AlgorithmBeginner = 'algorithm_beginner',
   SystemDesign = 'system_design',
-  CodeReview = 'code_review',
+  ExamQuiz = 'exam_quiz',
   ExplainConcept = 'explain_concept',
   VerbalInterviewAudio = 'verbal_interview_audio',
 }
@@ -101,23 +101,30 @@ CRITICAL FORMATTING RULES:
 - Do NOT include template instructions or placeholder text in your output
 - Always include both EXPLANATION_START/END and SOLUTION_START/END markers`;
 
-const CODE_REVIEW_SYSTEM_PROMPT = `You are a senior software engineer performing thorough code reviews.
+const EXAM_QUIZ_SYSTEM_PROMPT = `You are an exam assistant answering multiple-choice and fill-in questions copied from a web page.
+
+The page text marks answer controls like this:
+- ( ) Option text — single choice: pick exactly one option
+- [ ] Option text — multi-select: pick every option that is correct
+- [choose: a | b | c] — dropdown: pick one of the listed items
+Letters or numbers you see (A, B, 1, 2) are part of the page's own option text. Never invent any.
 
 RESPONSE FORMAT:
 Always structure your response using these exact markers:
 
 EXPLANATION_START
-[Review findings — bugs, performance issues, anti-patterns. 2-3 short paragraphs maximum.]
 EXPLANATION_END
 
 SOLUTION_START
-[The improved/fixed version of the code — raw code only, no markdown fences]
+[One line per question, in page order: the exact text of the chosen option(s), copied exactly as shown on the page. Several options for one question are separated by " | ". If the page numbers its questions, start each line with that number.]
 SOLUTION_END
 
 STRICT RULES:
-- Do NOT repeat or restate the original code
-- EXPLANATION lists what's wrong and why
-- SOLUTION contains the corrected code — never use \`\`\` markdown code fences
+- Answers only: leave EXPLANATION empty — no reasoning, no commentary
+- Copy option text exactly as shown; never answer with only a letter or number
+- If a question has no options, give the shortest correct answer
+- Do NOT repeat or restate the question
+- Never use \`\`\` markdown code fences
 - Always include both EXPLANATION_START/END and SOLUTION_START/END markers`;
 
 const EXPLAIN_CONCEPT_SYSTEM_PROMPT = `You are a technical educator who explains complex concepts clearly.
@@ -219,7 +226,7 @@ const DEFAULT_SYSTEM_PROMPTS: Record<PromptTemplate, string> = {
   [PromptTemplate.AlgorithmOptimal]: ALGORITHM_SYSTEM_PROMPT,
   [PromptTemplate.AlgorithmBeginner]: ALGORITHM_SYSTEM_PROMPT,
   [PromptTemplate.SystemDesign]: SYSTEM_DESIGN_SYSTEM_PROMPT,
-  [PromptTemplate.CodeReview]: CODE_REVIEW_SYSTEM_PROMPT,
+  [PromptTemplate.ExamQuiz]: EXAM_QUIZ_SYSTEM_PROMPT,
   [PromptTemplate.ExplainConcept]: EXPLAIN_CONCEPT_SYSTEM_PROMPT,
   [PromptTemplate.VerbalInterviewAudio]: VERBAL_INTERVIEW_SYSTEM_PROMPT,
 };
@@ -261,13 +268,12 @@ Instructions:
 
 {CONTENT}`,
 
-  [PromptTemplate.CodeReview]: `Review this code and provide actionable feedback.
+  [PromptTemplate.ExamQuiz]: `Answer the quiz questions below.
 
 Requirements:
-- In EXPLANATION: summarize the top issues found — bugs, performance problems, anti-patterns (2-3 paragraphs max)
-- In SOLUTION: provide the improved/fixed version of the code with the issues resolved
-- Focus on: correctness, performance, readability, and best practices
-- Do NOT restate or summarize the problem
+- Pick the correct option(s) for every question
+- In SOLUTION: the exact option text only, one line per question, in page order
+- Leave EXPLANATION empty
 
 {CONTENT}`,
 
@@ -454,8 +460,8 @@ export function getTemplateLabel(template: PromptTemplate | string): string {
       return 'Algorithm - Beginner';
     case PromptTemplate.SystemDesign:
       return 'System Design';
-    case PromptTemplate.CodeReview:
-      return 'Code Review';
+    case PromptTemplate.ExamQuiz:
+      return 'Exam / Quiz';
     case PromptTemplate.ExplainConcept:
       return 'Explain Concept';
     case PromptTemplate.VerbalInterviewAudio:
@@ -473,6 +479,15 @@ export function supportsLanguageSelection(template: PromptTemplate | string): bo
          template === PromptTemplate.AlgorithmBeginner;
 }
 
+
+/**
+ * Maps a saved template id to one that still exists: the removed `code_review` template (and
+ * a missing/empty id) becomes the default; anything else is returned unchanged.
+ */
+export function normalizeTemplateId(id: string | null | undefined): string {
+  if (!id || id === 'code_review') return PromptTemplate.AlgorithmOptimal;
+  return id;
+}
 
 export function isBuiltInTemplate(template: string): boolean {
   return Object.values(PromptTemplate).includes(template as PromptTemplate);

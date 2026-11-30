@@ -316,7 +316,7 @@ What the reader does:
 - **Walks the DOM itself** (not `innerText`) and writes each element type explicitly:
   - text inputs → `[blank]` at their position in the sentence (search/email/password/phone fields and type-ahead `role=combobox` pickers are skipped)
   - `<select>` → `[choose: was | were | am]` (placeholder option dropped, nothing marked selected)
-  - radio/checkbox groups (native and ARIA `role=radio/checkbox`) → `( ) Large` for single choice, `[ ] Large` for multi-select. **No A/B/C letters are invented** (changed 2026-10-22): the page doesn't show them, so an answer like "C" couldn't be matched to what the user sees. Letters that appear are the page's own label text. The prompt does not yet tell the AI to answer with the option's text (open item, `src/services/prompts.ts`)
+  - radio/checkbox groups (native and ARIA `role=radio/checkbox`) → `( ) Large` for single choice, `[ ] Large` for multi-select. **No A/B/C letters are invented** (changed 2026-10-22): the page doesn't show them, so an answer like "C" couldn't be matched to what the user sees. Letters that appear are the page's own label text. The built-in **Exam / Quiz** template (`src/services/prompts.ts`) tells the AI to answer with the option's exact text
   - `<textarea>` / `contenteditable` answer boxes → skipped. **Exception:** tiny (≤2px) editable elements are screen-reader/clipboard mirrors (e.g. Figma's `div[role=document].focus-target`), read as `[Hidden text copy kept by the page, unordered:]`
   - code editors → placeholder `[code editor N: see below]`; the full code is appended at the end as `--- Code editor N (lang) --- … --- End of code editor N ---`
   - collapsed `<details>` content is included, marked `[collapsed section]`; `display:none` / `visibility:hidden` content is skipped (this also drops responsive duplicates)
@@ -1560,7 +1560,7 @@ Each of the 6 built-in prompts has its **own tailored system prompt** (not a sha
 | Algorithm - Optimal | `ALGORITHM_SYSTEM_PROMPT` | Algorithm & DS engineer | Raw compilable code only |
 | Algorithm - Beginner | `ALGORITHM_SYSTEM_PROMPT` | Algorithm & DS engineer | Raw compilable code only |
 | System Design | `SYSTEM_DESIGN_SYSTEM_PROMPT` | System design architect | Structured design with Mermaid diagrams |
-| Code Review | `CODE_REVIEW_SYSTEM_PROMPT` | Senior software engineer | Improved/fixed code |
+| Exam / Quiz | `EXAM_QUIZ_SYSTEM_PROMPT` | Exam assistant | Exact option text, one line per question (EXPLANATION left empty) |
 | Explain Concept | `EXPLAIN_CONCEPT_SYSTEM_PROMPT` | Technical educator | Code example or structured summary |
 | Verbal Interview | `VERBAL_INTERVIEW_SYSTEM_PROMPT` | Interview coach | Code or bullet-point answer |
 
@@ -1571,6 +1571,13 @@ The live transcription flow uses the Verbal Interview template via `getConversat
 - Keep explanations concise (2-3 short paragraphs max)
 - Always include both EXPLANATION_START/END and SOLUTION_START/END markers
 - In code SOLUTION blocks: raw code only, no markdown fences
+
+**Exam / Quiz prompt specifics** (replaced the Code Review template; saved id `exam_quiz`):
+- The system prompt explains the extractor's markers: `( )` pick one, `[ ]` pick every correct option, `[choose: a | b]` pick one listed item; letters/numbers are never invented
+- Answers only: EXPLANATION is left empty (the display hides an empty Explanation panel); SOLUTION has one line per question in page order, the exact option text (several options joined by ` | `), prefixed with the page's own question number when it has one; a question with no options gets the shortest correct answer
+- All instructions are in the visible, editable prompt text — nothing is injected behind the scenes. Custom prompts and edited built-ins are unaffected
+- Display: plain-text SOLUTION renders in the code-style block (with its line-number gutter and Copy Code), like Verbal Interview's non-code answers
+- Migration: `normalizeTemplateId()` maps a saved `code_review` (initial state in `App.tsx` and the shared prompt-state pull) to `algorithm_optimal`; leftover `custom_code_review_*` overrides stay in localStorage, unused
 
 **System Design prompt specifics:**
 - EXPLANATION contains: functional requirements, non-functional requirements, key trade-offs

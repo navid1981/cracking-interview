@@ -20,7 +20,7 @@ import ModeHelp from './components/ModeHelp';
 import { getMessageActions, MESSAGE_ACTION_LABELS, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
-import { buildPrompt, PromptTemplate, ProgrammingLanguage, getAllTemplates, getTemplateLabel, getConversationPrompts, StoredDocPlaceholder } from './services/prompts';
+import { buildPrompt, PromptTemplate, ProgrammingLanguage, getAllTemplates, getTemplateLabel, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
 import { 
   onAuthStateChange, 
   getUserSubscription, 
@@ -151,9 +151,13 @@ function App() {
   const [solvePhase, setSolvePhase] = useState<'idle' | 'extract' | 'screenshot' | 'capture' | 'audio' | 'asking' | 'error'>('idle');
   const [solveFlowType, setSolveFlowType] = useState<'text' | 'screenshot' | 'audio' | null>(null);
   
-  const [selectedTemplate, setSelectedTemplate] = useState<string>(
-    localStorage.getItem('prompt_template') || PromptTemplate.AlgorithmOptimal
-  );
+  const [selectedTemplate, setSelectedTemplate] = useState<string>(() => {
+    // A saved id of a removed template (code_review) becomes the default; store the fixed value.
+    const stored = localStorage.getItem('prompt_template');
+    const initial = normalizeTemplateId(stored);
+    if (stored !== null && stored !== initial) localStorage.setItem('prompt_template', initial);
+    return initial;
+  });
   const [selectedLanguage, setSelectedLanguage] = useState<ProgrammingLanguage>(
     (localStorage.getItem('language') as ProgrammingLanguage) || ProgrammingLanguage.Java
   );
@@ -283,9 +287,8 @@ function App() {
   useEffect(() => startPromptStateSync({
     onRemoteChange: (bundle) => {
       if (bundle.selectedTemplateId) {
-        setSelectedTemplate((prev) =>
-          prev === bundle.selectedTemplateId ? prev : bundle.selectedTemplateId!,
-        );
+        const remote = normalizeTemplateId(bundle.selectedTemplateId);
+        setSelectedTemplate((prev) => (prev === remote ? prev : remote));
       }
       setPromptSyncVersion((v) => v + 1);
     },
