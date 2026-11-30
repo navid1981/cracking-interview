@@ -101,3 +101,32 @@
 .action-btn.danger:hover {
   background: #c82333;
 }
+
+.ai-notes-banner {
+  background: var(--surface-alt);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary-blue);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.ai-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ai-notes-dismiss {
+  background: none;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.ai-notes-dismiss:hover { color: var(--text-primary); }
+.ai-notes-banner ul {
+  margin: 6px 0 0 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+}

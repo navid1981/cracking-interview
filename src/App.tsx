@@ -6,6 +6,9 @@ import LiveTranscript from './components/LiveTranscript';
 import TabDropdown from './components/TabDropdown';
 import PromptEditor from './components/PromptEditor';
 import PromptListView from './components/PromptListView';
+import PromptBuilderDialog from './components/PromptBuilderDialog';
+import { createProxyTransport, createDirectTransport, BuilderTransport } from './services/promptBuilder';
+import { costNotice as builderCostNotice } from './services/newPromptRules';
 import VariablesManager from './components/VariablesManager';
 import { ensureSeeded, getVariables, getChosenValues, setChosenValue, effectiveValues } from './services/variables';
 import DocumentManager, { DocumentPlaceholder } from './components/DocumentManager';
@@ -393,6 +396,9 @@ function App() {
   
   // Prompt editing state
   const [promptEditMode, setPromptEditMode] = useState<'list' | 'edit'>('list');
+  // Create with AI: the name being built (dialog open) and the notes to show once the editor opens.
+  const [builderPromptName, setBuilderPromptName] = useState<string | null>(null);
+  const [aiNotes, setAiNotes] = useState<string[] | undefined>(undefined);
   const [editingPromptId, setEditingPromptId] = useState<string | null>(null);
   // Bumped whenever the shared prompt state changes in the OTHER process
   // (main GUI <-> desktop worker) so the prompt list remounts with fresh data.
@@ -692,6 +698,37 @@ function App() {
     } catch {
       return '';
     }
+  };
+
+  // Create with AI: why it cannot start right now (null = ok).
+  const builderBlockedMessage = (): string | null => {
+    if (!modelConfig) return 'Models are still loading. Please try again in a moment.';
+    const hasByoKey = !!aiConfig.gemini_api_key;
+    // The direct path also fetches its prompt messages through the signed-in proxy.
+    if (!getAccessToken()) return 'Please sign in to use Create with AI.';
+    if (!isPro && !hasByoKey && (subscription?.lifetime_ai_calls || 0) >= modelConfig.free_call_limit) {
+      return 'You have no free requests remaining. Upgrade to Pro or add your own Gemini API key in Settings.';
+    }
+    return null;
+  };
+
+  // BYO key saved -> direct Gemini; otherwise the proxy with the tier model (same rule as the solve flow).
+  const createBuilderTransport = (): BuilderTransport => {
+    const models = modelConfigRef.current;
+    const accessToken = getAccessToken();
+    if (!models || !accessToken) throw new Error('Create with AI is not available right now.');
+    if (aiConfig.gemini_api_key) {
+      return createDirectTransport({
+        accessToken,
+        geminiConfig: {
+          selected_model: models.byo_model.id,
+          gemini_api_key: aiConfig.gemini_api_key,
+          max_output_tokens: models.max_output_tokens,
+        },
+      });
+    }
+    const model = isPro ? (aiConfig.selected_model || models.default_pro_model) : models.free_model.id;
+    return createProxyTransport({ model, accessToken });
   };
 
   const fetchModelConfig = async (accessToken: string): Promise<ModelConfig | null> => {
@@ -3174,18 +3211,46 @@ function App() {
                       onOpenVariables={async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); }}
                       documents={documentPlaceholders}
                       variablesVersion={variablesVersion}
+                      onCreateWithAI={(name: string) => setBuilderPromptName(name)}
+                      aiCostNotice={builderCostNotice({
+                        isPro,
+                        hasByoKey: !!aiConfig.gemini_api_key,
+                        lifetimeUsed: subscription?.lifetime_ai_calls || 0,
+                        freeLimit: modelConfig?.free_call_limit ?? 0,
+                      })}
+                      aiBlockedMessage={builderBlockedMessage()}
                     />
                   ) : (
                     <>
                       <PromptEditor
                         key={editingPromptId}
                         currentTemplateId={editingPromptId || PromptTemplate.AlgorithmOptimal}
+                        aiNotes={aiNotes}
                         onCancel={() => {
                           setPromptEditMode('list');
                           setEditingPromptId(null);
+                          setAiNotes(undefined);
                         }}
                       />
                     </>
+                  )}
+                  {builderPromptName !== null && (
+                    <PromptBuilderDialog
+                      promptName={builderPromptName}
+                      costNotice={null /* already confirmed in the New Prompt dialog */}
+                      createTransport={createBuilderTransport}
+                      knownNames={{
+                        variableNames: getVariables().map(v => v.name),
+                        documentNames: documentPlaceholders.map(d => d.name),
+                      }}
+                      onClose={() => setBuilderPromptName(null)}
+                      onCreated={({ id, notes }) => {
+                        setBuilderPromptName(null);
+                        setAiNotes(notes);
+                        setEditingPromptId(id);
+                        setPromptEditMode('edit');
+                      }}
+                    />
                   )}
                 </>
               )}

@@ -377,3 +377,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.dialog-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { getAllTemplates, CustomPromptsManager, PromptTemplate, newCustomPrompt, getDefaultSystemPromptForTemplate, getDefaultUserTemplate, DEEPGRAM_LANGUAGES } from '../services/prompts';
 import { getVariables, getChosenValues, summarizeVariables, summarizeDocuments } from '../services/variables';
+import { checkNewPrompt, MAX_CUSTOM_PROMPTS } from '../services/newPromptRules';
 import './PromptListView.css';
 
 interface PromptListViewProps {
@@ -15,6 +16,12 @@ interface PromptListViewProps {
   /** Uploaded documents (placeholder name + file name) for the summary rows. */
   documents: Array<{ name: string; file_name: string }>;
   variablesVersion: number;
+  /** Opens the AI builder for a (validated) new prompt name. */
+  onCreateWithAI: (name: string) => void;
+  /** Shown as a confirmation before the builder opens; null = no cost to mention. */
+  aiCostNotice: string | null;
+  /** When set, Create with AI cannot start (e.g. models not loaded, not signed in); shown instead of starting. */
+  aiBlockedMessage?: string | null;
 }
 
 export default function PromptListView({
@@ -28,6 +35,9 @@ export default function PromptListView({
   onOpenVariables,
   documents,
   variablesVersion,
+  onCreateWithAI,
+  aiCostNotice,
+  aiBlockedMessage = null,
 }: PromptListViewProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const variablesSummary = useMemo(() => summarizeVariables(getVariables(), getChosenValues()), [variablesVersion]);
@@ -39,13 +49,14 @@ export default function PromptListView({
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
   const [showNewPromptDialog, setShowNewPromptDialog] = useState(false);
   const [showErrorDialog, setShowErrorDialog] = useState(false);
+  const [aiConfirmName, setAiConfirmName] = useState<string | null>(null);
   const [showAudioBadgeInfo, setShowAudioBadgeInfo] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [targetTemplateId, setTargetTemplateId] = useState<string>('');
   const [inputValue, setInputValue] = useState('');
 
   const customPrompts = CustomPromptsManager.getAll();
-  const canAddMore = customPrompts.length < 3;
+  const canAddMore = customPrompts.length < MAX_CUSTOM_PROMPTS;
 
   // Helper: Check if name already exists (case-insensitive)
   const nameExists = (name: string, excludeId?: string): boolean => {
@@ -196,32 +207,61 @@ export default function PromptListView({
     setShowNewPromptDialog(true);
   };
 
-  const confirmCreateNew = () => {
-    const trimmedName = inputValue.trim();
-    if (!trimmedName) {
+  // Name, duplicate and limit checks: run before anything is created or spent, in both flows.
+  const runNewPromptChecks = () => {
+    const existingNames = getAllTemplates().map(t => t.label.replace(/📝/g, '').trim());
+    const check = checkNewPrompt({
+      name: inputValue,
+      existingNames,
+      customCount: CustomPromptsManager.getAll().length,
+      maxCustom: MAX_CUSTOM_PROMPTS,
+    });
+    if (!check.ok) {
       setShowNewPromptDialog(false);
-      setErrorMessage('Please enter a prompt name');
+      setErrorMessage(check.message);
       setShowErrorDialog(true);
-      return;
+      return null;
     }
+    return check.name;
+  };
 
-    if (nameExists(trimmedName)) {
-      setShowNewPromptDialog(false);
-      setErrorMessage('A prompt with this name already exists. Please choose a different name.');
-      setShowErrorDialog(true);
-      return;
-    }
+  const confirmCreateNew = () => {
+    const name = runNewPromptChecks();
+    if (name === null) return;
 
     const newId = `custom_${Date.now()}`;
     CustomPromptsManager.save(newCustomPrompt({
       id: newId,
-      name: trimmedName,
+      name,
       systemPrompt: 'You are an expert technical assistant.',
       userPrompt: 'Solve this problem:\n\n{CONTENT}',
     }));
     setTemplates(getAllTemplates());
     setShowNewPromptDialog(false);
     onEditPrompt(newId);
+  };
+
+  const startCreateWithAI = (name: string) => {
+    setAiConfirmName(null);
+    setShowNewPromptDialog(false);
+    onCreateWithAI(name);
+  };
+
+  const handleCreateWithAI = () => {
+    const name = runNewPromptChecks();
+    if (name === null) return;
+    if (aiBlockedMessage) {
+      setShowNewPromptDialog(false);
+      setErrorMessage(aiBlockedMessage);
+      setShowErrorDialog(true);
+      return;
+    }
+    if (aiCostNotice) {
+      setShowNewPromptDialog(false);
+      setAiConfirmName(name);
+      return;
+    }
+    startCreateWithAI(name);
   };
 
   return (
@@ -464,8 +504,29 @@ export default function PromptListView({
               <button onClick={() => setShowNewPromptDialog(false)} className="dialog-btn cancel">
                 Cancel
               </button>
-              <button onClick={confirmCreateNew} className="dialog-btn confirm">
-                Create
+              <button onClick={confirmCreateNew} className="dialog-btn cancel" disabled={!inputValue.trim()}>
+                Create manually
+              </button>
+              <button onClick={handleCreateWithAI} className="dialog-btn confirm" disabled={!inputValue.trim()}>
+                Create with AI
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create with AI cost confirmation */}
+      {aiConfirmName !== null && (
+        <div className="dialog-overlay" onClick={() => setAiConfirmName(null)}>
+          <div className="dialog-box" onClick={(e) => e.stopPropagation()}>
+            <h3>Create with AI</h3>
+            <p>{aiCostNotice}</p>
+            <div className="dialog-actions">
+              <button onClick={() => setAiConfirmName(null)} className="dialog-btn cancel">
+                Cancel
+              </button>
+              <button onClick={() => startCreateWithAI(aiConfirmName)} className="dialog-btn confirm">
+                Continue
               </button>
             </div>
           </div>

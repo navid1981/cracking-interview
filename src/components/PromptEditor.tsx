@@ -14,9 +14,12 @@ interface PromptEditorProps {
   currentTemplateId: string;
   onCancel: () => void;
   onSaved?: () => void;
+  /** Notes from Create with AI; shows a dismissible "Created by AI" banner. */
+  aiNotes?: string[];
 }
 
-export default function PromptEditor({ currentTemplateId, onCancel, onSaved }: PromptEditorProps) {
+export default function PromptEditor({ currentTemplateId, onCancel, onSaved, aiNotes }: PromptEditorProps) {
+  const [showAiBanner, setShowAiBanner] = useState(true);
   const [systemPrompt, setSystemPrompt] = useState('');
   const [userPrompt, setUserPrompt] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -75,6 +78,20 @@ export default function PromptEditor({ currentTemplateId, onCancel, onSaved }: P
           <h3>Editing: {promptTitle}</h3>
         </div>
       </div>
+
+      {aiNotes && showAiBanner && (
+        <div className="ai-notes-banner" role="note">
+          <div className="ai-notes-head">
+            <strong>Created by AI — review and edit</strong>
+            <button className="ai-notes-dismiss" onClick={() => setShowAiBanner(false)} aria-label="Dismiss" title="Dismiss">×</button>
+          </div>
+          {aiNotes.length > 0 && (
+            <ul>
+              {aiNotes.map((n, i) => <li key={i}>{n}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="editor-section">
         <div className="section-header">
