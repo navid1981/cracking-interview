@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   PromptTemplate,
-  ProgrammingLanguage,
   buildPrompt,
   getAllTemplates,
   getConversationPrompts,
   normalizeTemplateId,
   findPromptsUsingVariable,
   CustomPromptsManager,
+  newCustomPrompt,
 } from './prompts';
+import { ensureSeeded, saveVariables, setChosenValue } from './variables';
 
 beforeEach(() => {
   localStorage.clear();
+  ensureSeeded();
 });
 
 describe('normalizeTemplateId', () => {
@@ -36,7 +38,7 @@ describe('Exam / Quiz template', () => {
 
   it('exam_quiz_prompt_keeps_choice_markers', () => {
     const page = 'Q1 ( ) Large ( ) Small\nQ2 [ ] Red [ ] Blue\nQ3 [choose: was | were]';
-    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, page);
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, page);
     expect(prompt).toContain(page);
     expect(prompt).toContain('EXPLANATION_START');
     expect(prompt).toContain('SOLUTION_END');
@@ -44,7 +46,7 @@ describe('Exam / Quiz template', () => {
 
   it('exam_quiz_prompt_explains_each_marker', () => {
     // Page text deliberately has no markers, so these can only come from the prompt's own rules.
-    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, 'PAGE');
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, 'PAGE');
     expect(prompt).toContain('( )');
     expect(prompt).toContain('[ ]');
     expect(prompt).toContain('[choose:');
@@ -54,13 +56,13 @@ describe('Exam / Quiz template', () => {
   });
 
   it('exam_quiz_user_template_keeps_question_numbers', () => {
-    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, 'PAGE');
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, 'PAGE');
     expect(prompt).toContain("question number");
     expect(prompt).not.toContain('exact option text only');
   });
 
   it('exam_quiz_puts_answers_in_explanation', () => {
-    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, 'PAGE');
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, 'PAGE');
     expect(prompt).toContain('put the answers in EXPLANATION');
     expect(prompt).toContain('Put the answers in EXPLANATION');
     expect(prompt).not.toContain('leave EXPLANATION empty');
@@ -71,7 +73,7 @@ describe('Exam / Quiz template', () => {
     localStorage.setItem('custom_code_review_system', 'LEFTOVER-SYSTEM-TEXT');
     localStorage.setItem('custom_code_review_user', 'LEFTOVER-USER-TEXT');
     expect(() => getAllTemplates()).not.toThrow();
-    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, 'x');
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, 'x');
     expect(prompt).not.toContain('LEFTOVER');
   });
 });
@@ -80,7 +82,7 @@ describe('page text is inserted verbatim', () => {
   const TRICKY = "Cost $$5, match $&, before $`, after $', group $1, named $<n>, braces {PROBLEM} and {LANGUAGE}";
 
   it('buildPrompt_keeps_dollar_patterns_and_placeholders', () => {
-    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, TRICKY);
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, TRICKY);
     expect(prompt).toContain(TRICKY);
     expect(prompt.split(TRICKY).length - 1).toBe(1);
   });
@@ -92,7 +94,7 @@ describe('page text is inserted verbatim', () => {
   });
 
   it('buildPrompt_fallback_without_template_keeps_text', () => {
-    const prompt = buildPrompt('no_such_template', ProgrammingLanguage.Java, TRICKY);
+    const prompt = buildPrompt('no_such_template', TRICKY);
     expect(prompt).toContain(TRICKY);
   });
 });
@@ -122,5 +124,61 @@ describe('findPromptsUsingVariable', () => {
 
   it('finds_none_for_unused_name', () => {
     expect(findPromptsUsingVariable('NOPE_NOT_USED')).toEqual([]);
+  });
+});
+
+describe('variables in prompts', () => {
+  it('variables_replaced_in_system_and_user_prompt', () => {
+    saveVariables([
+      { name: 'LANGUAGE', values: ['Java', 'Go'] },
+      { name: 'TONE', values: ['Formal'] },
+    ]);
+    setChosenValue('LANGUAGE', 'Go');
+    CustomPromptsManager.save({
+      id: 'custom_v',
+      name: 'V',
+      systemPrompt: 'Answer in {TONE}.',
+      userPrompt: 'Use {LANGUAGE}: {CONTENT}',
+      supportsLanguage: false,
+    });
+    const prompt = buildPrompt('custom_v', 'PAGE');
+    expect(prompt).toContain('Answer in Formal.');
+    expect(prompt).toContain('Use Go: PAGE');
+  });
+
+  it('language_defaults_to_first_value_without_choice', () => {
+    const prompt = buildPrompt(PromptTemplate.AlgorithmOptimal, 'x');
+    expect(prompt).toContain('Java');
+    expect(prompt).not.toContain('{LANGUAGE}');
+  });
+
+  it('page_text_with_variable_names_stays_verbatim', () => {
+    const text = 'see {LANGUAGE} and {TONE} and $&';
+    saveVariables([
+      { name: 'LANGUAGE', values: ['Java'] },
+      { name: 'TONE', values: ['Formal'] },
+    ]);
+    const prompt = buildPrompt(PromptTemplate.AlgorithmOptimal, text);
+    expect(prompt.split(text).length - 1).toBe(1);
+    const { userMessage } = getConversationPrompts(PromptTemplate.AlgorithmOptimal, 'en', text);
+    expect(userMessage.split(text).length - 1).toBe(1);
+  });
+
+  it('old_custom_prompt_with_supports_language_flag_still_works', () => {
+    CustomPromptsManager.save({
+      id: 'custom_old',
+      name: 'Old',
+      systemPrompt: 'sys',
+      userPrompt: 'Solve in {LANGUAGE}: {CONTENT}',
+      supportsLanguage: true,
+    });
+    expect(buildPrompt('custom_old', 'P')).toContain('Solve in Java: P');
+  });
+
+  it('new_custom_prompts_write_supports_language_false', () => {
+    const p = newCustomPrompt({ id: 'c1', name: 'N', systemPrompt: 's', userPrompt: 'u' });
+    expect(p.supportsLanguage).toBe(false);
+    CustomPromptsManager.save(p);
+    expect(CustomPromptsManager.getById('c1')?.supportsLanguage).toBe(false);
   });
 });

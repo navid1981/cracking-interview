@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { getAllTemplates, CustomPromptsManager, PromptTemplate, ProgrammingLanguage, supportsLanguageSelection, getDefaultSystemPromptForTemplate, getDefaultUserTemplate, DEEPGRAM_LANGUAGES } from '../services/prompts';
+import { getAllTemplates, CustomPromptsManager, PromptTemplate, newCustomPrompt, getDefaultSystemPromptForTemplate, getDefaultUserTemplate, DEEPGRAM_LANGUAGES } from '../services/prompts';
 import { getVariables, getChosenValues, summarizeVariables } from '../services/variables';
 import './PromptListView.css';
 
@@ -7,8 +7,6 @@ interface PromptListViewProps {
   selectedTemplate: string;
   onSelectTemplate: (templateId: string) => void;
   onEditPrompt: (templateId: string) => void;
-  selectedLanguage: ProgrammingLanguage;
-  onLanguageChange: (language: ProgrammingLanguage) => void;
   isPro: boolean;
   interviewLanguage: string;
   onInterviewLanguageChange: (langCode: string) => void;
@@ -21,8 +19,6 @@ export default function PromptListView({
   selectedTemplate,
   onSelectTemplate,
   onEditPrompt,
-  selectedLanguage,
-  onLanguageChange,
   isPro,
   interviewLanguage,
   onInterviewLanguageChange,
@@ -120,7 +116,6 @@ export default function PromptListView({
     
     let systemPrompt = 'You are an expert technical assistant.';
     let userPrompt = 'Solve this problem:\n\n{CONTENT}';
-    let supportsLang = false;
     
     if (sourceTemplate?.isCustom) {
       // Copying a custom prompt - get its content
@@ -128,22 +123,14 @@ export default function PromptListView({
       if (sourcePrompt) {
         systemPrompt = sourcePrompt.systemPrompt;
         userPrompt = sourcePrompt.userPrompt;
-        supportsLang = sourcePrompt.supportsLanguage;
       }
     } else {
       // Copying a built-in template - get its default content
       systemPrompt = getDefaultSystemPromptForTemplate(targetTemplateId as PromptTemplate);
       userPrompt = getDefaultUserTemplate(targetTemplateId as PromptTemplate);
-      supportsLang = supportsLanguageSelection(targetTemplateId);
     }
     
-    CustomPromptsManager.save({
-      id: newId,
-      name: trimmedName,
-      systemPrompt,
-      userPrompt,
-      supportsLanguage: supportsLang,
-    });
+    CustomPromptsManager.save(newCustomPrompt({ id: newId, name: trimmedName, systemPrompt, userPrompt }));
     setTemplates(getAllTemplates());
     setShowDuplicateDialog(false);
   };
@@ -222,19 +209,16 @@ export default function PromptListView({
     }
 
     const newId = `custom_${Date.now()}`;
-    CustomPromptsManager.save({
+    CustomPromptsManager.save(newCustomPrompt({
       id: newId,
       name: trimmedName,
       systemPrompt: 'You are an expert technical assistant.',
       userPrompt: 'Solve this problem:\n\n{CONTENT}',
-      supportsLanguage: false,
-    });
+    }));
     setTemplates(getAllTemplates());
     setShowNewPromptDialog(false);
     onEditPrompt(newId);
   };
-
-  const showLanguageSelector = supportsLanguageSelection(selectedTemplate);
 
   return (
     <div className="prompt-list-view">
@@ -263,27 +247,6 @@ export default function PromptListView({
       </div>
 
       {variablesSummary && <div className="variables-summary" title={variablesSummary}>{variablesSummary}</div>}
-
-      {showLanguageSelector && (
-        <div className="language-selector">
-          <label>Programming Language:</label>
-          <select
-            value={selectedLanguage}
-            onChange={(e) => onLanguageChange(e.target.value as ProgrammingLanguage)}
-            className="input-field"
-          >
-            <option value={ProgrammingLanguage.Java}>{ProgrammingLanguage.Java}</option>
-            <option value={ProgrammingLanguage.Python}>{ProgrammingLanguage.Python}</option>
-            <option value={ProgrammingLanguage.JavaScript}>{ProgrammingLanguage.JavaScript}</option>
-            <option value={ProgrammingLanguage.Cpp}>{ProgrammingLanguage.Cpp}</option>
-            <option value={ProgrammingLanguage.Swift}>{ProgrammingLanguage.Swift}</option>
-            <option value={ProgrammingLanguage.Go}>{ProgrammingLanguage.Go}</option>
-            <option value={ProgrammingLanguage.PHP}>{ProgrammingLanguage.PHP}</option>
-            <option value={ProgrammingLanguage.Ruby}>{ProgrammingLanguage.Ruby}</option>
-            <option value={ProgrammingLanguage.SQL}>{ProgrammingLanguage.SQL}</option>
-          </select>
-        </div>
-      )}
 
       <div className="prompts-list">
         {templates.map(template => {

@@ -1,4 +1,5 @@
 // Prompt Manager with Custom Prompts Support
+import { applyVariables, getChosenValues, getVariables } from './variables';
 
 export enum PromptTemplate {
   AlgorithmOptimal = 'algorithm_optimal',
@@ -304,6 +305,11 @@ Requirements:
 {CONTENT}`,
 };
 
+/** Builds a custom prompt. `supportsLanguage` is a legacy field (Rust requires it); always false. */
+export function newCustomPrompt(p: { id: string; name: string; systemPrompt: string; userPrompt: string }): CustomPrompt {
+  return { id: p.id, name: p.name, systemPrompt: p.systemPrompt, userPrompt: p.userPrompt, supportsLanguage: false };
+}
+
 // Custom Prompts Manager
 export class CustomPromptsManager {
   private static STORAGE_KEY = 'custom_prompts';
@@ -366,7 +372,6 @@ function replaceDocumentPlaceholders(text: string): string {
 
 export function buildPrompt(
   template: PromptTemplate | string,
-  language: ProgrammingLanguage,
   content?: string
 ): string {
   let systemPrompt = GENERAL_SYSTEM_PROMPT;
@@ -389,11 +394,16 @@ export function buildPrompt(
     userTemplate = overriddenUser || DEFAULT_USER_TEMPLATES[builtInId];
   }
 
+  // Variables go into the system prompt and user template only, before page text is inserted.
+  const variables = getVariables();
+  const chosen = getChosenValues();
+  systemPrompt = applyVariables(systemPrompt, variables, chosen);
+  userTemplate = applyVariables(userTemplate, variables, chosen);
+
   let finalPrompt = systemPrompt + '\n\n';
   
   if (userTemplate) {
     finalPrompt += userTemplate
-      .replace(/{LANGUAGE}/g, language)
       // Function replacer + one pass: page text containing `$&`, `$$`, or `{PROBLEM}` stays verbatim.
       .replace(/{CONTENT}|{PROBLEM}/gi, () => content || '');
   } else if (content) {
@@ -431,12 +441,17 @@ export function getConversationPrompts(
     ? 'Respond in the same language the interviewer is using.'
     : `The interview is conducted in ${langLabel}. You MUST respond entirely in ${langLabel}.`;
 
-  systemPrompt = systemPrompt.replace(/{INTERVIEW_LANGUAGE}/g, langInstruction);
+  const variables = getVariables();
+  const chosen = getChosenValues();
+  systemPrompt = applyVariables(systemPrompt, variables, chosen);
+  userTemplate = applyVariables(userTemplate, variables, chosen);
+
+  systemPrompt = systemPrompt.replace(/{INTERVIEW_LANGUAGE}/g, () => langInstruction);
 
   let userMessage: string;
   if (userTemplate) {
     userMessage = userTemplate
-      .replace(/{INTERVIEW_LANGUAGE}/g, langInstruction)
+      .replace(/{INTERVIEW_LANGUAGE}/g, () => langInstruction)
       .replace(/{CONTENT}|{PROBLEM}/gi, () => content);
   } else {
     userMessage = content;
@@ -469,17 +484,6 @@ export function getTemplateLabel(template: PromptTemplate | string): string {
       return 'Verbal Interview';
   }
 }
-
-export function supportsLanguageSelection(template: PromptTemplate | string): boolean {
-  if (!Object.values(PromptTemplate).includes(template as PromptTemplate)) {
-    const customPrompt = CustomPromptsManager.getById(template);
-    return customPrompt ? customPrompt.supportsLanguage : false;
-  }
-
-  return template === PromptTemplate.AlgorithmOptimal || 
-         template === PromptTemplate.AlgorithmBeginner;
-}
-
 
 /**
  * Maps a saved template id to one that still exists: the removed `code_review` template (and

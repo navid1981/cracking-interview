@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import AIResponseDisplay from './components/AIResponseDisplay';
@@ -7,7 +7,7 @@ import TabDropdown from './components/TabDropdown';
 import PromptEditor from './components/PromptEditor';
 import PromptListView from './components/PromptListView';
 import VariablesManager from './components/VariablesManager';
-import { ensureSeeded, getVariables } from './services/variables';
+import { ensureSeeded, getVariables, getChosenValues, setChosenValue, effectiveValues } from './services/variables';
 import DocumentManager, { DocumentPlaceholder } from './components/DocumentManager';
 import AuthScreen from './components/AuthScreen';
 import SetupChecklist from './components/SetupChecklist';
@@ -22,7 +22,7 @@ import ModeHelp from './components/ModeHelp';
 import { getMessageActions, MESSAGE_ACTION_LABELS, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
-import { buildPrompt, PromptTemplate, ProgrammingLanguage, getAllTemplates, getTemplateLabel, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
+import { buildPrompt, PromptTemplate, getAllTemplates, getTemplateLabel, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
 import { 
   onAuthStateChange, 
   getUserSubscription, 
@@ -160,9 +160,6 @@ function App() {
     if (stored !== null && stored !== initial) localStorage.setItem('prompt_template', initial);
     return initial;
   });
-  const [selectedLanguage, setSelectedLanguage] = useState<ProgrammingLanguage>(
-    (localStorage.getItem('language') as ProgrammingLanguage) || ProgrammingLanguage.Java
-  );
   
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => {
     const storedModel = localStorage.getItem('ai_model');
@@ -249,6 +246,12 @@ function App() {
   const [showVariablesManager, setShowVariablesManager] = useState(false);
   // Seeds LANGUAGE on first run; the initializer runs before any child first reads variables.
   const [variablesVersion, setVariablesVersion] = useState(() => { ensureSeeded(); return 0; });
+  // Code-highlight language follows the effective LANGUAGE variable (default java).
+  const codeLanguage = useMemo(
+    () => (effectiveValues(getVariables(), getChosenValues()).LANGUAGE ?? 'java').toLowerCase(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [variablesVersion],
+  );
 
   // ========== APP SETTINGS STATE ==========
   const [windowOpacity, setWindowOpacity] = useState<number>(() => {
@@ -273,7 +276,14 @@ function App() {
         setSelectedTemplate(normalizeTemplateId(snap.active_template_id));
       }
       if (snap.programming_language) {
-        setSelectedLanguage(snap.programming_language as ProgrammingLanguage);
+        const lang = getVariables().find((v) => v.name === 'LANGUAGE');
+        // Snapshots store the lowercased value; match case-insensitively to the real value.
+        const wanted = snap.programming_language.toLowerCase();
+        const match = lang?.values.find((x) => x.toLowerCase() === wanted);
+        if (match) {
+          setChosenValue('LANGUAGE', match);
+          setVariablesVersion((v) => v + 1);
+        }
       }
       if (snap.active_mode) {
         setUseScreenshot(snap.active_mode === 'screenshot');
@@ -307,11 +317,11 @@ function App() {
       stealthEnabled: stealthMode,
       selectedModel: aiConfig.selected_model,
       activeTemplateId: selectedTemplate,
-      programmingLanguage: selectedLanguage,
+      programmingLanguage: codeLanguage,
       useScreenshot,
       lastResponseMarkdown: aiResponse,
     });
-  }, [stealthMode, aiConfig.selected_model, selectedTemplate, selectedLanguage, useScreenshot, aiResponse]);
+  }, [stealthMode, aiConfig.selected_model, selectedTemplate, codeLanguage, useScreenshot, aiResponse]);
 
   const isPro = subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling';
 
@@ -1953,7 +1963,7 @@ function App() {
 
         setSolvePhase('asking');
         setMessage('🤖 Analyzing screenshot with AI...');
-        const prompt = buildPrompt(selectedTemplate, selectedLanguage);
+        const prompt = buildPrompt(selectedTemplate);
 
         if (useBYOKey) {
           responseText = await invoke<string>('query_ai_with_image', {
@@ -2008,7 +2018,7 @@ function App() {
         
         setSolvePhase('asking');
         setMessage('🤖 Analyzing screenshot with AI...');
-        const prompt = buildPrompt(selectedTemplate, selectedLanguage);
+        const prompt = buildPrompt(selectedTemplate);
         
         if (useBYOKey) {
           // Use direct Gemini API with user's own key
@@ -2093,7 +2103,7 @@ function App() {
 
         setSolvePhase('asking');
         setMessage('🤖 Asking AI...');
-        const prompt = buildPrompt(selectedTemplate, selectedLanguage, text);
+        const prompt = buildPrompt(selectedTemplate, text);
 
         if (useBYOKey) {
           // Use direct Gemini API with user's own key
@@ -2221,7 +2231,7 @@ function App() {
     setMessage('🤖 Asking AI...');
 
     try {
-      const prompt = buildPrompt(selectedTemplate, selectedLanguage, trimmed);
+      const prompt = buildPrompt(selectedTemplate, trimmed);
       if (useBYOKey) {
         const responseText = await invoke<string>('query_ai', {
           prompt,
@@ -2787,7 +2797,7 @@ function App() {
                           {msg.role === 'user' ? '🎤 Interviewer' : '🤖 AI'}
                         </div>
                         {msg.role === 'assistant' ? (
-                          <AIResponseDisplay response={msg.content} language={selectedLanguage.toLowerCase()} />
+                          <AIResponseDisplay response={msg.content} language={codeLanguage} />
                         ) : (
                           <div className="conversation-msg-text">
                             {displayTranscripts[pair.transcriptIdx] || msg.content}
@@ -2802,7 +2812,7 @@ function App() {
           ) : (
             <AIResponseDisplay 
               response={aiResponse}
-              language={selectedLanguage.toLowerCase()}
+              language={codeLanguage}
             />
           )}
         </div>
@@ -3146,11 +3156,6 @@ function App() {
                       onEditPrompt={(id: string) => {
                         setEditingPromptId(id);
                         setPromptEditMode('edit');
-                      }}
-                      selectedLanguage={selectedLanguage}
-                      onLanguageChange={(lang: ProgrammingLanguage) => {
-                        setSelectedLanguage(lang);
-                        localStorage.setItem('language', lang);
                       }}
                       isPro={subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling'}
                       interviewLanguage={interviewLanguage}

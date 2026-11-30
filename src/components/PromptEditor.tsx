@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
+  newCustomPrompt,
   CustomPromptsManager,
   PromptTemplate,
   isBuiltInTemplate,
@@ -18,7 +19,6 @@ interface PromptEditorProps {
 export default function PromptEditor({ currentTemplateId, onCancel, onSaved }: PromptEditorProps) {
   const [systemPrompt, setSystemPrompt] = useState('');
   const [userPrompt, setUserPrompt] = useState('');
-  const [supportsLanguage, setSupportsLanguage] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -31,13 +31,11 @@ export default function PromptEditor({ currentTemplateId, onCancel, onSaved }: P
       const overriddenUser = localStorage.getItem(`custom_${templateId}_user`);
       setSystemPrompt(overriddenSystem || getDefaultSystemPromptForTemplate(templateId as PromptTemplate));
       setUserPrompt(overriddenUser || getDefaultUserTemplate(templateId as PromptTemplate));
-      setSupportsLanguage(false);
     } else {
       const customPrompt = CustomPromptsManager.getById(templateId);
       if (customPrompt) {
         setSystemPrompt(customPrompt.systemPrompt);
         setUserPrompt(customPrompt.userPrompt);
-        setSupportsLanguage(customPrompt.supportsLanguage);
       }
     }
   };
@@ -59,12 +57,7 @@ export default function PromptEditor({ currentTemplateId, onCancel, onSaved }: P
         if (!existingPrompt) {
           throw new Error('Custom prompt not found');
         }
-        CustomPromptsManager.save({
-          ...existingPrompt,
-          systemPrompt,
-          userPrompt,
-          supportsLanguage,
-        });
+        CustomPromptsManager.save(newCustomPrompt({ ...existingPrompt, systemPrompt, userPrompt }));
       }
       onSaved?.();
       onCancel(); // Return to list after saving
@@ -112,22 +105,6 @@ export default function PromptEditor({ currentTemplateId, onCancel, onSaved }: P
           placeholder="Enter user prompt template..."
         />
       </div>
-
-      {!isBuiltIn && (
-        <div className="editor-section">
-          <div className="checkbox-container">
-            <input
-              type="checkbox"
-              id="supportsLanguage"
-              checked={supportsLanguage}
-              onChange={(e) => setSupportsLanguage(e.target.checked)}
-            />
-            <label htmlFor="supportsLanguage">
-              Supports language selection (uses {'{LANGUAGE}'} placeholder)
-            </label>
-          </div>
-        </div>
-      )}
 
       <div className="editor-actions">
         <button onClick={onCancel} className="action-btn secondary" disabled={isSaving}>
