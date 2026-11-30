@@ -201,7 +201,7 @@ export function validateGenerated(
     if (sys.length > SYSTEM_PROMPT_MAX) errors.push(`systemPrompt is ${sys.length} characters; the maximum is ${SYSTEM_PROMPT_MAX}.`);
   }
   if (usr && usr.trim()) {
-    if (!usr.includes('{CONTENT}') && !usr.includes('{PROBLEM}')) errors.push('userPrompt must contain {CONTENT} (or {PROBLEM}).');
+    if (!/\{(CONTENT|PROBLEM)\}/i.test(usr)) errors.push('userPrompt must contain {CONTENT} (or {PROBLEM}).');
     if (usr.length > USER_PROMPT_MAX) errors.push(`userPrompt is ${usr.length} characters; the maximum is ${USER_PROMPT_MAX}.`);
   }
   if (errors.length > 0 || sys === null || usr === null) {
@@ -214,7 +214,9 @@ export function validateGenerated(
     ...known.documentNames.map(toPlaceholderKey),
   ]);
   const warnings: string[] = [];
-  if (/\{(CONTENT|PROBLEM)\}/.test(sys)) warnings.push('{CONTENT} in the system prompt is never filled.');
+  for (const m of new Set(sys.match(/\{(?:CONTENT|PROBLEM)\}/gi) ?? [])) {
+    warnings.push(`${m} in the system prompt is never filled.`);
+  }
   for (const t of unknownTokens(`${sys}\n${usr}`, knownKeys)) {
     warnings.push(`${t} is not a built-in placeholder: create a variable or upload a document with that name, or it stays as literal text.`);
   }
@@ -229,7 +231,12 @@ export function validateGenerated(
 
 export type BuilderState =
   | { phase: 'goal'; goal: string }
-  | { phase: 'loadingQuestions'; goal: string }
+  | {
+      phase: 'loadingQuestions';
+      goal: string;
+      /** true on a fresh start (new goal / start again): the dialog must call transport.reset() first. false on a retry of questions (reuse the session). */
+      freshStart: boolean;
+    }
   | { phase: 'form'; goal: string; questions: BuilderQuestion[]; callsUsed: number }
   | {
       phase: 'generating';
@@ -274,7 +281,7 @@ export function builderReducer(state: BuilderState, event: BuilderEvent): Builde
   switch (event.type) {
     case 'submitGoal':
       if (state.phase !== 'goal' && state.phase !== 'error') return state;
-      return { phase: 'loadingQuestions', goal: event.goal };
+      return { phase: 'loadingQuestions', goal: event.goal, freshStart: true };
     case 'questionsLoaded':
       if (state.phase !== 'loadingQuestions') return state;
       return { phase: 'form', goal: state.goal, questions: event.questions, callsUsed: event.callsUsed };
@@ -328,7 +335,7 @@ export function builderReducer(state: BuilderState, event: BuilderEvent): Builde
     }
     case 'retry':
       if (state.phase !== 'error' || !state.canRetry) return state;
-      if (state.retry === 'questions') return { phase: 'loadingQuestions', goal: state.goal };
+      if (state.retry === 'questions') return { phase: 'loadingQuestions', goal: state.goal, freshStart: false };
       if (state.retry === 'generate' && state.questions && state.answers) {
         return {
           phase: 'generating', goal: state.goal, questions: state.questions, answers: state.answers,
@@ -345,13 +352,25 @@ export function builderReducer(state: BuilderState, event: BuilderEvent): Builde
   }
 }
 
+/** True when the state just entered is a fresh start: call `transport.reset()` before running call A. */
+export function shouldResetTransport(next: BuilderState): boolean {
+  return next.phase === 'loadingQuestions' && next.freshStart;
+}
+
 function isRetryable(code: BuilderErrorCode): boolean {
   return code === 'bad_model_output' || code === 'provider_error' || code === 'unknown';
 }
 
 // ---------- Transports ----------
 
+/**
+ * Dialog rule: call `reset()` on every FRESH start (new goal after a `reset` event, or "start again" after an
+ * error from the generate phase), see `shouldResetTransport`. Do NOT call it when retrying `questions` after
+ * `bad_model_output`: that retry must reuse the same session.
+ */
 export interface BuilderTransport {
+  /** Forget the session / local call count so the next `questions` starts a brand-new session. */
+  reset(): void;
   questions(goal: string): Promise<{ questions: BuilderQuestion[]; callsUsed: number }>;
   generate(
     goal: string,
@@ -378,6 +397,9 @@ async function proxyRequest(fields: Record<string, unknown>, accessToken: string
 export function createProxyTransport(args: { model: string; accessToken: string }): BuilderTransport {
   let sessionId: string | undefined;
   return {
+    reset() {
+      sessionId = undefined;
+    },
     async questions(goal) {
       try {
         const res = await proxyRequest({ action: 'questions', model: args.model, goal, session_id: sessionId }, args.accessToken);
@@ -410,12 +432,22 @@ export function createDirectTransport(args: { accessToken: string; geminiConfig:
   let calls = 0;
 
   async function step(step: 'questions' | 'generate', fields: Record<string, unknown>): Promise<unknown> {
+    // Reserve the slot SYNCHRONOUSLY (before any await) so concurrent calls (double click, StrictMode
+    // double effect) cannot both pass the check.
     if (calls >= BUILDER_MAX_CALLS) {
       throw new BuilderError('call_cap', 'This session reached its request limit.', { callsUsed: calls });
     }
-    const res = await proxyRequest({ action: 'messages_only', step, ...fields }, args.accessToken);
+    calls += 1;
+    let res: Record<string, unknown>;
+    try {
+      res = await proxyRequest({ action: 'messages_only', step, ...fields }, args.accessToken);
+    } catch (e) {
+      // No Gemini call was made, so hand the slot back. Once Gemini is invoked the slot stays used,
+      // success or failure (conservative: a failed Gemini call may still have been billed).
+      calls -= 1;
+      throw e;
+    }
     let text: string;
-    calls += 1; // every Gemini call counts, successful or not
     try {
       const prompt = (await invoke('flatten_builder_messages', { messagesJson: JSON.stringify(res.messages ?? []) })) as string;
       text = (await invoke('query_ai_direct', { prompt, config: args.geminiConfig })) as string;
@@ -429,6 +461,9 @@ export function createDirectTransport(args: { accessToken: string; geminiConfig:
   }
 
   return {
+    reset() {
+      calls = 0;
+    },
     async questions(goal) {
       const obj = await step('questions', { goal });
       const questions = parseQuestions(obj);

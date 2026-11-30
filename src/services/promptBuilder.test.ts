@@ -12,6 +12,7 @@ import {
   extractJsonObject,
   parseQuestions,
   runGenerateStep,
+  shouldResetTransport,
   validateGenerated,
   type BuilderEvent,
   type BuilderState,
@@ -357,7 +358,7 @@ describe('runGenerateStep', () => {
       .fn()
       .mockResolvedValueOnce({ result: { systemPrompt: 'bad', userPrompt: 'bad' }, callsUsed: 2 })
       .mockResolvedValueOnce({ result: good, callsUsed: 3 });
-    const d = drive({ questions: vi.fn(), generate });
+    const d = drive({ reset: vi.fn(), questions: vi.fn(), generate });
     await runGenerateStep(d.transport, d.state as never, KNOWN, d.dispatch);
     expect(d.state.phase).toBe('generating');
     await runGenerateStep(d.transport, d.state as never, KNOWN, d.dispatch);
@@ -369,9 +370,111 @@ describe('runGenerateStep', () => {
       .fn()
       .mockResolvedValueOnce({ result: { systemPrompt: 'bad', userPrompt: 'bad' }, callsUsed: 2 })
       .mockRejectedValueOnce(new BuilderError('call_cap', 'cap', { callsUsed: 3 }));
-    const d = drive({ questions: vi.fn(), generate });
+    const d = drive({ reset: vi.fn(), questions: vi.fn(), generate });
     await runGenerateStep(d.transport, d.state as never, KNOWN, d.dispatch);
     await runGenerateStep(d.transport, d.state as never, KNOWN, d.dispatch);
     expect(d.state).toMatchObject({ phase: 'error', canRetry: false });
+  });
+});
+
+describe('review fixes round 1', () => {
+  const cfg = { selected_model: 'g', gemini_api_key: 'K', max_output_tokens: 10 };
+
+  it('direct_transport_concurrent_calls_cannot_exceed_cap', async () => {
+    const texts = [JSON.stringify({ questions: Q }), JSON.stringify(good), JSON.stringify(good)];
+    mockInvoke.mockImplementation(async (...a: unknown[]) => {
+      if (a[0] === 'prompt_builder_request') return { messages: [] };
+      if (a[0] === 'flatten_builder_messages') return 'F';
+      return texts.shift() ?? '';
+    });
+    const t = createDirectTransport({ accessToken: 't', geminiConfig: cfg });
+    await t.questions('g');
+    await t.generate('g', ANS); // calls === 2
+    mockInvoke.mockClear();
+    const results = await Promise.allSettled([t.generate('g', ANS), t.generate('g', ANS)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(rejected.reason).toMatchObject({ code: 'call_cap' });
+    expect(mockInvoke.mock.calls.filter((c) => c[0] === 'query_ai_direct')).toHaveLength(1);
+    expect(mockInvoke.mock.calls.filter((c) => c[0] === 'prompt_builder_request')).toHaveLength(1);
+  });
+
+  it('direct_transport_hands_slot_back_when_messages_only_fails', async () => {
+    mockInvoke.mockRejectedValueOnce(JSON.stringify({ error: 'x', code: 'unauthorized' }));
+    const t = createDirectTransport({ accessToken: 't', geminiConfig: cfg });
+    await expect(t.questions('g')).rejects.toMatchObject({ code: 'unauthorized' });
+    mockInvoke.mockImplementation(async (...a: unknown[]) => {
+      if (a[0] === 'prompt_builder_request') return { messages: [] };
+      if (a[0] === 'flatten_builder_messages') return 'F';
+      return JSON.stringify({ questions: Q });
+    });
+    expect((await t.questions('g')).callsUsed).toBe(1);
+  });
+
+  it('direct_transport_reset_allows_3_new_calls', async () => {
+    mockInvoke.mockImplementation(async (...a: unknown[]) => {
+      if (a[0] === 'prompt_builder_request') return { messages: [] };
+      if (a[0] === 'flatten_builder_messages') return 'F';
+      return JSON.stringify(good);
+    });
+    const t = createDirectTransport({ accessToken: 't', geminiConfig: cfg });
+    for (let i = 0; i < 3; i++) await t.generate('g', ANS);
+    await expect(t.generate('g', ANS)).rejects.toMatchObject({ code: 'call_cap' });
+    t.reset();
+    for (let i = 1; i <= 3; i++) expect((await t.generate('g', ANS)).callsUsed).toBe(i);
+  });
+
+  it('proxy_transport_reset_drops_session_but_retry_reuses_it', async () => {
+    const sent = () => mockInvoke.mock.calls.map((c) => JSON.parse((c[1] as { bodyJson: string }).bodyJson));
+    mockInvoke.mockRejectedValueOnce(JSON.stringify({ error: 'bad', code: 'bad_model_output', session_id: 'S1', calls_used: 1 }));
+    mockInvoke.mockResolvedValueOnce({ session_id: 'S1', calls_used: 2, questions: Q });
+    const t = createProxyTransport({ model: 'm', accessToken: 't' });
+    await t.questions('g').catch(() => undefined);
+    await t.questions('g'); // retry after failed A
+    expect(sent()[0].session_id).toBeUndefined();
+    expect(sent()[1].session_id).toBe('S1');
+    t.reset();
+    mockInvoke.mockResolvedValueOnce({ session_id: 'S2', calls_used: 1, questions: Q });
+    await t.questions('g2');
+    expect(sent()[2].session_id).toBeUndefined();
+    t.reset();
+    await expect(t.generate('g', ANS)).rejects.toMatchObject({ code: 'session_invalid' });
+  });
+
+  it('reducer_marks_fresh_start_vs_retry_for_transport_reset', () => {
+    const start = (s: BuilderState) => builderReducer(s, { type: 'submitGoal', goal: 'g' });
+    const s1 = start({ phase: 'goal', goal: '' });
+    expect(s1).toMatchObject({ phase: 'loadingQuestions', freshStart: true });
+    expect(shouldResetTransport(s1)).toBe(true);
+    const failed = builderReducer(s1, { type: 'questionsFailed', error: { code: 'bad_model_output', message: 'x' }, callsUsed: 1 });
+    const retried = builderReducer(failed, { type: 'retry' });
+    expect(retried).toMatchObject({ phase: 'loadingQuestions', freshStart: false });
+    expect(shouldResetTransport(retried)).toBe(false);
+    // start again after a generate-phase error is a fresh start
+    let g = run([
+      { type: 'submitGoal', goal: 'g' },
+      { type: 'questionsLoaded', questions: Q, callsUsed: 1 },
+      { type: 'submitAnswers', answers: ANS },
+      { type: 'generateFailed', error: { code: 'call_cap', message: 'c' }, callsUsed: 3 },
+    ]);
+    g = start(g);
+    expect(shouldResetTransport(g)).toBe(true);
+    expect(shouldResetTransport({ phase: 'goal', goal: '' })).toBe(false);
+  });
+
+  it('validate_accepts_lowercase_content_placeholder', () => {
+    expect(validateGenerated({ ...good, userPrompt: 'Do {content}' }, KNOWN).ok).toBe(true);
+    expect(validateGenerated({ ...good, userPrompt: 'Do {Problem}' }, KNOWN).ok).toBe(true);
+    const r = validateGenerated({ ...good, systemPrompt: `${SYS}\n{content}` }, KNOWN);
+    expect(r.ok && r.warnings.join(' ')).toContain('never filled');
+  });
+
+  it('validate_system_prompt_warning_names_the_matched_token', () => {
+    const r = validateGenerated({ ...good, systemPrompt: `${SYS}\n{Problem}` }, KNOWN);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.warnings.join(' ')).toContain('{Problem} in the system prompt is never filled');
+      expect(r.warnings.join(' ')).not.toContain('{CONTENT}');
+    }
   });
 });
