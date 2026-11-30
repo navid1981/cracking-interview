@@ -41,6 +41,7 @@ The primary source code is:
   - `src/components/PromptEditor.tsx` + `.css`: UI for editing prompt templates
   - `src/components/PromptListView.tsx` + `.css`: UI for selecting templates and entering edit mode
   - `src/components/DocumentManager.tsx` + `.css`: UI for uploading documents and managing `{PLACEHOLDER}` names
+  - `src/components/PromptBuilderDialog.tsx` + `.css`: "Create with AI" dialog (goal, questions, generate, auto-save); `src/services/promptBuilder.ts`: types, validation, reducer, proxy/direct transports; `src/services/newPromptRules.ts`: New Prompt name/limit checks, cost notice, AI-notes scoping, answer building (see "AI Prompt Builder")
   - `src/components/AuthScreen.tsx` + `.css`: Sign in/sign up container
   - `src/components/SignInForm.tsx`: Email/password sign in form
   - `src/components/SignUpForm.tsx`: Email/password sign up form
@@ -59,6 +60,7 @@ The primary source code is:
   - `audio.rs`: macOS Swift audio helper lookup/compile + warm/cooldown (used by live transcription)
   - `transcription.rs`: Real-time audio capture → Deepgram WebSocket streaming → live transcript events
   - `documents.rs`: Document text extraction (PDF, DOCX, DOC, TXT) and placeholder persistence
+  - `prompt_builder.rs`: pure helpers for the builder commands (`parse_request_body`, `error_text_for_status`, `messages_to_prompt`); never logs bodies
   - `screenshot.rs`: OS display capture (screenshots crate), thumbnails (`DynamicImage::thumbnail`, fast), Lanczos3 downscaling for full screenshots & JPEG compression
 - **Resources**: `src-tauri/resources/`
   - `audio_recorder.swift`: Swift helper for macOS audio recording + live PCM streaming (compiled at runtime)
@@ -72,13 +74,16 @@ The primary source code is:
   - `stripe-webhook/index.ts`: Stripe webhook handler (**production** — Stripe calls this)
   - `stripe-webhook-test/index.ts`: Stripe webhook handler (test mode, kept for development)
   - `notification/index.ts`: Announcement system (returns announcements based on user type + app version). Versions older than `LATEST_APP_VERSION` (numeric semver compare) get "Update Available"; Pro welcome lists `PRO_MODELS` names
+  - `prompt-builder/index.ts`: "Create with AI" for custom prompts (actions `questions`, `generate`, `messages_only`; session-based charging; see "AI Prompt Builder")
   - `get-models/index.ts`: Returns LLM model configuration (pro models, free model, BYO model, default) from shared constants; `?v=2` gets the current shape, no version gets the frozen legacy shape for older releases
   - `log-audio-usage/index.ts`: Logs audio recording duration for usage tracking
+  - `_shared/promptBuilder.ts` (+ `promptBuilder_test.ts`): builder capability text and `BUILDER_CAPABILITIES_VERSION`, message building, JSON extraction, question/result/answer validation, session and charge rules for `prompt-builder`
   - `_shared/models.ts`: Shared LLM model constants (IDs, names, providers, OpenRouter mapping) used by `ai-proxy` and `get-models`, plus the Deepgram `TRANSCRIPTION_MODEL` (`nova-3`) used by `deepgram-key`
-  - `_shared/limits.ts`: Subscription limits — `FREE_LIFETIME_CALL_LIMIT` (4), `PRO_MONTHLY_REQUEST_LIMIT` (150), `PRO_MONTHLY_AUDIO_SECONDS` (36000 = 10h), `PRO_AUDIO_SESSION_MAX_SECONDS` (5400 = 90 min), `FREE_TIER_ALLOWED_DOMAINS` (free/BYO site allow-list; `['all']` removes the site restriction, an empty list is treated as "config not loaded" and blocks), `MAX_OUTPUT_TOKENS` (16384). Used by `ai-proxy`, `deepgram-key`, `log-audio-usage`, `get-models`, and `notification`
+  - `_shared/limits.ts`: Subscription limits — `FREE_LIFETIME_CALL_LIMIT` (4), `PRO_MONTHLY_REQUEST_LIMIT` (150), `PRO_MONTHLY_AUDIO_SECONDS` (36000 = 10h), `PRO_AUDIO_SESSION_MAX_SECONDS` (5400 = 90 min), `FREE_TIER_ALLOWED_DOMAINS` (free/BYO site allow-list; `['all']` removes the site restriction, an empty list is treated as "config not loaded" and blocks), `MAX_OUTPUT_TOKENS` (16384), `PROMPT_BUILDER_*` (max calls 3, session 20 min, 5 sessions/hour, goal 600 chars). Used by `ai-proxy`, `deepgram-key`, `log-audio-usage`, `get-models`, and `notification`
 - **Supabase migrations**: `supabase/migrations/`
   - `002_cleanup_old_api_usage.sql`: pg_cron job deleting `api_usage` rows older than 3 months
   - `003_audio_usage.sql`: `audio_usage` table, `sum_audio_seconds` RPC, and its pg_cron cleanup job
+  - `004_prompt_builder_sessions.sql`: `prompt_builder_sessions` table (counters only) and its pg_cron cleanup job
 - **Scripts**:
   - `restart-app.sh` (project root): Kill and restart the Tauri dev app
   - `scripts/build-macos.sh`: End-to-end macOS release — universal build, codesign (hardened runtime), DMG creation + styling, DMG signing, notarization, stapling
@@ -534,6 +539,9 @@ App Settings & Stealth:
 - `request_accessibility() -> bool` (triggers native macOS accessibility permission prompt)
 - `refresh_stealth_status() -> StealthStatus` (dynamically attempts to activate event swallowing if user just granted accessibility)
 - `fetch_models(access_token: String) -> Value` (fetches LLM model config from get-models edge function)
+- `prompt_builder_request(body_json: String, access_token: String) -> Value` (POSTs to the `prompt-builder` edge function; non-2xx returns the raw JSON error body as the error string)
+- `query_ai_direct(prompt: String, config: AIConfig) -> String` (plain-text Gemini call with the user's own key, used by the builder's BYO path)
+- `flatten_builder_messages(messages_json: String) -> String` (joins builder `[{role,content}]` into one prompt: system messages first, then user)
 
 Hotkeys:
 
@@ -832,7 +840,7 @@ To add, remove, or rename models:
 
 #### Response Versions (`get-models`)
 
-- `?v=2` (current app): `{ pro_models, free_model: FREE_MODEL, byo_model: BYO_MODEL, default_pro_model, free_call_limit, pro_request_limit, pro_audio_seconds_limit, audio_session_max_seconds, free_allowed_domains, max_output_tokens }` (from `_shared/limits.ts`)
+- `?v=2` (current app): `{ pro_models, free_model: FREE_MODEL, byo_model: BYO_MODEL, default_pro_model, free_call_limit, pro_request_limit, pro_audio_seconds_limit, audio_session_max_seconds, free_allowed_domains, max_output_tokens, prompt_builder: { max_calls, session_minutes, sessions_per_hour, goal_max_chars } }` (from `_shared/limits.ts`)
 - No `v` (older releases): `{ pro_models, free_model: LEGACY_FREE_MODEL, default_pro_model }`. Older releases send `free_model.id` to their Rust code for BYO-key calls, and that code only accepts `gemini-2.5-flash` — so `LEGACY_FREE_MODEL` must not change until those releases are retired. Their free proxy calls are unaffected because `ai-proxy` forces `FREE_MODEL` server-side.
 
 ### AI Routing Logic
@@ -1440,6 +1448,7 @@ The webhook handler (`stripe-webhook` / `stripe-webhook-test`) processes:
 **Database Migrations** (only these exist in `supabase/migrations/`):
 - `002_cleanup_old_api_usage.sql`: Enables `pg_cron`, schedules `cleanup-old-api-usage` (daily 3:00 AM UTC)
 - `003_audio_usage.sql`: Creates `audio_usage` + index, `sum_audio_seconds()` RPC, schedules `cleanup-old-audio-usage` (daily 4:00 AM UTC)
+- `004_prompt_builder_sessions.sql`: Creates `prompt_builder_sessions` (RLS on, no policies) + index, schedules `cleanup-old-prompt-builder-sessions` (daily 3:15 AM UTC)
 
 To apply migrations:
 ```bash
@@ -1719,6 +1728,126 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 #### Session snapshot
 
 `programming_language` in the session snapshot now stores the lowercased code language (the effective `LANGUAGE` value). Restore matches the `LANGUAGE` values case-insensitively and stores the match as the chosen value only if it differs from the current effective `LANGUAGE` value (keeps chosen values sparse).
+
+### AI Prompt Builder ("Create with AI")
+
+Creates a **new** custom prompt from a plain-language goal. The AI asks a few tailored questions, the user answers, the AI writes the system + user prompt, the app validates it and saves it as an ordinary custom prompt. **Create-only**: there is no edit-by-AI, no refine and no undo/backup. Not live-verified, see "What was and was not verified" below.
+
+#### Flow and entry point
+
+- Only entry point: **New Prompt** in the Prompts tab (`PromptListView.tsx`). The dialog asks for the **name first**; **Create manually** and **Create with AI** are both disabled until a name is typed.
+- `PromptBuilderDialog.tsx` phases (reducer `builderReducer` in `src/services/promptBuilder.ts`): `goal` (goal text, max 600 chars) -> `loadingQuestions` (call A) -> `form` (up to 5 questions) -> `generating` (call B, plus at most one repair) -> `done` (auto-saved) or `error`.
+- Question types: `choice` (pick one), `multi` (pick several), `text`. **Only `choice` questions are required** (`questionsComplete`); empty `multi`/`text` answers are omitted from the request (`buildAnswers`).
+- On success the prompt is saved via `CustomPromptsManager.save(newCustomPrompt(...))` with the typed name, then the editor opens (`onCreated` in `App.tsx`). If the model returned notes/warnings, `PromptEditor` shows a dismissible **"Created by AI - review and edit"** banner listing them (`aiNotes`). Notes belong to that one prompt: `notesForPrompt()` only passes them while the same prompt id is open, and `App.tsx` clears them when the editor returns to the list.
+- Nothing is saved on any failure; the error screen offers Retry only where allowed (see limits) and "Start again".
+
+#### Edge function contract (`supabase/functions/prompt-builder/index.ts`)
+
+`POST /functions/v1/prompt-builder`, JSON, `Authorization: Bearer <access token>`.
+
+| Action | Request | Success response |
+|--------|---------|------------------|
+| `questions` (call A) | `{ action, model, goal, session_id? }` (`session_id` only to retry A) | `{ session_id, calls_used, questions: Question[], usage }` (`usage` = `{requests_used?, requests_limit, is_paid}`; the app does not read it, it refetches the subscription instead) |
+| `generate` (call B / repair) | `{ action, session_id, model, goal, answers: Answer[], repair?: { previous: {systemPrompt,userPrompt}, errors: string[] } }` | `{ calls_used, result: { systemPrompt, userPrompt, notes } }` |
+| `messages_only` (BYO path) | `{ action, step: 'questions'\|'generate', goal, answers?, repair? }` | `{ messages: [{role,content}], capabilities_version }`; no model call, no session, no charge, no quota check |
+
+- `Question = { id, text, type: 'choice'|'multi'|'text', options?: string[] (2-6, choice/multi), help? }`; `Answer = { id, question, answer: string | string[] }`. Server parsing/validation: `parseQuestions` (max 5 questions, 6 options), `validateAnswers`, `validateRepair`, `parseResult` in `_shared/promptBuilder.ts`.
+- Errors: `{ error, code, session_id?, calls_used? }`. Codes and HTTP status: `unauthorized` 401, `bad_request` 400, `session_invalid` 404, `session_expired` 410, `quota_exceeded` 429, `rate_limited` 429, `call_cap` 429, `bad_model_output` 502, `provider_error` 502. A failed call A still returns `session_id` and `calls_used` so the client can retry inside the same session.
+- Model: free users are forced to `FREE_MODEL`; Pro users get the requested model if it is in `PRO_MODEL_IDS`, else `DEFAULT_PRO_MODEL` (same rule as `ai-proxy`). OpenRouter call uses `MODEL_MAP`, `max_tokens` 1500 (A) / 4000 (B), 50 s timeout, and reads secret **`OPENROUTER_API_KEY`** (the same secret `ai-proxy` uses).
+- Rust: `prompt_builder_request(body_json, access_token)` (in `main.rs`, helpers in `src-tauri/src/prompt_builder.rs`) posts the body to the function through `AI_PROXY_CLIENT` (50 s timeout) and, on a non-2xx response, hands the raw JSON error body back so the frontend can read `code`/`session_id`/`calls_used` (`toBuilderError`). Non-JSON bodies are not echoed. The Rust side never logs bodies.
+
+#### Session table (`supabase/migrations/004_prompt_builder_sessions.sql`)
+
+`prompt_builder_sessions(id uuid, user_id, created_at, expires_at, calls_used int default 1, charged bool default false)`. RLS is on with **no policies** (only the service role used by the edge function can touch it). It holds ids, timestamps and counters only: **no goal, answers, messages, prompt text or model output**. A pg_cron job `cleanup-old-prompt-builder-sessions` (daily 3:15 AM UTC) deletes rows older than 2 days (`cleanup_old_prompt_builder_sessions()`).
+
+#### Limits and charging
+
+Constants in `_shared/limits.ts` (served to the app in the `prompt_builder` block of `get-models?v=2`: `max_calls`, `session_minutes`, `sessions_per_hour`, `goal_max_chars`):
+
+| Limit | Value |
+|-------|-------|
+| Calls per session (`PROMPT_BUILDER_MAX_CALLS`) | 3 (A questions, B generate, one repair) |
+| Session lifetime (`PROMPT_BUILDER_SESSION_MINUTES`) | 20 minutes |
+| New sessions per user per hour (`PROMPT_BUILDER_SESSIONS_PER_HOUR`) | 5 |
+| Goal length (`PROMPT_BUILDER_GOAL_MAX_CHARS`) | 600 characters |
+| Questions / options per question | 5 / 6 |
+| Generated `systemPrompt` / `userPrompt` | 6000 / 3000 characters (`SYSTEM_PROMPT_MAX`, `USER_PROMPT_MAX` in `src/services/promptBuilder.ts`) |
+
+Charging rule (`handleQuestions`, `chargePlan`):
+- A session costs **one request**, charged **once**, only after the first call A that returned at least one usable question. B and the repair never charge.
+- The charge is claimed atomically (`UPDATE ... SET charged = true WHERE charged = false`); only the claimant writes an `api_usage` row (`ai_model: 'prompt_builder:<model>'`, `tokens_used: 0`, `request_count: 1`) and, for free users, `users.lifetime_ai_calls + 1`. Same accounting as `ai-proxy`. Pro usage counts against `PRO_MONTHLY_REQUEST_LIMIT` through the `api_usage` row.
+- A failed or unparsable A (`provider_error`, `bad_model_output`) is **not charged**, but it still consumed a call slot and its session row counts toward the 5/hour limit (the row is created before the model call).
+- Retry of A reuses the same session (`session_id` in the request) and is only allowed while the session is **uncharged** and a slot for `generate` remains: at most **2 A attempts** (`checkSessionForCall(..., 'questions')`). After an A retry the session has used 2 calls, so B is the last call and **there is no repair slot**: if B's output fails validation the dialog reports `NO_REPAIR_LEFT` and saves nothing.
+- Session start order: quota check (`quota_exceeded`) then the hourly count (`rate_limited`). `generate` needs a session that belongs to the caller (`session_invalid` otherwise), is not expired (`session_expired`), has a free slot (`call_cap`) and is already charged. Slot use is a conditional update on the old `calls_used`, so parallel calls cannot both take the last slot.
+
+#### Transport choice (`createBuilderTransport` in `App.tsx`)
+
+- **Saved BYO Gemini key -> direct path** (`createDirectTransport`): for **every** user with a saved key, **including Pro**. This differs from the solve flow, which uses the BYO key only for free users who ran out of requests. The app calls `messages_only` (still needs a signed-in session) to get the builder messages, flattens them with `flatten_builder_messages`, and calls Gemini with `query_ai_direct(prompt, config)` using `byo_model.id` and `max_output_tokens`. No server session, no charge, no cost notice. The 3-call cap is enforced locally (slot reserved synchronously; handed back if the `messages_only` fetch fails; kept once Gemini was called, even on failure).
+- **Otherwise -> proxy path** (`createProxyTransport`): `prompt_builder_request` with the tier model (free: `models.free_model.id`; Pro: `aiConfig.selected_model || default_pro_model`); the transport remembers `session_id`.
+- Both need models loaded and a signed-in user (`builderBlockedMessage`).
+
+#### Generated-prompt validation (`validateGenerated`, `src/services/promptBuilder.ts`)
+
+Errors (trigger the single automatic repair, which sends `repair: { previous, errors }`):
+- `systemPrompt` missing/empty, or lacking any of `EXPLANATION_START`, `EXPLANATION_END`, `SOLUTION_START`, `SOLUTION_END`; longer than 6000.
+- `userPrompt` missing/empty, lacking `{CONTENT}` or `{PROBLEM}` (**case-insensitive**), or longer than 3000.
+
+Warnings (never an error; appended to the model's `notes` and shown in the editor banner):
+- `{CONTENT}`/`{PROBLEM}` inside the **system** prompt ("never filled").
+- Any `{TOKEN}` that is not `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE`, `LANGUAGE`, an existing variable or an uploaded document name (compared with `toPlaceholderKey`): it would stay literal.
+
+A second invalid result after the repair ends in an error ("Nothing was saved"). The edge function itself only checks shape (`parseResult`: both strings non-empty); the marker/placeholder rules live in the app so the BYO path is validated identically.
+
+#### Dialog driving rules (`PromptBuilderDialog.tsx`)
+
+- The transport is created once per dialog; creation errors (e.g. token gone) show inside the dialog.
+- `transport.reset()` runs **once per fresh start** (`shouldResetTransport(next)`: `loadingQuestions` with `freshStart`), from the submit handler, not an effect. A Retry of call A has `freshStart: false` and must not reset (it reuses the session).
+- Guards: `inFlightRef` (no double submit), `requestRef` counter (responses from a request superseded by Start again/unmount are ignored), `savedRef` (never save twice). The repair call is chained automatically from `runGenerate`.
+- `onCharged` fires when call A succeeds; `App.tsx` then refetches the subscription (free users on the proxy path only) so the remaining-requests count updates.
+- Save-time re-check: see below. If it fails, the generated prompt is kept in `pendingSave` and the user can save again after fixing the cause.
+
+#### New Prompt dialog rules (`newPromptRules.ts`, `PromptListView.tsx`)
+
+- Both buttons are disabled until the trimmed name is non-empty.
+- `checkNewPrompt` (duplicate name, case-insensitive against all templates; `MAX_CUSTOM_PROMPTS` = 3) runs when either button is pressed, **before any request or cost notice**, and **again at save time** in the dialog (generation takes time and the list may have changed).
+- `aiBlockedMessage` (models not loaded, not signed in, or free user without a BYO key with no free requests left) is shown as an error instead of starting.
+- **Cost notice** (`costNotice`): only for free users without a BYO key: "This uses 1 of your N remaining requests." in a confirmation shown on **every** Create-with-AI press, and again inside the dialog after "Start again" ("Starting again uses another request."). Pro users and BYO-key users get no notice.
+
+#### Privacy
+
+- The edge function stores and logs only counts and status (`calls_used`, question count, HTTP status of the provider, error names); never the goal, answers, messages or model output. Rust and the frontend modules do not log them either.
+- The capability description (what the app can do with a prompt) lives **only** in the edge function (`CAPABILITIES` in `_shared/promptBuilder.ts`), not in the app bundle. User-written text is passed to the model inside a `<user_data>` block and treated as data.
+- Accepted trade-off: on the BYO path the app receives the builder messages (including the capability text) from `messages_only`, so a BYO user can read them.
+
+#### Capability-drift checklist
+
+The builder prompt describes the app's prompt-related features. When any of these changes, update `BUILDER_CAPABILITIES_VERSION` and the capability text in `supabase/functions/_shared/promptBuilder.ts` (and its Deno test `promptBuilder_test.ts`), then redeploy `prompt-builder`:
+- answer panels and rendering (Explanation markdown, Solution code/Mermaid display, markers)
+- placeholders, variables, documents and their naming rules
+- quiz markers (`( )`, `[ ]`, `[choose: ...]`, `[blank]`)
+- live transcription (and `{INTERVIEW_LANGUAGE}`) or screenshot mode
+- the custom-prompt limit (3) or the prompt length caps
+- the built-in templates (the builder describes them as style examples)
+
+#### Deployment (the feature does nothing until done)
+
+1. Apply migration `004_prompt_builder_sessions.sql` the usual way you apply migrations (e.g. `supabase db push`).
+2. Deploy the `prompt-builder` function and the updated `get-models` function the usual way you deploy edge functions (e.g. `supabase functions deploy prompt-builder get-models`).
+3. The `OPENROUTER_API_KEY` secret that `ai-proxy` already uses must be available to `prompt-builder` (`Deno.env.get("OPENROUTER_API_KEY")`; without it every model call fails with `provider_error`). `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are used as in the other functions.
+4. Older app builds ignore the new `prompt_builder` block in `get-models?v=2`; the legacy (no `v`) response is unchanged.
+
+#### What was and was not verified
+
+- Verified: unit tests (Vitest for validation/reducer/transports/new-prompt rules, Rust tests for `prompt_builder.rs`, Deno tests for `_shared/promptBuilder.ts`) and browser checks of the dialog with a fake transport.
+- **Not exercised:** the deployed edge function, migration `004` against a real database, real model output (prompt quality, JSON compliance, the marker rules in practice) and the real Tauri app (Rust commands, direct Gemini call).
+- Manual smoke test after deploying: (1) free user: the cost notice appears, one question round charges once, the remaining count drops by exactly 1, B/repair do not charge; (2) Pro user: no notice, one `api_usage` row with `ai_model` `prompt_builder:<model>`; (3) BYO key (also as Pro): no server session row, no usage row, no notice, a 4th call is refused locally; (4) rate limit: a 6th session within an hour gives `rate_limited`; (5) expiry: generating after 20 minutes gives `session_expired`; (6) New Prompt dialog: buttons disabled without a name, duplicate name and a 4th custom prompt are rejected before anything is spent, a prompt that became invalid during generation is rejected at save time; (7) the saved prompt opens with the AI banner and works in a real solve.
+
+#### Known small gaps
+
+- Session start (count of recent sessions, then insert) is not atomic, so parallel starts can slightly exceed 5/hour.
+- Usage writes (`api_usage` insert, `lifetime_ai_calls` update) are not transactional, same as `ai-proxy`.
+- For free users `lifetime_ai_calls` is read before the model call and written after it (read-then-write), so overlapping sessions can lose an increment.
+- `AI_PROXY_CLIENT`, reused by `prompt_builder_request`, accepts invalid TLS certificates (pre-existing, shared with the proxy commands).
 
 ### UI/UX Features
 
