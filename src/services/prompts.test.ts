@@ -19,6 +19,7 @@ beforeEach(() => {
 describe('normalizeTemplateId', () => {
   it('normalizes_legacy_code_review', () => {
     expect(normalizeTemplateId('code_review')).toBe('algorithm_optimal');
+    expect(normalizeTemplateId('algorithm_beginner')).toBe('algorithm_optimal');
     expect(normalizeTemplateId(null)).toBe('algorithm_optimal');
     expect(normalizeTemplateId('')).toBe('algorithm_optimal');
     expect(normalizeTemplateId('exam_quiz')).toBe('exam_quiz');
@@ -103,7 +104,7 @@ describe('findPromptsUsingVariable', () => {
   it('finds_prompts_using_language', () => {
     const names = findPromptsUsingVariable('LANGUAGE');
     expect(names).toContain('Algorithm - Optimal');
-    expect(names).toContain('Algorithm - Beginner');
+    expect(names).not.toContain('Algorithm - Beginner');
     expect(names).not.toContain('Exam / Quiz');
   });
 

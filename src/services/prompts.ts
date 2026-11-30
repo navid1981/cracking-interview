@@ -3,7 +3,6 @@ import { RESERVED_NAMES, applyVariables, getChosenValues, getVariables } from '.
 
 export enum PromptTemplate {
   AlgorithmOptimal = 'algorithm_optimal',
-  AlgorithmBeginner = 'algorithm_beginner',
   SystemDesign = 'system_design',
   ExamQuiz = 'exam_quiz',
   ExplainConcept = 'explain_concept',
@@ -215,7 +214,6 @@ export const DEEPGRAM_LANGUAGES: Array<{ code: string; label: string }> = [
 
 const DEFAULT_SYSTEM_PROMPTS: Record<PromptTemplate, string> = {
   [PromptTemplate.AlgorithmOptimal]: ALGORITHM_SYSTEM_PROMPT,
-  [PromptTemplate.AlgorithmBeginner]: ALGORITHM_SYSTEM_PROMPT,
   [PromptTemplate.SystemDesign]: SYSTEM_DESIGN_SYSTEM_PROMPT,
   [PromptTemplate.ExamQuiz]: EXAM_QUIZ_SYSTEM_PROMPT,
   [PromptTemplate.ExplainConcept]: EXPLAIN_CONCEPT_SYSTEM_PROMPT,
@@ -230,17 +228,6 @@ Requirements:
 - Jump straight into the approach — name the technique (e.g. DP, two pointers, sliding window)
 - Explain the key insight in 1-2 paragraphs, then state time/space complexity
 - Write clean, production-ready code with no unnecessary comments
-- Do NOT restate or summarize the problem
-
-{CONTENT}`,
-
-  [PromptTemplate.AlgorithmBeginner]: `Explain and solve this {LANGUAGE} algorithm problem for a beginner.
-
-Requirements:
-- Explain the key intuition in 2-3 short paragraphs using simple language
-- Walk through the approach with a small example if helpful
-- State time/space complexity
-- Write clean code with brief inline comments on non-obvious lines only
 - Do NOT restate or summarize the problem
 
 {CONTENT}`,
@@ -470,8 +457,6 @@ export function getTemplateLabel(template: PromptTemplate | string): string {
   switch (template as PromptTemplate) {
     case PromptTemplate.AlgorithmOptimal:
       return 'Algorithm - Optimal';
-    case PromptTemplate.AlgorithmBeginner:
-      return 'Algorithm - Beginner';
     case PromptTemplate.SystemDesign:
       return 'System Design';
     case PromptTemplate.ExamQuiz:
@@ -484,11 +469,11 @@ export function getTemplateLabel(template: PromptTemplate | string): string {
 }
 
 /**
- * Maps a saved template id to one that still exists: the removed `code_review` template (and
- * a missing/empty id) becomes the default; anything else is returned unchanged.
+ * Maps a saved template id to one that still exists: the removed `code_review` and
+ * `algorithm_beginner` templates (and a missing/empty id) become the default; anything else is returned unchanged.
  */
 export function normalizeTemplateId(id: string | null | undefined): string {
-  if (!id || id === 'code_review') return PromptTemplate.AlgorithmOptimal;
+  if (!id || id === 'code_review' || id === 'algorithm_beginner') return PromptTemplate.AlgorithmOptimal;
   return id;
 }
 

@@ -6,7 +6,7 @@ import {
   PROMPT_BUILDER_MAX_CALLS,
 } from "./limits.ts";
 
-export const BUILDER_CAPABILITIES_VERSION = "2026-11-30.2";
+export const BUILDER_CAPABILITIES_VERSION = "2026-12-01.1";
 
 // max_tokens per step. Reasoning tokens of the default Pro model count against max_tokens, so these
 // are generous. Both must stay <= MAX_OUTPUT_TOKENS (limits.ts).
@@ -82,7 +82,7 @@ LIMITS
 - Output is plain text: no HTML.
 
 BUILT-IN TEMPLATES (style examples; mirror their format rules)
-1. Algorithm Optimal / Algorithm Beginner: system prompt "expert algorithm engineer"; EXPLANATION is 2-3 short paragraphs with time/space complexity; SOLUTION is raw code only, never markdown fences; "Do NOT repeat or restate the problem"; always include both marker pairs. User prompt: "Solve this {LANGUAGE} algorithm problem ..." with a Requirements list, then {CONTENT} on its own line.
+1. Algorithm Optimal: system prompt "expert algorithm engineer"; EXPLANATION is 2-3 short paragraphs with time/space complexity; SOLUTION is raw code only, never markdown fences; "Do NOT repeat or restate the problem"; always include both marker pairs. User prompt: "Solve this {LANGUAGE} algorithm problem ..." with a Requirements list, then {CONTENT} on its own line.
 2. System Design: EXPLANATION has functional and non-functional requirements and trade-offs; SOLUTION has sections ("## Architecture", "## Data Model", "## API / Sequence Flow", "## Scaling Strategy") with Mermaid diagrams, every diagram inside a \`\`\`mermaid fence.
 3. Exam / Quiz: knows the ( ) [ ] [choose: ...] [blank] markers; EXPLANATION holds one line per question with the exact option text copied from the page; SOLUTION left empty; no commentary and no fences.
 4. Explain Concept: EXPLANATION is a clear 2-3 paragraph explanation (what, why, when) with an analogy if useful; SOLUTION is a practical example or a structured summary, no fences.

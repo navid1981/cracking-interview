@@ -1568,7 +1568,6 @@ Each of the 6 built-in prompts has its **own tailored system prompt** (not a sha
 | Template | System Prompt Constant | AI Role | SOLUTION Block Contains |
 |----------|----------------------|---------|------------------------|
 | Algorithm - Optimal | `ALGORITHM_SYSTEM_PROMPT` | Algorithm & DS engineer | Raw compilable code only |
-| Algorithm - Beginner | `ALGORITHM_SYSTEM_PROMPT` | Algorithm & DS engineer | Raw compilable code only |
 | System Design | `SYSTEM_DESIGN_SYSTEM_PROMPT` | System design architect | Structured design with Mermaid diagrams |
 | Exam / Quiz | `EXAM_QUIZ_SYSTEM_PROMPT` | Exam assistant | Empty — the answers go in EXPLANATION (exact option text, one line per question) |
 | Explain Concept | `EXPLAIN_CONCEPT_SYSTEM_PROMPT` | Technical educator | Code example or structured summary |
