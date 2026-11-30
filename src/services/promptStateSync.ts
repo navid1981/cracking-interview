@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { PromptTemplate } from './prompts';
+import { PromptTemplate, normalizeTemplateId } from './prompts';
 import type { CustomPrompt } from './prompts';
 
 /**
@@ -71,7 +71,7 @@ function collectLocalPromptBundle(): PromptBundle {
 function applySharedPromptBundle(bundle: PromptBundle): void {
   localStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(bundle.customPrompts ?? []));
   if (bundle.selectedTemplateId) {
-    localStorage.setItem(SELECTED_KEY, bundle.selectedTemplateId);
+    localStorage.setItem(SELECTED_KEY, normalizeTemplateId(bundle.selectedTemplateId));
   } else {
     localStorage.removeItem(SELECTED_KEY);
   }

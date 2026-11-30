@@ -25,7 +25,7 @@ interface SolutionBlock {
   language?: string;
 }
 
-function parseResponse(response: string): ParsedResponse {
+export function parseResponse(response: string): ParsedResponse {
   let explanation = '';
   let solution = '';
 
@@ -41,7 +41,7 @@ function parseResponse(response: string): ParsedResponse {
   }
 
   // Handle truncated responses: EXPLANATION_START present but no EXPLANATION_END
-  if (!explanation && !solutionMatch) {
+  if (!explanationMatch && !solutionMatch) {
     const partialExplMatch = response.match(/EXPLANATION_START\s*([\s\S]*)/);
     if (partialExplMatch) {
       const afterMarker = partialExplMatch[1].trim();
@@ -57,11 +57,12 @@ function parseResponse(response: string): ParsedResponse {
   }
 
   // Handle truncated SOLUTION_START without SOLUTION_END
-  if (!solution) {
+  // (test the match, not the text: an empty EXPLANATION/SOLUTION is a valid, complete section)
+  if (!solutionMatch) {
     const partialSolMatch = response.match(/SOLUTION_START\s*([\s\S]*)/);
     if (partialSolMatch) {
       solution = partialSolMatch[1].trim();
-      if (!explanation) {
+      if (!explanationMatch) {
         const beforeSol = response.substring(0, response.indexOf('SOLUTION_START'));
         explanation = beforeSol.replace(/EXPLANATION_START|EXPLANATION_END/g, '').trim();
       }

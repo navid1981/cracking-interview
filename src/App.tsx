@@ -263,7 +263,7 @@ function App() {
     fetchRestoredSessionSnapshot().then((snap) => {
       if (!snap) return;
       if (snap.active_template_id) {
-        setSelectedTemplate(snap.active_template_id);
+        setSelectedTemplate(normalizeTemplateId(snap.active_template_id));
       }
       if (snap.programming_language) {
         setSelectedLanguage(snap.programming_language as ProgrammingLanguage);

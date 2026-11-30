@@ -45,8 +45,15 @@ describe('Exam / Quiz template', () => {
     expect(prompt).toContain('( )');
     expect(prompt).toContain('[ ]');
     expect(prompt).toContain('[choose:');
+    expect(prompt).toContain('[blank]');
     expect(prompt).toContain('exact text');
     expect(prompt).toContain('leave EXPLANATION empty');
+  });
+
+  it('exam_quiz_user_template_keeps_question_numbers', () => {
+    const prompt = buildPrompt(PromptTemplate.ExamQuiz, ProgrammingLanguage.Java, 'PAGE');
+    expect(prompt).toContain("question number");
+    expect(prompt).not.toContain('exact option text only');
   });
 
   it('leftover_code_review_overrides_are_ignored', () => {

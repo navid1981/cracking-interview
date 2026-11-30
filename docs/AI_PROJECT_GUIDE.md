@@ -1573,11 +1573,12 @@ The live transcription flow uses the Verbal Interview template via `getConversat
 - In code SOLUTION blocks: raw code only, no markdown fences
 
 **Exam / Quiz prompt specifics** (replaced the Code Review template; saved id `exam_quiz`):
-- The system prompt explains the extractor's markers: `( )` pick one, `[ ]` pick every correct option, `[choose: a | b]` pick one listed item; letters/numbers are never invented
+- The system prompt explains the extractor's markers: `( )` pick one, `[ ]` pick every correct option, `[choose: a | b]` pick one listed item, `[blank]` write the answer text (several controls in one question → one answer each, joined by ` | `); letters/numbers are never invented
 - Answers only: EXPLANATION is left empty (the display hides an empty Explanation panel); SOLUTION has one line per question in page order, the exact option text (several options joined by ` | `), prefixed with the page's own question number when it has one; a question with no options gets the shortest correct answer
 - All instructions are in the visible, editable prompt text — nothing is injected behind the scenes. Custom prompts and edited built-ins are unaffected
 - Display: plain-text SOLUTION renders in the code-style block (with its line-number gutter and Copy Code), like Verbal Interview's non-code answers
-- Migration: `normalizeTemplateId()` maps a saved `code_review` (initial state in `App.tsx` and the shared prompt-state pull) to `algorithm_optimal`; leftover `custom_code_review_*` overrides stay in localStorage, unused
+- `parseResponse()` (exported from `AIResponseDisplay.tsx`) treats a *matched but empty* EXPLANATION/SOLUTION as a complete section, so a response missing `SOLUTION_END` doesn't leak `EXPLANATION_END`/`SOLUTION_START` marker text into the Explanation panel
+- Migration: `normalizeTemplateId()` maps a saved `code_review` (initial state in `App.tsx`, the session-snapshot restore, the shared prompt-state pull, and `applySharedPromptBundle` in `promptStateSync.ts`) to `algorithm_optimal`; leftover `custom_code_review_*` overrides stay in localStorage, unused
 
 **System Design prompt specifics:**
 - EXPLANATION contains: functional requirements, non-functional requirements, key trade-offs

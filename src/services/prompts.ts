@@ -107,6 +107,8 @@ The page text marks answer controls like this:
 - ( ) Option text — single choice: pick exactly one option
 - [ ] Option text — multi-select: pick every option that is correct
 - [choose: a | b | c] — dropdown: pick one of the listed items
+- [blank] — a fill-in field: write the answer text for it
+A question with several controls (several [blank] or [choose: …]) gets one answer per control, in order, separated by " | ". If no option of a [ ] list is correct, write none.
 Letters or numbers you see (A, B, 1, 2) are part of the page's own option text. Never invent any.
 
 RESPONSE FORMAT:
@@ -272,7 +274,7 @@ Instructions:
 
 Requirements:
 - Pick the correct option(s) for every question
-- In SOLUTION: the exact option text only, one line per question, in page order
+- In SOLUTION: the exact option text (with the page's question number, if it has one), one line per question, in page order
 - Leave EXPLANATION empty
 
 {CONTENT}`,
