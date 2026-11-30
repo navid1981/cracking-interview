@@ -79,3 +79,8 @@ describe('placeholders inside values', () => {
   });
 });
 
+describe('digit-led placeholder tokens', () => {
+  it('add_rejects_a_digit_led_token', () => {
+    expect(isError(addValueToDraft(['a'], null, '{123}'))).toBe(true);
+  });
+});

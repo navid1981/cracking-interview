@@ -45,7 +45,7 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
   });
   const [saveError, setSaveError] = useState('');
   // State of the stored variables when this screen opened: Save refuses to overwrite newer changes.
-  const [openedWith] = useState(snapshotVariables);
+  const [openedWith, setOpenedWith] = useState(snapshotVariables);
   // Names already used twice (a variable AND a document) or clashing with an app placeholder — e.g. created
   // from another window. Warn instead of staying silent.
   const [conflicts] = useState(() => findNameConflicts(getVariables().map((v) => v.name), documentNames));
@@ -122,6 +122,8 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
       stored = setChosenValue(toSave[i].name, pick && toSave[i].values.includes(pick) ? pick : null) && stored;
     });
     if (!stored) {
+      // Some writes may have landed: take a fresh snapshot so a retry isn't mistaken for "changed elsewhere".
+      setOpenedWith(snapshotVariables());
       setSaveError("Couldn't save: browser storage is full or blocked.");
       return;
     }

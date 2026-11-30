@@ -347,15 +347,23 @@ function getDocumentPlaceholders(): StoredDocPlaceholder[] {
   }
 }
 
-function replaceDocumentPlaceholders(text: string): string {
-  const placeholders = getDocumentPlaceholders();
-  if (placeholders.length === 0) return text;
-  // One pass over all names with a function replacer: a document's text is never scanned again, so a
-  // document mentioning {OTHER_DOC} or {CONTENT} (or `$&`) is inserted verbatim.
-  const byName = new Map(placeholders.map((d) => [d.name, d.extractedText]));
-  const escaped = [...byName.keys()].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const pattern = new RegExp(`\\{(${escaped.join('|')})\\}`, 'g');
-  return text.replace(pattern, (_m, name: string) => byName.get(name) ?? _m);
+/**
+ * Fills the placeholders of a prompt TEMPLATE (system prompt or user template) in ONE pass: uploaded
+ * documents (`{MY_RESUME}`, exact name) and, when `content` is given, `{CONTENT}` / `{PROBLEM}` (any case).
+ * Inserted text is never scanned again, so a document mentioning `{OTHER_DOC}`/`{CONTENT}`, or page text
+ * mentioning `{MY_RESUME}` or `$&`, stays literal — page text can't pull a document into the request.
+ */
+function fillPlaceholders(template: string, content: string | null): string {
+  const byName = new Map(getDocumentPlaceholders().map((d) => [d.name, d.extractedText]));
+  const names = [...byName.keys()].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (content !== null) names.push('CONTENT', 'PROBLEM');
+  if (names.length === 0) return template;
+  const pattern = new RegExp(`\\{(${names.join('|')})\\}`, 'gi');
+  return template.replace(pattern, (token, name: string) => {
+    if (byName.has(name)) return byName.get(name) as string; // documents are case-sensitive
+    if (content !== null && ['CONTENT', 'PROBLEM'].includes(name.toUpperCase())) return content;
+    return token;
+  });
 }
 
 export function buildPrompt(
@@ -388,17 +396,15 @@ export function buildPrompt(
   systemPrompt = applyVariables(systemPrompt, variables, chosen);
   userTemplate = applyVariables(userTemplate, variables, chosen);
 
-  let finalPrompt = systemPrompt + '\n\n';
-  
+  let finalPrompt = fillPlaceholders(systemPrompt, null) + '\n\n';
+
   if (userTemplate) {
-    finalPrompt += userTemplate
-      // Function replacer + one pass: page text containing `$&`, `$$`, or `{PROBLEM}` stays verbatim.
-      .replace(/{CONTENT}|{PROBLEM}/gi, () => content || '');
+    finalPrompt += fillPlaceholders(userTemplate, content || '');
   } else if (content) {
     finalPrompt += '\nQuestion:\n' + content;
   }
 
-  return replaceDocumentPlaceholders(finalPrompt);
+  return finalPrompt;
 }
 
 export function getConversationPrompts(
@@ -438,16 +444,14 @@ export function getConversationPrompts(
 
   let userMessage: string;
   if (userTemplate) {
-    userMessage = userTemplate
-      .replace(/{INTERVIEW_LANGUAGE}/g, () => langInstruction)
-      .replace(/{CONTENT}|{PROBLEM}/gi, () => content);
+    userMessage = fillPlaceholders(userTemplate.replace(/{INTERVIEW_LANGUAGE}/g, () => langInstruction), content);
   } else {
     userMessage = content;
   }
 
   return {
-    systemPrompt: replaceDocumentPlaceholders(systemPrompt),
-    userMessage: replaceDocumentPlaceholders(userMessage),
+    systemPrompt: fillPlaceholders(systemPrompt, null),
+    userMessage,
   };
 }
 

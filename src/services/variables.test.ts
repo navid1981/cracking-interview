@@ -16,6 +16,7 @@ import {
   changedSince,
   findNameConflicts,
   findPlaceholderToken,
+  sanitizeVariables,
   MAX_VARIABLES,
   toPlaceholderKey,
   validateVariables,
@@ -74,9 +75,13 @@ describe('applyVariables', () => {
   });
 
   it('apply_is_single_pass_and_dollar_safe', () => {
-    const lang: PromptVariable = { name: 'LANGUAGE', values: ['$& {TONE}'] };
-    expect(applyVariables('Use {LANGUAGE} now', [lang, TONE], {})).toBe('Use $& {TONE} now');
+    // `$&` / `$$` in a value are inserted verbatim (function replacer); text is scanned in one pass.
+    const lang: PromptVariable = { name: 'LANGUAGE', values: ['$& cost $$'] };
+    expect(applyVariables('Use {LANGUAGE} now {TONE}', [lang, TONE], {})).toBe('Use $& cost $$ now Formal');
     expect(applyVariables('cost $$', [lang, TONE], {})).toBe('cost $$');
+    // A value that contains a {TOKEN} is never substituted (it would otherwise inject a placeholder).
+    const sneaky: PromptVariable = { name: 'LANGUAGE', values: ['$& {TONE}'] };
+    expect(applyVariables('Use {LANGUAGE} now', [sneaky, TONE], {})).toBe('Use {LANGUAGE} now');
   });
 
   it('apply_falls_back_when_chosen_value_removed', () => {
@@ -335,3 +340,39 @@ describe('changes made elsewhere while a screen is open', () => {
   });
 });
 
+describe('guarantee backstops', () => {
+  it('find_placeholder_token_includes_digit_led_names', () => {
+    expect(findPlaceholderToken('{123}')).toBe('{123}');
+    expect(findPlaceholderToken('x {2024_CV} y')).toBe('{2024_CV}');
+    const msg = validateVariables([{ name: 'X', values: ['{123}'] }], []);
+    expect(msg).not.toBeNull();
+    expect(msg).toContain('placeholder');
+  });
+
+  it('apply_variables_skips_reserved_names_and_placeholder_values', () => {
+    const variables = [
+      { name: 'CONTENT', values: ['HIJACK'] },
+      { name: 'X', values: ['{CONTENT}'] },
+      { name: 'OK', values: ['fine'] },
+    ];
+    expect(applyVariables('{CONTENT} {X} {OK}', variables, {})).toBe('{CONTENT} {X} fine');
+  });
+
+  it('sanitize_variables_drops_bad_names_values_and_duplicates', () => {
+    const out = sanitizeVariables([
+      { name: 'content', values: ['a'] },
+      { name: 'my var', values: ['x', '{CONTENT}', '', ' x ', 'y', 'z'.repeat(61)] },
+      { name: '1bad', values: ['a'] },
+      { name: 'MY_VAR', values: ['dup'] },
+      { name: 'EMPTYSET', values: ['{CONTENT}'] },
+    ]);
+    expect(out).toEqual([{ name: 'MY_VAR', values: ['x', 'y'] }]);
+  });
+
+  it('sanitize_variables_caps_variables_and_values', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ name: `V${i}`, values: Array.from({ length: 14 }, (_, j) => `v${j}`) }));
+    const out = sanitizeVariables(many);
+    expect(out).toHaveLength(5);
+    expect(out[0].values).toHaveLength(10);
+  });
+});

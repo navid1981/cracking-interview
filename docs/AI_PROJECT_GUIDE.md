@@ -1606,7 +1606,7 @@ Users can upload documents (resume, cover letter, etc.) and give each a placehol
 1. **Settings → Prompts → Upload Docs** button opens the Document Manager modal
 2. User uploads up to 3 files (PDF, DOCX, DOC, TXT) and assigns a name to each
 3. The app extracts text server-side (Rust) and persists it to `{app_config_dir}/documents.json`
-4. When `buildPrompt()` or `getConversationPrompts()` runs, `replaceDocumentPlaceholders()` scans the assembled prompt for `{NAME}` tokens and replaces them with the extracted text
+4. When `buildPrompt()` or `getConversationPrompts()` runs, `fillPlaceholders()` fills `{NAME}` tokens in the prompt **templates** (system prompt and user template) with the extracted text, in one pass together with `{CONTENT}`/`{PROBLEM}`; page text is inserted by that same pass and is never scanned, so a page containing `{MY_RESUME}` cannot pull a document into the request
 
 #### Text extraction (Rust: `src-tauri/src/documents.rs`)
 
@@ -1631,7 +1631,7 @@ File input (HTML) → JS reads as ArrayBuffer → base64 → invoke('extract_doc
 #### Placeholder substitution (`src/services/prompts.ts`)
 
 - `getDocumentPlaceholders()` reads from `localStorage('document_placeholders')` (synced from Rust on startup and after saves)
-- `replaceDocumentPlaceholders(text)` replaces all document tokens in **one pass** (one regex over all names, function replacer): a document's text is inserted verbatim and never scanned again, so `{OTHER_DOC}`, `{CONTENT}` or `$&` inside a document stay literal
+- `fillPlaceholders(template, content)` replaces all document tokens (and `{CONTENT}`/`{PROBLEM}` for user templates) in **one pass** (one regex over all names, function replacer): a document's text and the page text are inserted verbatim and never scanned again, so `{OTHER_DOC}`, `{CONTENT}` or `$&` inside a document stay literal
 - Called at the end of both `buildPrompt()` and `getConversationPrompts()`
 - Users can put `{MY_RESUME}` in any prompt template text — the system prompt, the user prompt, or both
 
@@ -1639,11 +1639,13 @@ File input (HTML) → JS reads as ArrayBuffer → base64 → invoke('extract_doc
 
 `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE` are placeholders the app fills in itself (`RESERVED_NAMES` in `src/services/variables.ts`, the single list used by both screens); `LANGUAGE` is the seeded variable. Neither a variable nor an uploaded document may use any of them (a document may not use `LANGUAGE` either).
 
-**No name conflicts, in any direction.** Names are compared after `toPlaceholderKey` normalization (case, spaces and braces ignored, so `{content}` and ` Content ` are `CONTENT`):
+**No name conflicts.** Names are compared after `toPlaceholderKey` normalization (case, spaces and braces ignored, so `{content}` and ` Content ` are `CONTENT`):
 - Variables screen: rejects a name that is reserved, a duplicate variable, or already used by a document (document list refreshed from the backend each time the screen opens).
 - Upload Docs screen: rejects a name that is reserved, `LANGUAGE`, any variable name, or a duplicate document.
 - Names that already conflict anyway (e.g. created from another window) show a ⚠ banner on both screens (`findNameConflicts`); at run time the variable is applied first.
-- Variable **values** may not contain a `{PLACEHOLDER}` token (`findPlaceholderToken`): rejected on Save and inline in the dropdown, so a value can never inject `{CONTENT}` or a document placeholder.
+- Variable **values** may not contain a `{PLACEHOLDER}` token (`findPlaceholderToken`, any `{letters/digits/underscore}` token, so digit-led document names like `{2024_CV}` count): rejected on Save and inline in the dropdown.
+- **Run-time and sync backstops** (stored/synced data is not trusted): `applyVariables` never substitutes a variable named like an app placeholder (`CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE`) nor a value that contains a `{TOKEN}`; a synced bundle's variables go through `sanitizeVariables` (bad/reserved/duplicate names and placeholder-bearing or over-long values dropped, limits enforced) and `LANGUAGE` is restored if the remote lacks it.
+- **Honest limit:** the screens are the hard gate. Documents live in the shared config dir and variables reach another window by a ~1 s sync, so a conflict created in two windows at the same moment can still slip through; it then shows the ⚠ banner on both screens and, at run time, the variable is applied first.
 
 #### Key files
 
@@ -1653,7 +1655,7 @@ File input (HTML) → JS reads as ArrayBuffer → base64 → invoke('extract_doc
 | `src-tauri/src/main.rs` | 4 Tauri commands (`extract_document_text`, `save_document_placeholder`, `get_document_placeholders`, `delete_document_placeholder`) |
 | `src/components/DocumentManager.tsx` + `.css` | Upload UI with 3 slots, file picker, name input, extraction status |
 | `src/components/PromptListView.tsx` | "Documents" button in the Prompts tab header |
-| `src/services/prompts.ts` | `replaceDocumentPlaceholders()` integrated into `buildPrompt()` and `getConversationPrompts()` |
+| `src/services/prompts.ts` | `fillPlaceholders()` (documents + `{CONTENT}`) integrated into `buildPrompt()` and `getConversationPrompts()` |
 | `src/App.tsx` | State management, startup loading, localStorage sync |
 
 #### Cargo dependencies
@@ -1702,7 +1704,7 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 
 #### Substitution
 
-- `buildPrompt(template, content?)` and `getConversationPrompts()` apply variables to the **system prompt and user template only, before the page text is inserted**. Page text is never variable-substituted (document placeholders such as `{MY_RESUME}` are a separate, existing mechanism and are still replaced across the whole final prompt, page text included).
+- `buildPrompt(template, content?)` and `getConversationPrompts()` apply variables to the **system prompt and user template only, before the page text is inserted**. Page text is never variable- or document-substituted: `fillPlaceholders()` fills documents and `{CONTENT}`/`{PROBLEM}` in the templates in one pass, so page text mentioning `{MY_RESUME}`, `{LANGUAGE}` or `$&` stays literal.
 - Uses a function replacer and a single pass; an unknown `{NAME}` stays literal.
 
 #### Sync with the desktop worker

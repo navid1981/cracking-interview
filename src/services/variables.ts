@@ -86,7 +86,10 @@ function pruneChosen(chosen: Record<string, string>, variables: PromptVariable[]
   return out;
 }
 
-/** Returns false when storage rejected the write (nothing is half-saved: definitions are written first). */
+/**
+ * Returns false when storage rejected a write. Definitions are written first: if only the chosen-values write
+ * then fails, the new definitions are already stored (the caller should refresh its snapshot before retrying).
+ */
 export function saveVariables(variables: PromptVariable[]): boolean {
   const normalized = variables.map((v) => ({
     name: toPlaceholderKey(v.name),
@@ -149,14 +152,45 @@ export function applyVariables(
   variables: PromptVariable[],
   chosen: Record<string, string>,
 ): string {
-  if (variables.length === 0) return text;
   const effective = effectiveValues(variables, chosen);
-  const names = variables.map((v) => escapeRegExp(v.name)).join('|');
+  // Run-time backstop (validation guards the UI, but synced/stored data is not trusted): never substitute an
+  // app placeholder's name (CONTENT, PROBLEM, INTERVIEW_LANGUAGE), nor a value that itself contains a `{TOKEN}`.
+  const usable = variables.filter(
+    (v) => !RESERVED_NAMES.includes(v.name.toUpperCase()) && findPlaceholderToken(effective[v.name] ?? '') === null,
+  );
+  if (usable.length === 0) return text;
+  const names = usable.map((v) => escapeRegExp(v.name)).join('|');
   const re = new RegExp(`\\{(${names})\\}`, 'g');
   return text.replace(re, (_m, name: string) => effective[name] ?? _m);
 }
 
-const PLACEHOLDER_TOKEN = /\{[A-Za-z_][A-Za-z0-9_]*\}/;
+/**
+ * Cleans variable definitions that did not come through the Variables screen (e.g. a synced bundle): names are
+ * normalized and must be valid and not reserved; values are trimmed, non-empty, ≤60 chars, free of `{TOKEN}`s
+ * and unique; limits are enforced; duplicates keep the first; a variable left without values is dropped.
+ */
+export function sanitizeVariables(variables: PromptVariable[]): PromptVariable[] {
+  const out: PromptVariable[] = [];
+  const seen = new Set<string>();
+  for (const v of variables) {
+    if (out.length >= MAX_VARIABLES) break;
+    const name = toPlaceholderKey(String(v?.name ?? ''));
+    if (!NAME_PATTERN.test(name) || RESERVED_NAMES.includes(name) || seen.has(name)) continue;
+    const values: string[] = [];
+    for (const raw of Array.isArray(v.values) ? v.values : []) {
+      const val = String(raw ?? '').trim();
+      if (!val || val.length > MAX_VALUE_LENGTH || findPlaceholderToken(val) !== null || values.includes(val)) continue;
+      if (values.length < MAX_VALUES) values.push(val);
+    }
+    if (values.length === 0) continue;
+    seen.add(name);
+    out.push({ name, values });
+  }
+  return out;
+}
+
+// Matches any `{NAME}` token, including digit-led document names like `{2024_CV}` (documents accept them).
+const PLACEHOLDER_TOKEN = /\{[A-Za-z0-9_]+\}/;
 
 /** The first `{NAME}`-style token in `text` (e.g. `{CONTENT}`), or null. Variable values may not contain one. */
 export function findPlaceholderToken(text: string): string | null {

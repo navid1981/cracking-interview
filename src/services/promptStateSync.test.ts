@@ -120,6 +120,24 @@ describe('applySharedPromptBundle', () => {
   });
 });
 
+describe('applySharedPromptBundle sanitizes incoming variables', () => {
+  it('apply_remote_drops_reserved_and_placeholder_entries_and_keeps_language', () => {
+    ensureSeeded();
+    applySharedPromptBundle(
+      bundle({
+        variables: [
+          { name: 'CONTENT', values: ['x'] },
+          { name: 'TONE', values: ['{CONTENT}', 'ok'] },
+        ],
+      }),
+    );
+    const names = getVariables().map((v) => v.name);
+    expect(names).toEqual(['LANGUAGE', 'TONE']);
+    expect(getVariables().find((v) => v.name === 'TONE')?.values).toEqual(['ok']);
+    expect(getVariables().find((v) => v.name === 'LANGUAGE')?.values).toEqual([...DEFAULT_LANGUAGES]);
+  });
+});
+
 describe('startPromptStateSync first push', () => {
   const mockInvoke = vi.mocked(invoke);
   let stop: (() => void) | null = null;
@@ -190,7 +208,8 @@ describe('startPromptStateSync first push', () => {
     stop = startPromptStateSync({ onInitialSync });
     await vi.advanceTimersByTimeAsync(10);
     expect(onInitialSync).toHaveBeenCalledTimes(1);
-    expect(getVariables()[0].name).toBe('TONE');
+    // LANGUAGE is undeletable: kept (seed) even though the remote bundle doesn't list it.
+    expect(getVariables().map((v) => v.name)).toEqual(['LANGUAGE', 'TONE']);
   });
 
   it('worker_with_its_own_prompt_data_never_creates_shared_file', async () => {

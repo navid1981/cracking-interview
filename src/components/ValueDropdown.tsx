@@ -15,6 +15,9 @@ interface ValueDropdownProps {
 
 type Editing = { kind: 'add' } | { kind: 'rename'; index: number } | null;
 
+// Only one value dropdown may be open at a time (also when opened from the keyboard).
+let closeOpenDropdown: (() => void) | null = null;
+
 interface PopoverStyle {
   top: number;
   left: number;
@@ -36,6 +39,8 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
   const [style, setStyle] = useState<PopoverStyle | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<() => void>(() => {});
   // Latest edit state and callbacks for the outside-click handler (its effect only re-runs on `open`).
   const latest = useRef({ editing, text, onAdd, onRename });
   latest.current = { editing, text, onAdd, onRename };
@@ -45,6 +50,18 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
     setEditing(null);
     setError('');
   };
+  closeRef.current = close;
+
+  // Opening this dropdown closes whichever other one is open.
+  useEffect(() => {
+    if (!open) return;
+    const mine = () => closeRef.current();
+    if (closeOpenDropdown && closeOpenDropdown !== mine) closeOpenDropdown();
+    closeOpenDropdown = mine;
+    return () => {
+      if (closeOpenDropdown === mine) closeOpenDropdown = null;
+    };
+  }, [open]);
 
   // Position the popover from the trigger, flipping upwards when there is more room above.
   useLayoutEffect(() => {
@@ -63,14 +80,35 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
     });
   }, [open, values.length]);
 
-  // Move focus into the list when it opens (the current value, else the first row).
+  // Focus the current value (else the first row, else "+ Add value", else the trigger) of THIS dropdown's list.
+  const focusList = () => {
+    const pop = popoverRef.current;
+    const target =
+      pop?.querySelector<HTMLElement>('.vd-option.current .vd-option-main') ??
+      pop?.querySelector<HTMLElement>('.vd-option-main, .vd-add') ??
+      triggerRef.current;
+    target?.focus();
+  };
+
+  // Move focus into the list when it opens.
   useEffect(() => {
     if (!open || !style || editing) return;
-    const pop = document.querySelector<HTMLElement>('.vd-popover');
-    const target = pop?.querySelector<HTMLElement>('.vd-option.current .vd-option-main') ?? pop?.querySelector<HTMLElement>('.vd-option-main, .vd-add');
-    target?.focus();
+    focusList();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, style !== null]);
+
+  // When an inline edit ends (committed, cancelled, or its input unmounted at 10 values) focus would fall to
+  // <body> and break Up/Down: put it back into the list.
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editing) {
+      wasEditing.current = true;
+    } else if (wasEditing.current) {
+      wasEditing.current = false;
+      if (open) focusList();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
 
   // Outside click, resize and scroll close the popover (a fixed popover would detach otherwise).
   useEffect(() => {
@@ -83,8 +121,12 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
       // (clicking Save right after typing would otherwise lose the value and fail validation).
       const { editing: pending, text: typed, onAdd: add, onRename: rename } = latest.current;
       if (pending && typed.trim() !== '') {
-        if (pending.kind === 'add') add(typed);
-        else rename(pending.index, typed);
+        const message = pending.kind === 'add' ? add(typed) : rename(pending.index, typed);
+        if (message) {
+          // Invalid text (e.g. a {PLACEHOLDER}): keep the list open and say why instead of dropping it silently.
+          setError(message);
+          return;
+        }
       }
       close();
     };
@@ -204,6 +246,7 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
 
       {open && style && (
         <div
+          ref={popoverRef}
           className="vd-popover"
           role="menu"
           onKeyDown={onPopoverKeyDown}
@@ -253,7 +296,7 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
             (editing?.kind === 'add' ? (
               <div className="vd-option editing">{editInput}</div>
             ) : (
-              <button type="button" className="vd-add" onClick={startAdd}>
+              <button type="button" role="menuitem" className="vd-add" onClick={startAdd}>
                 + Add value
               </button>
             ))}

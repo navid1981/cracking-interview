@@ -213,3 +213,48 @@ describe('findPromptsUsingVariable edge cases', () => {
   });
 });
 
+describe('page text can never pull in documents or variables', () => {
+  const docs = () =>
+    localStorage.setItem('document_placeholders', JSON.stringify([{ name: 'MY_RESUME', extractedText: 'RESUME' }]));
+  const custom = (userPrompt: string, systemPrompt = 'sys') =>
+    localStorage.setItem('custom_prompts', JSON.stringify([{ id: 'custom_7', name: 'T', systemPrompt, userPrompt, supportsLanguage: false }]));
+
+  it('buildPrompt_keeps_document_tokens_in_page_text_literal', () => {
+    ensureSeeded();
+    docs();
+    custom('Q: {CONTENT} / resume {MY_RESUME}');
+    expect(buildPrompt('custom_7', 'see {MY_RESUME} and {CONTENT}')).toContain(
+      'Q: see {MY_RESUME} and {CONTENT} / resume RESUME',
+    );
+  });
+
+  it('getConversationPrompts_keeps_document_tokens_in_page_text_literal', () => {
+    ensureSeeded();
+    docs();
+    custom('Q: {CONTENT} / resume {MY_RESUME}');
+    expect(getConversationPrompts('custom_7', 'en', 'see {MY_RESUME}').userMessage).toBe(
+      'Q: see {MY_RESUME} / resume RESUME',
+    );
+  });
+
+  it('system_prompt_still_gets_documents_and_variables', () => {
+    ensureSeeded();
+    docs();
+    custom('u {CONTENT}', 'sys {MY_RESUME} {LANGUAGE}');
+    expect(buildPrompt('custom_7', 'x')).toContain('sys RESUME Java');
+  });
+
+  it('stored_variables_cannot_hijack_content_or_inject_placeholders', () => {
+    ensureSeeded();
+    localStorage.setItem(
+      'prompt_variables',
+      JSON.stringify([
+        { name: 'LANGUAGE', values: ['Java'] },
+        { name: 'CONTENT', values: ['HIJACK'] },
+        { name: 'X', values: ['{CONTENT}'] },
+      ]),
+    );
+    custom('page={CONTENT} x={X}');
+    expect(buildPrompt('custom_7', 'PAGE')).toContain('page=PAGE x={X}');
+  });
+});

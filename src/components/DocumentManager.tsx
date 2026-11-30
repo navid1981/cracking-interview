@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { RESERVED_NAMES, LANGUAGE_NAME, findNameConflicts } from '../services/variables';
+import { RESERVED_NAMES, findNameConflicts, namesForbiddenToDocuments, toPlaceholderKey } from '../services/variables';
 import './DocumentManager.css';
 
 export interface DocumentPlaceholder {
@@ -80,10 +80,6 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
     setSlots(prev => prev.map((s, i) => i === index ? { ...s, ...updates } : s));
   };
 
-  const toPlaceholderKey = (name: string): string => {
-    return name.trim().toUpperCase().replace(/\s+/g, '_').replace(/[^A-Z0-9_]/g, '');
-  };
-
   const handleFileSelect = async (index: number, file: File) => {
     updateSlot(index, { fileName: file.name, status: 'extracting', error: '' });
 
@@ -145,7 +141,7 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
         return `Slot ${i + 1}: {${key}} is used by the app and can't be a document name.`;
       }
 
-      if (key === LANGUAGE_NAME || variableNames.some(v => toPlaceholderKey(v) === key)) {
+      if (namesForbiddenToDocuments(variableNames).includes(key)) {
         return `Slot ${i + 1}: {${key}} is already used by a variable. Choose a different name.`;
       }
 

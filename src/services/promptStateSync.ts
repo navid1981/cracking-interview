@@ -3,10 +3,13 @@ import { PromptTemplate, normalizeTemplateId } from './prompts';
 import type { CustomPrompt } from './prompts';
 import {
   DEFAULT_LANGUAGES,
+  LANGUAGE_NAME,
+  MAX_VARIABLES,
   ensureSeeded,
   getChosenValues,
   getVariables,
   mergeChosenValues,
+  sanitizeVariables,
   saveVariables,
   setChosenValue,
   type PromptVariable,
@@ -112,7 +115,13 @@ function applyVariablesFromBundle(bundle: PromptBundle): void {
   ensureSeeded();
   const localChosen = getChosenValues();
   if (bundle.variables && bundle.variables.length > 0) {
-    saveVariables(bundle.variables);
+    // Synced definitions are not trusted: drop reserved names, bad names and placeholder-bearing values, and
+    // keep the undeletable LANGUAGE variable even if the remote lacks it or its values were all invalid.
+    const clean = sanitizeVariables(bundle.variables);
+    if (!clean.some((v) => v.name === LANGUAGE_NAME)) {
+      clean.unshift({ name: LANGUAGE_NAME, values: [...DEFAULT_LANGUAGES] });
+    }
+    saveVariables(clean.slice(0, MAX_VARIABLES));
   }
   // Remote keys win; keys absent from the remote map keep the local choice.
   const merged = mergeChosenValues(localChosen, bundle.variableValues, getVariables());
