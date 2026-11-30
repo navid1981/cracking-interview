@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { RESERVED_NAMES, LANGUAGE_NAME } from '../services/variables';
 import './DocumentManager.css';
 
 export interface DocumentPlaceholder {
@@ -32,9 +33,6 @@ function emptySlot(): SlotState {
     error: '',
   };
 }
-
-// LANGUAGE is now a variable, so it arrives via `variableNames` along with user-defined ones.
-const RESERVED_NAMES = ['LANGUAGE', 'CONTENT', 'PROBLEM', 'INTERVIEW_LANGUAGE'];
 
 interface DocumentManagerProps {
   onClose: () => void;
@@ -142,10 +140,10 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
       }
 
       if (RESERVED_NAMES.includes(key)) {
-        return `Slot ${i + 1}: {${key}} is reserved. Choose a different name.`;
+        return `Slot ${i + 1}: {${key}} is used by the app and can't be a document name.`;
       }
 
-      if (variableNames.some(v => toPlaceholderKey(v) === key)) {
+      if (key === LANGUAGE_NAME || variableNames.some(v => toPlaceholderKey(v) === key)) {
         return `Slot ${i + 1}: {${key}} is already used by a variable. Choose a different name.`;
       }
 

@@ -9,7 +9,10 @@ export const MAX_VARIABLES = 5;
 export const MAX_VALUES = 10;
 export const MAX_VALUE_LENGTH = 60;
 
+/** Placeholders the app itself fills in; no variable or document may use these names. */
 export const RESERVED_NAMES: readonly string[] = ['CONTENT', 'PROBLEM', 'INTERVIEW_LANGUAGE'];
+/** The seeded, undeletable variable; documents may not use its name. */
+export const LANGUAGE_NAME = 'LANGUAGE';
 
 export const DEFAULT_LANGUAGES: readonly string[] = [
   'Java',
@@ -127,6 +130,36 @@ export function applyVariables(
   return text.replace(re, (_m, name: string) => effective[name] ?? _m);
 }
 
+const PLACEHOLDER_TOKEN = /\{[A-Za-z_][A-Za-z0-9_]*\}/;
+
+/** The first `{NAME}`-style token in `text` (e.g. `{CONTENT}`), or null. Variable values may not contain one. */
+export function findPlaceholderToken(text: string): string | null {
+  const match = PLACEHOLDER_TOKEN.exec(text);
+  return match ? match[0] : null;
+}
+
+/** Names an uploaded document may NOT use: app placeholders, LANGUAGE, and every variable name. */
+export function namesForbiddenToDocuments(variableNames: string[]): string[] {
+  return [...new Set([...RESERVED_NAMES, LANGUAGE_NAME, ...variableNames.map(toPlaceholderKey)])];
+}
+
+/**
+ * Names that are used twice (a variable AND a document) or that clash with an app placeholder / LANGUAGE
+ * as a document name. Used to warn about conflicts that slipped in from another window.
+ */
+export function findNameConflicts(variableNames: string[], documentNames: string[]): string[] {
+  const vars = new Set(variableNames.map(toPlaceholderKey));
+  const docs = new Set(documentNames.map(toPlaceholderKey));
+  const conflicts = new Set<string>();
+  for (const d of docs) {
+    if (vars.has(d) || RESERVED_NAMES.includes(d) || d === LANGUAGE_NAME) conflicts.add(d);
+  }
+  for (const v of vars) {
+    if (RESERVED_NAMES.includes(v)) conflicts.add(v);
+  }
+  return [...conflicts].sort();
+}
+
 export function validateVariables(
   variables: PromptVariable[],
   forbiddenNames: string[],
@@ -156,6 +189,10 @@ export function validateVariables(
       if (!val) return `Variable ${key} has an empty value (#${j + 1}).`;
       if (val.length > MAX_VALUE_LENGTH) {
         return `Variable ${key} value #${j + 1} is longer than ${MAX_VALUE_LENGTH} characters.`;
+      }
+      const token = findPlaceholderToken(val);
+      if (token) {
+        return `Variable ${key} value #${j + 1} contains the placeholder ${token}; values can't contain placeholders.`;
       }
       if (vals.has(val)) return `Variable ${key} has a duplicate value "${val}".`;
       vals.add(val);

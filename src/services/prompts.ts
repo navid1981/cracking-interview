@@ -361,13 +361,13 @@ function getDocumentPlaceholders(): StoredDocPlaceholder[] {
 
 function replaceDocumentPlaceholders(text: string): string {
   const placeholders = getDocumentPlaceholders();
-  for (const doc of placeholders) {
-    const token = `{${doc.name}}`;
-    if (text.includes(token)) {
-      text = text.split(token).join(doc.extractedText);
-    }
-  }
-  return text;
+  if (placeholders.length === 0) return text;
+  // One pass over all names with a function replacer: a document's text is never scanned again, so a
+  // document mentioning {OTHER_DOC} or {CONTENT} (or `$&`) is inserted verbatim.
+  const byName = new Map(placeholders.map((d) => [d.name, d.extractedText]));
+  const escaped = [...byName.keys()].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(`\\{(${escaped.join('|')})\\}`, 'g');
+  return text.replace(pattern, (_m, name: string) => byName.get(name) ?? _m);
 }
 
 export function buildPrompt(

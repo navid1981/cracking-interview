@@ -68,3 +68,14 @@ describe('removeValueFromDraft', () => {
     expect(removeValueFromDraft(['Java', 'Go'], 'Java', 1)).toEqual({ values: ['Java'], pick: 'Java' });
   });
 });
+
+describe('placeholders inside values', () => {
+  it('add_and_rename_reject_values_containing_a_placeholder', () => {
+    const add = addValueToDraft(['a'], null, 'use {CONTENT}');
+    expect(isError(add)).toBe(true);
+    expect((add as { error: string }).error).toContain('{CONTENT}');
+    expect(isError(renameValueInDraft(['a', 'b'], null, 1, '{MY_RESUME}'))).toBe(true);
+    expect(isError(addValueToDraft(['a'], null, 'C{}'))).toBe(false);
+  });
+});
+

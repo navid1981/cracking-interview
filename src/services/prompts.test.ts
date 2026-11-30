@@ -182,3 +182,23 @@ describe('variables in prompts', () => {
     expect(CustomPromptsManager.getById('c1')?.supportsLanguage).toBe(false);
   });
 });
+
+describe('document placeholders are single-pass', () => {
+  it('document_text_is_never_re_expanded', () => {
+    ensureSeeded();
+    localStorage.setItem(
+      'document_placeholders',
+      JSON.stringify([
+        { name: 'DOC_A', extractedText: 'A mentions {DOC_B} and {CONTENT} and $&' },
+        { name: 'DOC_B', extractedText: 'BEE' },
+      ]),
+    );
+    localStorage.setItem(
+      'custom_prompts',
+      JSON.stringify([{ id: 'custom_9', name: 'Docs', systemPrompt: 'sys', userPrompt: 'Use {DOC_A} then {DOC_B}: {CONTENT}', supportsLanguage: false }]),
+    );
+    const prompt = buildPrompt('custom_9', 'PAGE');
+    expect(prompt).toContain('Use A mentions {DOC_B} and {CONTENT} and $& then BEE: PAGE');
+  });
+});
+

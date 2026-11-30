@@ -11,6 +11,9 @@ import {
   setChosenValue,
   summarizeVariables,
   summarizeDocuments,
+  namesForbiddenToDocuments,
+  findNameConflicts,
+  findPlaceholderToken,
   MAX_VARIABLES,
   toPlaceholderKey,
   validateVariables,
@@ -228,3 +231,58 @@ describe('reseeding corrupt state (review round 1)', () => {
     expect(getVariables()).toEqual(edited);
   });
 });
+
+describe('placeholder name conflicts', () => {
+  const ok = [{ name: 'X', values: ['a'] }];
+
+  it('app_placeholders_are_reserved_even_typed_with_braces_or_lowercase', () => {
+    for (const name of ['CONTENT', '{CONTENT}', 'content', '{Problem}', 'interview_language', '{INTERVIEW_LANGUAGE}']) {
+      const msg = validateVariables([{ name, values: ['a'] }], []);
+      expect(msg, name).not.toBeNull();
+      expect(msg, name).toContain('reserved');
+    }
+    expect(validateVariables(ok, [])).toBeNull();
+  });
+
+  it('document_names_conflict_case_and_brace_insensitively', () => {
+    for (const doc of ['TONE', 'tone', '{Tone}', ' to ne ']) {
+      const msg = validateVariables([{ name: doc === ' to ne ' ? 'TO_NE' : 'TONE', values: ['a'] }], [doc]);
+      expect(msg, doc).not.toBeNull();
+      expect(msg, doc).toContain('document');
+    }
+  });
+
+  it('names_forbidden_to_documents_cover_app_placeholders_language_and_variables', () => {
+    const forbidden = namesForbiddenToDocuments(['TONE', 'tone']);
+    for (const n of ['CONTENT', 'PROBLEM', 'INTERVIEW_LANGUAGE', 'LANGUAGE', 'TONE']) {
+      expect(forbidden).toContain(n);
+    }
+  });
+
+  it('find_name_conflicts_reports_names_used_twice_or_reserved', () => {
+    expect(findNameConflicts(['TONE', 'LANGUAGE'], ['tone', 'MY_RESUME'])).toEqual(['TONE']);
+    expect(findNameConflicts(['CONTENT'], [])).toEqual(['CONTENT']);
+    expect(findNameConflicts([], ['{problem}', 'LANGUAGE'])).toEqual(['LANGUAGE', 'PROBLEM']);
+    expect(findNameConflicts(['LANGUAGE', 'TONE'], ['MY_RESUME'])).toEqual([]);
+  });
+});
+
+describe('placeholders inside values', () => {
+  it('find_placeholder_token', () => {
+    expect(findPlaceholderToken('hello')).toBeNull();
+    expect(findPlaceholderToken('{ x }')).toBeNull();
+    expect(findPlaceholderToken('C{}')).toBeNull();
+    expect(findPlaceholderToken('use {CONTENT} here')).toBe('{CONTENT}');
+    expect(findPlaceholderToken('{my_resume}')).toBe('{my_resume}');
+  });
+
+  it('values_cannot_contain_placeholders', () => {
+    for (const val of ['{CONTENT}', 'see {MY_RESUME}', 'a {TONE} b', '{INTERVIEW_LANGUAGE}']) {
+      const msg = validateVariables([{ name: 'X', values: [val] }], []);
+      expect(msg, val).not.toBeNull();
+      expect(msg, val).toContain('placeholder');
+    }
+    expect(validateVariables([{ name: 'X', values: ['C++', 'a { b', '{}'] }], [])).toBeNull();
+  });
+});
+
