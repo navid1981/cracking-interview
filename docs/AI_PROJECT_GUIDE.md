@@ -1632,7 +1632,7 @@ File input (HTML) → JS reads as ArrayBuffer → base64 → invoke('extract_doc
 
 - `getDocumentPlaceholders()` reads from `localStorage('document_placeholders')` (synced from Rust on startup and after saves)
 - `fillPlaceholders(template, content)` replaces all document tokens (and `{CONTENT}`/`{PROBLEM}` for user templates) in **one pass** (one regex over all names, function replacer): a document's text and the page text are inserted verbatim and never scanned again, so `{OTHER_DOC}`, `{CONTENT}` or `$&` inside a document stay literal
-- Called at the end of both `buildPrompt()` and `getConversationPrompts()`
+- Called on each prompt template (system prompt, user template) inside `buildPrompt()` and `getConversationPrompts()`; a stored document named like an app placeholder, or without text, is ignored
 - Users can put `{MY_RESUME}` in any prompt template text — the system prompt, the user prompt, or both
 
 #### Reserved names

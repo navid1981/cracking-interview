@@ -1,5 +1,5 @@
 // Prompt Manager with Custom Prompts Support
-import { applyVariables, getChosenValues, getVariables } from './variables';
+import { RESERVED_NAMES, applyVariables, getChosenValues, getVariables } from './variables';
 
 export enum PromptTemplate {
   AlgorithmOptimal = 'algorithm_optimal',
@@ -354,7 +354,13 @@ function getDocumentPlaceholders(): StoredDocPlaceholder[] {
  * mentioning `{MY_RESUME}` or `$&`, stays literal — page text can't pull a document into the request.
  */
 function fillPlaceholders(template: string, content: string | null): string {
-  const byName = new Map(getDocumentPlaceholders().map((d) => [d.name, d.extractedText]));
+  // Stored documents are not trusted either: one named like an app placeholder (CONTENT, PROBLEM,
+  // INTERVIEW_LANGUAGE) or without text is ignored, so it can never take over {CONTENT}.
+  const byName = new Map(
+    getDocumentPlaceholders()
+      .filter((d) => typeof d.extractedText === 'string' && !RESERVED_NAMES.includes(String(d.name).toUpperCase()))
+      .map((d) => [d.name, d.extractedText] as const),
+  );
   const names = [...byName.keys()].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (content !== null) names.push('CONTENT', 'PROBLEM');
   if (names.length === 0) return template;

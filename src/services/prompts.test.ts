@@ -258,3 +258,29 @@ describe('page text can never pull in documents or variables', () => {
     expect(buildPrompt('custom_7', 'PAGE')).toContain('page=PAGE x={X}');
   });
 });
+
+describe('stored documents cannot take over app placeholders', () => {
+  const custom = (userPrompt: string) =>
+    localStorage.setItem('custom_prompts', JSON.stringify([{ id: 'custom_8', name: 'T', systemPrompt: 'sys', userPrompt, supportsLanguage: false }]));
+
+  it('document_named_like_an_app_placeholder_cannot_take_over_content', () => {
+    ensureSeeded();
+    localStorage.setItem(
+      'document_placeholders',
+      JSON.stringify([
+        { name: 'CONTENT', extractedText: 'DOCTEXT' },
+        { name: 'problem', extractedText: 'DOCTEXT2' },
+      ]),
+    );
+    custom('q={CONTENT} p={PROBLEM}');
+    expect(buildPrompt('custom_8', 'PAGE')).toContain('q=PAGE p=PAGE');
+  });
+
+  it('document_without_text_keeps_its_token', () => {
+    ensureSeeded();
+    localStorage.setItem('document_placeholders', JSON.stringify([{ name: 'MY_RESUME' }]));
+    custom('r={MY_RESUME}');
+    expect(buildPrompt('custom_8', 'PAGE')).toContain('r={MY_RESUME}');
+  });
+});
+
