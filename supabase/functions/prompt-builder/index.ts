@@ -25,9 +25,9 @@ import {
   extractJsonObject,
   parseQuestions,
   parseResult,
+  validateAnswers,
   validateGoal,
-  type Answer,
-  type Repair,
+  validateRepair,
 } from "../_shared/promptBuilder.ts";
 
 const corsHeaders = {
@@ -95,11 +95,11 @@ Deno.serve(async (req) => {
       if (step !== "questions" && step !== "generate") return fail("bad_request", "Invalid step");
       const goal = validateGoal(body.goal);
       if (!goal.ok) return fail("bad_request", "Invalid goal");
-      const messages = buildMessages(step, {
-        goal: goal.goal,
-        answers: Array.isArray(body.answers) ? (body.answers as Answer[]) : undefined,
-        repair: isRepair(body.repair) ? body.repair : undefined,
-      });
+      const answers = body.answers === undefined ? undefined : validateAnswers(body.answers);
+      if (answers === null) return fail("bad_request", "Invalid answers");
+      const repair = body.repair === undefined ? undefined : validateRepair(body.repair);
+      if (repair === null) return fail("bad_request", "Invalid repair");
+      const messages = buildMessages(step, { goal: goal.goal, answers, repair });
       return json({ messages, capabilities_version: BUILDER_CAPABILITIES_VERSION });
     }
 
@@ -134,12 +134,6 @@ Deno.serve(async (req) => {
     return fail("provider_error", "Server error");
   }
 });
-
-function isRepair(r: unknown): r is Repair {
-  const x = r as Repair | undefined;
-  return !!x && typeof x === "object" && !!x.previous && typeof x.previous.systemPrompt === "string" &&
-    typeof x.previous.userPrompt === "string" && Array.isArray(x.errors);
-}
 
 function isUuid(v: unknown): v is string {
   return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -229,9 +223,9 @@ async function handleQuestions(
       .eq("id", sessionIdRaw)
       .maybeSingle();
     if (!s) return fail("session_invalid", "Unknown session");
-    const check = checkSessionForCall(s, userId, now);
-    if (!check.ok) return fail(check.code, sessionMessage(check.code), check.code === "call_cap" ? { session_id: s.id, calls_used: s.calls_used } : {});
-    if (s.charged) return fail("session_invalid", "Questions were already created for this session", { session_id: s.id, calls_used: s.calls_used });
+    // 'questions' step: uncharged only, and a slot for `generate` must remain (max 2 A attempts).
+    const check = checkSessionForCall(s, userId, now, "questions");
+    if (!check.ok) return fail(check.code, sessionMessage(check.code), { session_id: s.id, calls_used: s.calls_used });
     // A retry still needs quota: it will be charged on its first usable result.
     if (!(await checkQuota(supabase, userId, sub, isPaid))) return fail("quota_exceeded", "Request quota exceeded");
     sessionId = s.id;
@@ -283,8 +277,17 @@ async function handleQuestions(
     return fail("bad_model_output", "The AI did not return usable questions", { session_id: sessionId, calls_used: callsUsed });
   }
 
-  // Usable: charge ONCE (the session is uncharged here; a charged session never reaches this point).
-  const plan = chargePlan(isPaid, sub.lifetime_ai_calls || 0, false, true);
+  // Usable: claim the charge ATOMICALLY first (only the claimant that flips charged false -> true
+  // pays), so overlapping retries can never both be charged. An unusable result never reaches here.
+  const { data: claimed, error: claimError } = await supabase
+    .from("prompt_builder_sessions")
+    .update({ charged: true })
+    .eq("id", sessionId)
+    .eq("charged", false)
+    .select("id");
+  if (claimError) console.error("[prompt-builder] Failed to claim charge:", claimError.message);
+  const alreadyCharged = !!claimError || !claimed || claimed.length === 0;
+  const plan = chargePlan(isPaid, sub.lifetime_ai_calls || 0, alreadyCharged, true);
   if (plan.insertUsageRow) {
     const { error } = await supabase.from("api_usage").insert({
       user_id: userId,
@@ -297,10 +300,6 @@ async function handleQuestions(
   if (plan.incrementLifetimeTo !== null) {
     const { error } = await supabase.from("users").update({ lifetime_ai_calls: plan.incrementLifetimeTo }).eq("id", userId);
     if (error) console.error("[prompt-builder] Failed to update lifetime calls:", error.message);
-  }
-  if (plan.markCharged) {
-    const { error } = await supabase.from("prompt_builder_sessions").update({ charged: true }).eq("id", sessionId);
-    if (error) console.error("[prompt-builder] Failed to mark session charged:", error.message);
   }
 
   const usage = isPaid
@@ -318,8 +317,10 @@ async function handleGenerate(
   body: Record<string, unknown>,
 ): Promise<Response> {
   if (!isUuid(body.session_id)) return fail("session_invalid", "Unknown session");
-  if (!Array.isArray(body.answers)) return fail("bad_request", "Invalid answers");
-  if (body.repair !== undefined && !isRepair(body.repair)) return fail("bad_request", "Invalid repair");
+  const answers = validateAnswers(body.answers);
+  if (!answers) return fail("bad_request", "Invalid answers");
+  const repair = body.repair === undefined ? undefined : validateRepair(body.repair);
+  if (repair === null) return fail("bad_request", "Invalid repair");
 
   const { data: s } = await supabase
     .from("prompt_builder_sessions")
@@ -347,11 +348,7 @@ async function handleGenerate(
     return fail("call_cap", "Another request is in progress for this session", { session_id: s.id, calls_used: s.calls_used });
   }
 
-  const messages = buildMessages("generate", {
-    goal,
-    answers: body.answers as Answer[],
-    repair: body.repair as Repair | undefined,
-  });
+  const messages = buildMessages("generate", { goal, answers, repair });
   const result = await callModel(model, messages, GENERATE_MAX_TOKENS);
   if (!result.ok) return fail("provider_error", "AI provider error", { session_id: s.id, calls_used: callsUsed });
 

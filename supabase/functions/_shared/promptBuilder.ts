@@ -58,19 +58,19 @@ SOLUTION_END
 - SOLUTION may be empty. An "answers only" style puts everything in EXPLANATION and leaves SOLUTION empty (still writing both SOLUTION_START and SOLUTION_END markers).
 
 PLACEHOLDERS (written in curly braces inside the system or user prompt)
-- {CONTENT} (alias {PROBLEM}): the captured page text / transcription / problem. The user prompt MUST contain {CONTENT} or {PROBLEM}.
-- {INTERVIEW_LANGUAGE}: the spoken language chosen for live transcription. Use it in the system prompt of prompts meant for live verbal interviews (for example "LANGUAGE: {INTERVIEW_LANGUAGE}").
-- {LANGUAGE}: the programming language the user picked in the app. Use it only for coding-related prompts.
+- {CONTENT} and {PROBLEM} work ONLY in the user prompt (never in the system prompt): they are replaced by the captured page text / transcription / problem. The user prompt MUST contain {CONTENT} or {PROBLEM}; do not put them in the system prompt.
+- {INTERVIEW_LANGUAGE}: works in both the system prompt and the user prompt, but ONLY during live transcription (verbal interview); it is replaced by an instruction sentence such as "The interview is conducted in X. You MUST respond entirely in X." (or "Respond in the same language the interviewer is using." for auto-detect), not by a bare language name. Outside live transcription it stays literal text, so use it only in prompts meant for live verbal interviews (for example "LANGUAGE: {INTERVIEW_LANGUAGE}" in the system prompt).
+- {LANGUAGE}: a default user variable (a dropdown of programming languages the user picks in the app); the user may edit or delete it. Use it only for coding-related prompts, and mention in "notes" that it is a variable.
 - User variables {NAME}: the user creates a variable in the Variables screen with a name and a list of values (a dropdown); the chosen value replaces {NAME} in the prompt. Examples: {TONE}, {ROLE}. You never know which variables exist.
 - Document placeholders: the user uploads a document in Upload Docs and gives it a name; {THAT_NAME} (for example {MY_RESUME}) is replaced by the document's text. You never know which documents exist.
 - Names (variables and documents) may only contain letters, digits and underscore, e.g. MY_RESUME. Do not use spaces or dashes in a placeholder.
-- Placeholders can NOT be used inside variable values or inside documents; they work only in the system prompt and the user prompt.
+- Placeholders can NOT be used inside variable values or inside documents. Variables and documents work in both the system prompt and the user prompt.
 - A placeholder that does not exist is left as literal text, so only use one when the user has agreed to create it, and mention it in "notes".
 
 INPUT KINDS
 - Quiz / exam pages: the captured text marks controls as "( ) option" (single choice), "[ ] option" (multi-select), "[choose: a | b | c]" (dropdown), "[blank]" (fill-in). A quiz prompt should tell the model how to answer each kind and usually put the answers in EXPLANATION with an empty SOLUTION.
 - Live transcription (verbal interview): the captured text is the interviewer's spoken question, possibly with earlier exchanges. Prompts for it should be concise and conversational and use {INTERVIEW_LANGUAGE}.
-- Screenshot mode: the app sends an image instead of text; the prompt should then describe how to read the image. {CONTENT} is still required in the user prompt.
+- Screenshot mode: the app sends an image instead of text; the prompt should then describe how to read the image. The user prompt must still contain {CONTENT} (or {PROBLEM}).
 
 LIMITS
 - The user can keep at most 3 custom prompts.
@@ -242,13 +242,24 @@ export function validateGoal(
   return { ok: true, goal: g };
 }
 
+/**
+ * step 'generate' (default): needs a free call slot (calls_used < cap).
+ * step 'questions' (a retry of call A): only on an uncharged session, and only while a slot for
+ * `generate` remains afterwards (calls_used + 1 < cap), so a charged A can always be followed by B.
+ */
 export function checkSessionForCall(
-  s: { user_id: string; expires_at: string; calls_used: number },
+  s: { user_id: string; expires_at: string; calls_used: number; charged?: boolean },
   userId: string,
   now: Date,
+  step: "questions" | "generate" = "generate",
 ): { ok: true } | { ok: false; code: "session_invalid" | "session_expired" | "call_cap" } {
   if (s.user_id !== userId) return { ok: false, code: "session_invalid" };
   if (new Date(s.expires_at).getTime() <= now.getTime()) return { ok: false, code: "session_expired" };
+  if (step === "questions") {
+    if (s.charged) return { ok: false, code: "session_invalid" };
+    if (s.calls_used + 1 >= PROMPT_BUILDER_MAX_CALLS) return { ok: false, code: "call_cap" };
+    return { ok: true };
+  }
   if (s.calls_used >= PROMPT_BUILDER_MAX_CALLS) return { ok: false, code: "call_cap" };
   return { ok: true };
 }
@@ -271,4 +282,36 @@ export function chargePlan(
 ): { insertUsageRow: boolean; incrementLifetimeTo: number | null; markCharged: boolean } {
   if (alreadyCharged || !usable) return { insertUsageRow: false, incrementLifetimeTo: null, markCharged: false };
   return { insertUsageRow: true, incrementLifetimeTo: isPaid ? null : lifetimeCalls + 1, markCharged: true };
+}
+
+const isStr = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+
+/** Strict size/shape validation of client answers; null = reject (HTTP 400). */
+export function validateAnswers(raw: unknown): Answer[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_QUESTIONS) return null;
+  const out: Answer[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const { id, question, answer } = item as Record<string, unknown>;
+    if (!isStr(id, 40) || !isStr(question, 400)) return null;
+    if (typeof answer === "string") {
+      if (answer.length > 1000) return null;
+      out.push({ id, question, answer });
+    } else if (Array.isArray(answer)) {
+      if (answer.length > MAX_OPTIONS || !answer.every((a) => isStr(a, 200))) return null;
+      out.push({ id, question, answer: answer as string[] });
+    } else return null;
+  }
+  return out;
+}
+
+/** Strict size/shape validation of a repair request; null = reject (HTTP 400). */
+export function validateRepair(raw: unknown): Repair | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { previous, errors } = raw as Record<string, unknown>;
+  if (!previous || typeof previous !== "object") return null;
+  const { systemPrompt, userPrompt } = previous as Record<string, unknown>;
+  if (!isStr(systemPrompt, 6000) || !isStr(userPrompt, 3000)) return null;
+  if (!Array.isArray(errors) || errors.length > 10 || !errors.every((e) => isStr(e, 300))) return null;
+  return { previous: { systemPrompt, userPrompt }, errors: errors as string[] };
 }

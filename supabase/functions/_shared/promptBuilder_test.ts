@@ -11,7 +11,9 @@ import {
   extractJsonObject,
   parseQuestions,
   parseResult,
+  validateAnswers,
   validateGoal,
+  validateRepair,
 } from "./promptBuilder.ts";
 
 Deno.test("build_messages_has_capabilities_and_marks_user_text_as_data", () => {
@@ -129,4 +131,74 @@ Deno.test("goal_over_600_chars_is_a_bad_request", () => {
   assertEquals(validateGoal("   "), { ok: false, code: "bad_request" });
   assertEquals(validateGoal(42), { ok: false, code: "bad_request" });
   assertEquals(validateGoal("  hi  "), { ok: true, goal: "hi" });
+});
+
+Deno.test("session_check_questions_retry_keeps_a_generate_slot", () => {
+  const now = new Date("2026-01-01T00:10:00Z");
+  const base = { user_id: "u1", expires_at: "2026-01-01T00:20:00Z", calls_used: 1, charged: false };
+  assertEquals(checkSessionForCall(base, "u1", now, "questions"), { ok: true });
+  assertEquals(checkSessionForCall({ ...base, calls_used: 2 }, "u1", now, "questions"), { ok: false, code: "call_cap" });
+  assertEquals(checkSessionForCall({ ...base, calls_used: 2 }, "u1", now, "generate"), { ok: true });
+  assertEquals(checkSessionForCall({ ...base, charged: true }, "u1", now, "questions"), { ok: false, code: "session_invalid" });
+  assertEquals(checkSessionForCall({ ...base, charged: true, calls_used: 2 }, "u1", now, "generate"), { ok: true });
+  assertEquals(checkSessionForCall(base, "u2", now, "questions"), { ok: false, code: "session_invalid" });
+});
+
+Deno.test("validate_answers_accepts_valid_and_rejects_bad_shapes", () => {
+  const good = [
+    { id: "q1", question: "Q?", answer: "a" },
+    { id: "q2", question: "Q2?", answer: ["x", "y"] },
+  ];
+  assertEquals(validateAnswers(good), good);
+  assertEquals(validateAnswers([]), []);
+  const a = (over: Record<string, unknown>) => [{ id: "q", question: "Q", answer: "a", ...over }];
+  assertEquals(validateAnswers(Array.from({ length: 6 }, () => good[0])), null);
+  assertEquals(validateAnswers(a({ answer: "a".repeat(1001) })), null);
+  assertEquals(validateAnswers(a({ answer: "a".repeat(1000) }))!.length, 1);
+  assertEquals(validateAnswers(a({ answer: ["a", "b", "c", "d", "e", "f", "g"] })), null);
+  assertEquals(validateAnswers(a({ answer: ["a".repeat(201)] })), null);
+  assertEquals(validateAnswers(a({ answer: [{ x: 1 }] })), null);
+  assertEquals(validateAnswers(a({ answer: { nested: true } })), null);
+  assertEquals(validateAnswers(a({ id: "i".repeat(41) })), null);
+  assertEquals(validateAnswers(a({ question: "q".repeat(401) })), null);
+  assertEquals(validateAnswers(a({ id: 5 })), null);
+  assertEquals(validateAnswers("nope"), null);
+  assertEquals(validateAnswers(undefined), null);
+  assertEquals(validateAnswers([null]), null);
+});
+
+Deno.test("validate_repair_enforces_sizes", () => {
+  const good = { previous: { systemPrompt: "s", userPrompt: "u" }, errors: ["e1", "e2"] };
+  assertEquals(validateRepair(good), good);
+  const r = (prev: Record<string, unknown>, errors: unknown) => ({ previous: { systemPrompt: "s", userPrompt: "u", ...prev }, errors });
+  assertEquals(validateRepair(r({ systemPrompt: "s".repeat(6001) }, [])), null);
+  assertEquals(validateRepair(r({ userPrompt: "u".repeat(3001) }, [])), null);
+  assertEquals(validateRepair(r({ systemPrompt: "s".repeat(6000), userPrompt: "u".repeat(3000) }, []))!.errors, []);
+  assertEquals(validateRepair(r({}, Array.from({ length: 11 }, () => "e"))), null);
+  assertEquals(validateRepair(r({}, ["e".repeat(301)])), null);
+  assertEquals(validateRepair(r({}, [1])), null);
+  assertEquals(validateRepair(r({}, "x")), null);
+  assertEquals(validateRepair({ previous: null, errors: [] }), null);
+  assertEquals(validateRepair({ previous: { systemPrompt: 1, userPrompt: "u" }, errors: [] }), null);
+  assertEquals(validateRepair(null), null);
+});
+
+Deno.test("capabilities_say_content_is_user_prompt_only", () => {
+  const system = buildMessages("questions", { goal: "g" })[0].content;
+  assert(system.includes("{CONTENT} and {PROBLEM} work ONLY in the user prompt"));
+  assert(!system.includes("work only in the system prompt and the user prompt"));
+  assert(system.includes("live transcription"));
+  assert(system.includes("{INTERVIEW_LANGUAGE}") && system.includes("literal"));
+});
+
+Deno.test("parse_questions_downgrades_thin_choice_and_suffixes_duplicate_ids", () => {
+  const out = parseQuestions({
+    questions: [
+      { id: "a", text: "One option only", type: "choice", options: ["only"] },
+      { id: "a", text: "Dup", type: "text" },
+    ],
+  });
+  assertEquals(out[0].type, "text");
+  assertEquals(out[0].options, undefined);
+  assertEquals(out[1].id, "a_2");
 });
