@@ -8,7 +8,7 @@ import PromptEditor from './components/PromptEditor';
 import PromptListView from './components/PromptListView';
 import PromptBuilderDialog from './components/PromptBuilderDialog';
 import { createProxyTransport, createDirectTransport, BuilderTransport } from './services/promptBuilder';
-import { costNotice as builderCostNotice } from './services/newPromptRules';
+import { costNotice as builderCostNotice, notesForPrompt } from './services/newPromptRules';
 import VariablesManager from './components/VariablesManager';
 import { ensureSeeded, getVariables, getChosenValues, setChosenValue, effectiveValues } from './services/variables';
 import DocumentManager, { DocumentPlaceholder } from './components/DocumentManager';
@@ -398,7 +398,11 @@ function App() {
   const [promptEditMode, setPromptEditMode] = useState<'list' | 'edit'>('list');
   // Create with AI: the name being built (dialog open) and the notes to show once the editor opens.
   const [builderPromptName, setBuilderPromptName] = useState<string | null>(null);
-  const [aiNotes, setAiNotes] = useState<string[] | undefined>(undefined);
+  const [aiNotesState, setAiNotesState] = useState<{ id: string; notes: string[] } | null>(null);
+  // AI notes never outlive the editor session they were created for.
+  useEffect(() => {
+    if (promptEditMode === 'list') setAiNotesState(null);
+  }, [promptEditMode]);
   const [editingPromptId, setEditingPromptId] = useState<string | null>(null);
   // Bumped whenever the shared prompt state changes in the OTHER process
   // (main GUI <-> desktop worker) so the prompt list remounts with fresh data.
@@ -716,7 +720,8 @@ function App() {
   const createBuilderTransport = (): BuilderTransport => {
     const models = modelConfigRef.current;
     const accessToken = getAccessToken();
-    if (!models || !accessToken) throw new Error('Create with AI is not available right now.');
+    if (!models) throw new Error('Models are still loading. Please try again in a moment.');
+    if (!accessToken) throw new Error('Please sign in to use Create with AI.');
     if (aiConfig.gemini_api_key) {
       return createDirectTransport({
         accessToken,
@@ -3225,11 +3230,11 @@ function App() {
                       <PromptEditor
                         key={editingPromptId}
                         currentTemplateId={editingPromptId || PromptTemplate.AlgorithmOptimal}
-                        aiNotes={aiNotes}
+                        aiNotes={notesForPrompt(aiNotesState, editingPromptId)}
                         onCancel={() => {
                           setPromptEditMode('list');
                           setEditingPromptId(null);
-                          setAiNotes(undefined);
+                          setAiNotesState(null);
                         }}
                       />
                     </>
@@ -3237,7 +3242,18 @@ function App() {
                   {builderPromptName !== null && (
                     <PromptBuilderDialog
                       promptName={builderPromptName}
-                      costNotice={null /* already confirmed in the New Prompt dialog */}
+                      costNotice={builderCostNotice({
+                        isPro,
+                        hasByoKey: !!aiConfig.gemini_api_key,
+                        lifetimeUsed: subscription?.lifetime_ai_calls || 0,
+                        freeLimit: modelConfig?.free_call_limit ?? 0,
+                      })}
+                      isPro={isPro}
+                      onCharged={() => {
+                        // A usable first call charges one request: refresh the count (free users, proxy path only).
+                        if (isPro || aiConfig.gemini_api_key || !authUser?.id) return;
+                        void getUserSubscription(authUser.id).then(sub => { if (sub) setSubscription(sub); });
+                      }}
                       createTransport={createBuilderTransport}
                       knownNames={{
                         variableNames: getVariables().map(v => v.name),
@@ -3246,7 +3262,7 @@ function App() {
                       onClose={() => setBuilderPromptName(null)}
                       onCreated={({ id, notes }) => {
                         setBuilderPromptName(null);
-                        setAiNotes(notes);
+                        setAiNotesState({ id, notes });
                         setEditingPromptId(id);
                         setPromptEditMode('edit');
                       }}

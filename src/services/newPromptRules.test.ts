@@ -40,3 +40,41 @@ describe('costNotice', () => {
     expect(costNotice({ isPro: false, hasByoKey: false, lifetimeUsed: 9, freeLimit: 5 })).toBe('You have no free requests remaining.');
   });
 });
+
+import { notesForPrompt, questionsComplete, buildAnswers } from './newPromptRules';
+import type { BuilderQuestion } from './promptBuilder';
+
+describe('notesForPrompt', () => {
+  it('ai_notes_only_for_the_prompt_they_belong_to', () => {
+    const st = { id: 'custom_1', notes: ['n'] };
+    expect(notesForPrompt(st, 'custom_1')).toEqual(['n']);
+    expect(notesForPrompt(st, 'custom_2')).toBeUndefined();
+    expect(notesForPrompt(st, 'algorithm_optimal')).toBeUndefined();
+    expect(notesForPrompt(st, null)).toBeUndefined();
+    expect(notesForPrompt(null, 'custom_1')).toBeUndefined();
+  });
+});
+
+describe('answers', () => {
+  const qs: BuilderQuestion[] = [
+    { id: 'a', text: 'Level?', type: 'choice', options: ['x', 'y'] },
+    { id: 'b', text: 'Topics?', type: 'multi', options: ['p', 'q'] },
+    { id: 'c', text: 'Else?', type: 'text' },
+  ];
+
+  it('only_choice_questions_are_required', () => {
+    expect(questionsComplete(qs, {})).toBe(false);
+    expect(questionsComplete(qs, { a: ' ' })).toBe(false);
+    expect(questionsComplete(qs, { a: 'x' })).toBe(true); // multi none + text empty are fine
+    expect(questionsComplete(qs, { a: 'x', b: [], c: '' })).toBe(true);
+  });
+
+  it('empty_answers_are_omitted_from_the_payload', () => {
+    expect(buildAnswers(qs, { a: 'x', b: [], c: '  ' })).toEqual([{ id: 'a', question: 'Level?', answer: 'x' }]);
+    expect(buildAnswers(qs, { a: 'x', b: ['p'], c: ' hi ' })).toEqual([
+      { id: 'a', question: 'Level?', answer: 'x' },
+      { id: 'b', question: 'Topics?', answer: ['p'] },
+      { id: 'c', question: 'Else?', answer: 'hi' },
+    ]);
+  });
+});

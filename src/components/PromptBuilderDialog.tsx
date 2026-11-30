@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CustomPromptsManager, newCustomPrompt } from '../services/prompts';
+import { CustomPromptsManager, newCustomPrompt, getAllTemplates } from '../services/prompts';
+import { checkNewPrompt, MAX_CUSTOM_PROMPTS, questionsComplete, buildAnswers } from '../services/newPromptRules';
 import {
-  BuilderAnswer,
-  BuilderQuestion,
   BuilderState,
   BuilderEvent,
   BuilderTransport,
@@ -24,15 +23,21 @@ interface PromptBuilderDialogProps {
   createTransport: () => BuilderTransport;
   knownNames: { variableNames: string[]; documentNames: string[] };
   onCreated: (prompt: { id: string; notes: string[] }) => void;
+  /** Pro plan: changes the wording of the quota error. */
+  isPro: boolean;
+  /** Called once after a `questions` call succeeded (the point where a request is charged). */
+  onCharged?: () => void;
   onClose: () => void;
 }
 
 type FormValue = string | string[];
 
-function friendlyError(state: Extract<BuilderState, { phase: 'error' }>): string {
+function friendlyError(state: Extract<BuilderState, { phase: 'error' }>, isPro: boolean): string {
   switch (state.code) {
     case 'quota_exceeded':
-      return 'You have used all your free requests. Upgrade to Pro or add your own Gemini API key in Settings.';
+      return isPro
+        ? 'You have used your monthly request quota. Please try again later.'
+        : 'You have used all your free requests. Upgrade to Pro or add your own Gemini API key in Settings.';
     case 'rate_limited':
       return 'You have started too many Create with AI sessions recently. Please wait a while and try again.';
     case 'session_invalid':
@@ -49,11 +54,6 @@ function friendlyError(state: Extract<BuilderState, { phase: 'error' }>): string
   }
 }
 
-function isAnswered(q: BuilderQuestion, v: FormValue | undefined): boolean {
-  if (q.type === 'multi') return Array.isArray(v) && v.length > 0;
-  return typeof v === 'string' && v.trim() !== '';
-}
-
 export default function PromptBuilderDialog({
   promptName,
   costNotice,
@@ -61,13 +61,25 @@ export default function PromptBuilderDialog({
   knownNames,
   onCreated,
   onClose,
+  isPro,
+  onCharged,
 }: PromptBuilderDialogProps) {
-  const [transport] = useState(createTransport);
+  // Created once; a failure (e.g. the sign-in token vanished) is shown inside the dialog, never thrown during render.
+  const [created] = useState<{ transport: BuilderTransport | null; error: string }>(() => {
+    try {
+      return { transport: createTransport(), error: '' };
+    } catch (e) {
+      return { transport: null, error: e instanceof Error ? e.message : 'Create with AI is not available right now.' };
+    }
+  });
+  const transport = created.transport as BuilderTransport;
   const [state, setState] = useState<BuilderState>(initialBuilderState);
   const stateRef = useRef<BuilderState>(initialBuilderState);
   const [goal, setGoal] = useState('');
   const [values, setValues] = useState<Record<string, FormValue>>({});
   const [saveError, setSaveError] = useState('');
+  const [pendingSave, setPendingSave] = useState<{ systemPrompt: string; userPrompt: string; notes: string[] } | null>(null);
+  const [hasRun, setHasRun] = useState(false);
 
   // Guards: a request counter (stale responses are ignored), an in-flight flag (no double submit) and a saved flag.
   const requestRef = useRef(0);
@@ -77,6 +89,8 @@ export default function PromptBuilderDialog({
   knownRef.current = knownNames;
   const onCreatedRef = useRef(onCreated);
   onCreatedRef.current = onCreated;
+  const onChargedRef = useRef(onCharged);
+  onChargedRef.current = onCharged;
 
   // Anything still in flight when the dialog unmounts is stale.
   useEffect(() => () => { requestRef.current += 1; }, []);
@@ -92,14 +106,33 @@ export default function PromptBuilderDialog({
 
   const finish = (value: { systemPrompt: string; userPrompt: string; notes: string[] }) => {
     if (savedRef.current) return;
+    // Re-check at save time: generation takes a while and the prompt list may have changed meanwhile.
+    const check = checkNewPrompt({
+      name: promptName,
+      existingNames: getAllTemplates().map((t) => t.label.replace(/📝/g, '').trim()),
+      customCount: CustomPromptsManager.getAll().length,
+      maxCustom: MAX_CUSTOM_PROMPTS,
+    });
+    if (!check.ok) {
+      setPendingSave(value);
+      setSaveError(check.message);
+      return;
+    }
     try {
       const id = `custom_${Date.now()}`;
-      CustomPromptsManager.save(newCustomPrompt({ id, name: promptName, systemPrompt: value.systemPrompt, userPrompt: value.userPrompt }));
+      CustomPromptsManager.save(newCustomPrompt({ id, name: check.name, systemPrompt: value.systemPrompt, userPrompt: value.userPrompt }));
       savedRef.current = true;
       onCreatedRef.current({ id, notes: value.notes });
     } catch {
-      setSaveError('The prompt could not be saved. Check your browser storage and start again.');
+      setPendingSave(value);
+      setSaveError('The prompt could not be saved. Check your browser storage and try again.');
     }
+  };
+
+  const handleSaveAgain = () => {
+    if (!pendingSave) return;
+    setSaveError('');
+    finish(pendingSave);
   };
 
   const runQuestions = (goalText: string, callsUsedHint: number) => {
@@ -109,6 +142,7 @@ export default function PromptBuilderDialog({
       if (id !== requestRef.current) return; // stale
       inFlightRef.current = false;
       send(event);
+      if (event.type === 'questionsLoaded') onChargedRef.current?.();
     }, callsUsedHint);
   };
 
@@ -130,6 +164,7 @@ export default function PromptBuilderDialog({
   const handleSubmitGoal = () => {
     const text = goal.trim();
     if (!text || inFlightRef.current) return;
+    setHasRun(true);
     const next = send({ type: 'submitGoal', goal: text });
     if (next.phase !== 'loadingQuestions') return;
     if (shouldResetTransport(next)) transport.reset(); // once, in the handler (not in an effect)
@@ -139,11 +174,7 @@ export default function PromptBuilderDialog({
   const handleSubmitAnswers = () => {
     if (inFlightRef.current || stateRef.current.phase !== 'form') return;
     const form = stateRef.current;
-    const answers: BuilderAnswer[] = form.questions.map((q) => ({
-      id: q.id,
-      question: q.text,
-      answer: q.type === 'multi' ? ((values[q.id] as string[] | undefined) ?? []) : ((values[q.id] as string | undefined) ?? '').trim(),
-    }));
+    const answers = buildAnswers(form.questions, values);
     const next = send({ type: 'submitAnswers', answers });
     if (next.phase === 'generating') runGenerate(next);
   };
@@ -164,6 +195,7 @@ export default function PromptBuilderDialog({
     savedRef.current = false;
     setValues({});
     setSaveError('');
+    setPendingSave(null);
     send({ type: 'reset' });
   };
 
@@ -174,7 +206,7 @@ export default function PromptBuilderDialog({
       return { ...cur, [id]: list.includes(option) ? list.filter((o) => o !== option) : [...list, option] };
     });
 
-  const busy = state.phase === 'loadingQuestions' || state.phase === 'generating' || state.phase === 'done';
+  const busy = !saveError && (state.phase === 'loadingQuestions' || state.phase === 'generating' || state.phase === 'done');
 
   return (
     <div className="builder-overlay">
@@ -184,7 +216,16 @@ export default function PromptBuilderDialog({
           <button className="builder-close" onClick={onClose} aria-label="Close" title="Close">×</button>
         </div>
 
-        {state.phase === 'goal' && (
+        {!transport && (
+          <>
+            <p className="builder-error" role="alert">{created.error}</p>
+            <div className="builder-actions">
+              <button className="builder-btn secondary" onClick={onClose}>Close</button>
+            </div>
+          </>
+        )}
+
+        {transport && state.phase === 'goal' && (
           <>
             <label className="builder-label" htmlFor="builder-goal">What should this prompt help you with?</label>
             <textarea
@@ -198,7 +239,7 @@ export default function PromptBuilderDialog({
               onChange={(e) => setGoal(e.target.value)}
             />
             <div className="builder-counter">{goal.length}/{GOAL_MAX}</div>
-            {costNotice && <p className="builder-note">{costNotice}</p>}
+            {costNotice && hasRun && <p className="builder-note">Starting again uses another request. {costNotice}</p>}
             <div className="builder-actions">
               <button className="builder-btn secondary" onClick={onClose}>Cancel</button>
               <button className="builder-btn primary" onClick={handleSubmitGoal} disabled={!goal.trim()}>Next</button>
@@ -206,7 +247,7 @@ export default function PromptBuilderDialog({
           </>
         )}
 
-        {state.phase === 'loadingQuestions' && <p className="builder-status" role="status">Thinking…</p>}
+        {transport && state.phase === 'loadingQuestions' && <p className="builder-status" role="status">Thinking…</p>}
 
         {state.phase === 'form' && (
           <>
@@ -249,7 +290,7 @@ export default function PromptBuilderDialog({
               <button
                 className="builder-btn primary"
                 onClick={handleSubmitAnswers}
-                disabled={!state.questions.every((q) => isAnswered(q, values[q.id]))}
+                disabled={!questionsComplete(state.questions, values)}
               >
                 Write my prompt
               </button>
@@ -266,14 +307,14 @@ export default function PromptBuilderDialog({
             <p className="builder-error" role="alert">{saveError}</p>
             <div className="builder-actions">
               <button className="builder-btn secondary" onClick={onClose}>Close</button>
-              <button className="builder-btn primary" onClick={handleStartAgain}>Start again</button>
+              <button className="builder-btn primary" onClick={handleSaveAgain}>Try saving again</button>
             </div>
           </>
         )}
 
         {state.phase === 'error' && (
           <>
-            <p className="builder-error" role="alert">{friendlyError(state)}</p>
+            <p className="builder-error" role="alert">{friendlyError(state, isPro)}</p>
             <div className="builder-actions">
               <button className="builder-btn secondary" onClick={onClose}>Close</button>
               {state.code !== 'quota_exceeded' && state.code !== 'unauthorized' && (
