@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -6,6 +7,7 @@ import {
   applySharedPromptBundle,
   collectLocalPromptBundle,
   isEmptyBundle,
+  startPromptStateSync,
   type PromptBundle,
 } from './promptStateSync';
 import {
@@ -115,5 +117,93 @@ describe('applySharedPromptBundle', () => {
     setChosenValue('LANGUAGE', 'Go');
     applySharedPromptBundle(bundle({ variables: seeded(), variableValues: {} }));
     expect(getChosenValues()).toEqual({ LANGUAGE: 'Go' });
+  });
+});
+
+describe('startPromptStateSync first push', () => {
+  const mockInvoke = vi.mocked(invoke);
+  let stop: (() => void) | null = null;
+
+  function setup(remote: unknown = null) {
+    mockInvoke.mockReset();
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_prompt_state') return remote as never;
+      if (cmd === 'save_prompt_state') return { revision: 1 } as never;
+      return undefined as never;
+    });
+  }
+  const saves = () => mockInvoke.mock.calls.filter((c) => c[0] === 'save_prompt_state');
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    stop?.();
+    stop = null;
+    vi.useRealTimers();
+  });
+
+  it('seed_only_profile_never_creates_shared_file', async () => {
+    setup(null);
+    stop = startPromptStateSync();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves()).toHaveLength(0);
+  });
+
+  it('chosen_language_alone_never_creates_shared_file', async () => {
+    setup(null);
+    ensureSeeded();
+    stop = startPromptStateSync();
+    await vi.advanceTimersByTimeAsync(10);
+    setChosenValue('LANGUAGE', 'Go'); // e.g. a restored session choice
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves()).toHaveLength(0);
+  });
+
+  it('profile_with_prompt_data_pushes_with_variables', async () => {
+    setup(null);
+    saveVariables([{ name: 'TONE', values: ['Formal', 'Casual'] }]);
+    setChosenValue('TONE', 'Casual');
+    localStorage.setItem(
+      'custom_prompts',
+      JSON.stringify([
+        { id: 'custom_1', name: 'P', systemPrompt: 's', userPrompt: 'u', supportsLanguage: false },
+      ]),
+    );
+    stop = startPromptStateSync();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(saves()).toHaveLength(1);
+    const snap = (saves()[0][1] as { snapshot: PromptBundle }).snapshot;
+    expect(snap.variables).toEqual([{ name: 'TONE', values: ['Formal', 'Casual'] }]);
+    expect(snap.variableValues).toEqual({ TONE: 'Casual' });
+  });
+
+  it('on_initial_sync_called_after_remote_apply', async () => {
+    setup({
+      revision: 2,
+      selectedTemplateId: null,
+      customPrompts: [],
+      builtinOverrides: {},
+      variables: [{ name: 'TONE', values: ['A', 'B'] }],
+      variableValues: {},
+    });
+    const onInitialSync = vi.fn();
+    stop = startPromptStateSync({ onInitialSync });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(onInitialSync).toHaveBeenCalledTimes(1);
+    expect(getVariables()[0].name).toBe('TONE');
+  });
+});
+
+describe('apply pruning', () => {
+  it('remote_definitions_drop_matching_local_choices', () => {
+    saveVariables([
+      { name: 'LANGUAGE', values: ['Java', 'Python'] },
+      { name: 'TONE', values: ['Formal', 'Casual'] },
+    ]);
+    setChosenValue('LANGUAGE', 'Python');
+    setChosenValue('TONE', 'Casual');
+    applySharedPromptBundle(
+      bundle({ variables: [{ name: 'LANGUAGE', values: ['Java'] }] }),
+    );
+    expect(getChosenValues()).toEqual({});
   });
 });

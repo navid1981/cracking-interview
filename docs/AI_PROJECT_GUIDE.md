@@ -1687,7 +1687,7 @@ User-defined `{NAME}` placeholders with a dropdown of values. They replace the o
 
 #### Substitution
 
-- `buildPrompt(template, content?)` and `getConversationPrompts()` apply variables to the **system prompt and user template only, before the page text is inserted**. Page text is never substituted.
+- `buildPrompt(template, content?)` and `getConversationPrompts()` apply variables to the **system prompt and user template only, before the page text is inserted**. Page text is never variable-substituted (document placeholders such as `{MY_RESUME}` are a separate, existing mechanism and are still replaced across the whole final prompt, page text included).
 - Uses a function replacer and a single pass; an unknown `{NAME}` stays literal.
 
 #### Sync with the desktop worker
@@ -1695,11 +1695,13 @@ User-defined `{NAME}` placeholders with a dropdown of values. They replace the o
 - `prompt-state.json` carries `variables` and `variableValues` next to the existing prompt data. Rust `PromptState` has `variables: Vec<PromptVariableEntry>` and `variable_values: BTreeMap<String,String>`, both `#[serde(default)]`, so older files without them still load; the schema version stays 1.
 - Applying a remote bundle: non-empty `variables` replace the local definitions (`saveVariables`); chosen values merge per key with `mergeChosenValues(local, remote, variables)`: remote keys win, local keys absent from the remote are kept, unknown or no-longer-valid values are pruned, so an empty remote map never wipes local choices. A remote bundle without `variables` leaves local variables untouched. `ensureSeeded()` runs before the first local bundle is collected.
 - `isEmptyBundle()` (exported from `promptStateSync.ts`) treats a bundle whose only variable data is the untouched seeded `LANGUAGE` (exact 9 default languages) with no chosen values as empty. Why: a fresh worker profile always has the seeded `LANGUAGE`; if that counted as prompt data, the worker would seed an empty shared file and the main window would then pull `customPrompts: []` and lose its prompts.
+- **First-push rule:** the shared file is only ever created by a profile with real prompt data (a selected template, a custom prompt or a built-in override); variables or chosen values alone never create it (init seeding when no shared state exists, and `tick()` while the known revision is 0). Reason: the desktop worker restores the session snapshot and stores a `LANGUAGE` choice in its own profile, which would otherwise push empty prompts and wipe the main window's. Trade-off: variable-only edits in a profile with no prompt data reach the worker only after a prompt is selected or edited. Once a shared state exists (revision > 0) pushes are unchanged.
+- `startPromptStateSync` takes `onRemoteChange` and a narrow `onInitialSync` (called after the startup pull applies remote state; it does not touch template selection). `App.tsx` uses `onInitialSync` only to bump `variablesVersion`.
 - `App.tsx` bumps `variablesVersion` on a Variables save, on session restore and on every remote change, so the summary line and code-highlight language refresh.
 
 #### Session snapshot
 
-`programming_language` in the session snapshot now stores the lowercased code language (the effective `LANGUAGE` value). Restore matches the `LANGUAGE` values case-insensitively and stores the match as the chosen value.
+`programming_language` in the session snapshot now stores the lowercased code language (the effective `LANGUAGE` value). Restore matches the `LANGUAGE` values case-insensitively and stores the match as the chosen value only if it differs from the current effective `LANGUAGE` value (keeps chosen values sparse).
 
 ### UI/UX Features
 

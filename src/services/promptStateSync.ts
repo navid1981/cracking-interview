@@ -148,6 +148,20 @@ export function isEmptyBundle(bundle: PromptBundle): boolean {
   );
 }
 
+/**
+ * Real prompt data required before this profile may CREATE the shared file.
+ * Variables / chosen values alone never qualify: a worker profile gets a
+ * restored LANGUAGE choice from the session snapshot and would otherwise
+ * push empty prompts and wipe the main window's.
+ */
+function hasPromptData(bundle: PromptBundle): boolean {
+  return (
+    !!bundle.selectedTemplateId ||
+    bundle.customPrompts.length > 0 ||
+    Object.keys(bundle.builtinOverrides).length > 0
+  );
+}
+
 function bundleOf(state: SharedPromptState): PromptBundle {
   return {
     selectedTemplateId: state.selectedTemplateId ?? null,
@@ -159,7 +173,10 @@ function bundleOf(state: SharedPromptState): PromptBundle {
 }
 
 export function startPromptStateSync(
-  handlers: { onRemoteChange?: (bundle: PromptBundle) => void } = {},
+  handlers: {
+    onRemoteChange?: (bundle: PromptBundle) => void;
+    onInitialSync?: () => void;
+  } = {},
 ): () => void {
   let stopped = false;
   let initialized = false;
@@ -193,12 +210,13 @@ export function startPromptStateSync(
         applySharedPromptBundle(bundleOf(remote));
         applyingRemote = false;
         knownRevision = remote.revision;
+        handlers.onInitialSync?.();
       } else {
         // No shared state yet: seed it from this profile, but only if this
         // profile actually has prompt data — an empty desktop-worker
         // profile must not overwrite the main GUI's prompts with nothing.
         const local = collectLocalPromptBundle();
-        if (!isEmptyBundle(local)) {
+        if (hasPromptData(local)) {
           await push(local);
         }
       }
@@ -216,9 +234,14 @@ export function startPromptStateSync(
     try {
       const local = collectLocalPromptBundle();
       if (keyOf(local) !== lastLocalKey) {
-        lastLocalKey = keyOf(local);
-        await push(local);
-        return;
+        if (knownRevision === 0 && !hasPromptData(local)) {
+          // Never create the shared file from variables alone.
+          lastLocalKey = keyOf(local);
+        } else {
+          lastLocalKey = keyOf(local);
+          await push(local);
+          return;
+        }
       }
       const remote = await invoke<SharedPromptState | null>('get_prompt_state');
       if (remote && remote.revision > knownRevision) {

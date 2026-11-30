@@ -280,7 +280,8 @@ function App() {
         // Snapshots store the lowercased value; match case-insensitively to the real value.
         const wanted = snap.programming_language.toLowerCase();
         const match = lang?.values.find((x) => x.toLowerCase() === wanted);
-        if (match) {
+        const current = effectiveValues(getVariables(), getChosenValues()).LANGUAGE;
+        if (match && match !== current) {
           setChosenValue('LANGUAGE', match);
           setVariablesVersion((v) => v + 1);
         }
@@ -302,6 +303,7 @@ function App() {
   // the shared backend prompt-state file (localStorage is per-WebView2
   // profile, and the worker deliberately runs an isolated profile).
   useEffect(() => startPromptStateSync({
+    onInitialSync: () => setVariablesVersion((v) => v + 1),
     onRemoteChange: (bundle) => {
       if (bundle.selectedTemplateId) {
         const remote = normalizeTemplateId(bundle.selectedTemplateId);
