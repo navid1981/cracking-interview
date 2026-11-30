@@ -1,0 +1,181 @@
+// Pure data rules for user-defined prompt variables ({NAME} placeholders with dropdown values).
+
+export interface PromptVariable {
+  name: string;
+  values: string[];
+}
+
+export const MAX_VARIABLES = 10;
+export const MAX_VALUES = 10;
+export const MAX_VALUE_LENGTH = 60;
+
+export const RESERVED_NAMES: readonly string[] = ['CONTENT', 'PROBLEM', 'INTERVIEW_LANGUAGE'];
+
+export const DEFAULT_LANGUAGES: readonly string[] = [
+  'Java',
+  'Python',
+  'JavaScript',
+  'C++',
+  'Swift',
+  'Go',
+  'PHP',
+  'Ruby',
+  'SQL',
+];
+
+const VARIABLES_KEY = 'prompt_variables';
+const VALUES_KEY = 'prompt_variable_values';
+const OLD_LANGUAGE_KEY = 'language';
+const NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+
+export function toPlaceholderKey(name: string): string {
+  return name.trim().toUpperCase().replace(/\s+/g, '_').replace(/[^A-Z0-9_]/g, '');
+}
+
+function readJson<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? null : (JSON.parse(raw) as T);
+  } catch {
+    return null;
+  }
+}
+
+export function getVariables(): PromptVariable[] {
+  const parsed = readJson<unknown>(VARIABLES_KEY);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter((v): v is PromptVariable => !!v && typeof v.name === 'string' && Array.isArray(v.values))
+    .map((v) => ({ name: v.name, values: v.values.filter((x): x is string => typeof x === 'string') }));
+}
+
+export function getChosenValues(): Record<string, string> {
+  const parsed = readJson<unknown>(VALUES_KEY);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+}
+
+function writeChosen(chosen: Record<string, string>): void {
+  localStorage.setItem(VALUES_KEY, JSON.stringify(chosen));
+}
+
+/** Keep only choices whose variable exists and whose value is still offered. */
+function pruneChosen(chosen: Record<string, string>, variables: PromptVariable[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const v of variables) {
+    const c = chosen[v.name];
+    if (c !== undefined && v.values.includes(c)) out[v.name] = c;
+  }
+  return out;
+}
+
+export function saveVariables(variables: PromptVariable[]): void {
+  localStorage.setItem(VARIABLES_KEY, JSON.stringify(variables));
+  writeChosen(pruneChosen(getChosenValues(), variables));
+}
+
+export function setChosenValue(name: string, value: string | null): void {
+  const chosen = getChosenValues();
+  if (value === null) delete chosen[name];
+  else chosen[name] = value;
+  writeChosen(chosen);
+}
+
+export function effectiveValues(
+  variables: PromptVariable[],
+  chosen: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const v of variables) {
+    const c = chosen[v.name];
+    out[v.name] = c !== undefined && v.values.includes(c) ? c : (v.values[0] ?? '');
+  }
+  return out;
+}
+
+export function ensureSeeded(): void {
+  if (localStorage.getItem(VARIABLES_KEY) !== null) return;
+  localStorage.setItem(
+    VARIABLES_KEY,
+    JSON.stringify([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]),
+  );
+  const old = localStorage.getItem(OLD_LANGUAGE_KEY)?.trim();
+  if (old) writeChosen({ LANGUAGE: old });
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function applyVariables(
+  text: string,
+  variables: PromptVariable[],
+  chosen: Record<string, string>,
+): string {
+  if (variables.length === 0) return text;
+  const effective = effectiveValues(variables, chosen);
+  const names = variables.map((v) => escapeRegExp(v.name)).join('|');
+  const re = new RegExp(`\\{(${names})\\}`, 'g');
+  return text.replace(re, (_m, name: string) => effective[name] ?? _m);
+}
+
+export function validateVariables(
+  variables: PromptVariable[],
+  forbiddenNames: string[],
+): string | null {
+  if (variables.length > MAX_VARIABLES) {
+    return `Too many variables (${variables.length}); the maximum is ${MAX_VARIABLES}.`;
+  }
+  const forbidden = new Set(forbiddenNames.map(toPlaceholderKey));
+  const seen = new Set<string>();
+  for (let i = 0; i < variables.length; i++) {
+    const v = variables[i];
+    const key = toPlaceholderKey(v.name);
+    if (!NAME_PATTERN.test(key)) {
+      return `Variable #${i + 1} has an invalid name "${v.name}": use letters, digits and underscores, starting with a letter.`;
+    }
+    if (seen.has(key)) return `Duplicate variable name ${key}.`;
+    seen.add(key);
+    if (RESERVED_NAMES.includes(key)) return `Variable name ${key} is reserved.`;
+    if (forbidden.has(key)) return `Variable name ${key} is already used by a document.`;
+    if (v.values.length === 0) return `Variable ${key} needs at least one value.`;
+    if (v.values.length > MAX_VALUES) {
+      return `Variable ${key} has too many values (${v.values.length}); the maximum is ${MAX_VALUES}.`;
+    }
+    const vals = new Set<string>();
+    for (let j = 0; j < v.values.length; j++) {
+      const val = v.values[j].trim();
+      if (!val) return `Variable ${key} has an empty value (#${j + 1}).`;
+      if (val.length > MAX_VALUE_LENGTH) {
+        return `Variable ${key} value #${j + 1} is longer than ${MAX_VALUE_LENGTH} characters.`;
+      }
+      if (vals.has(val)) return `Variable ${key} has a duplicate value "${val}".`;
+      vals.add(val);
+    }
+  }
+  return null;
+}
+
+export function mergeChosenValues(
+  local: Record<string, string>,
+  remote: Record<string, string> | undefined,
+  variables: PromptVariable[],
+): Record<string, string> {
+  return pruneChosen({ ...local, ...(remote ?? {}) }, variables);
+}
+
+export function summarizeVariables(
+  variables: PromptVariable[],
+  chosen: Record<string, string>,
+  max = 3,
+): string {
+  const effective = effectiveValues(variables, chosen);
+  const parts = variables.slice(0, max).map((v) => `${v.name}: ${effective[v.name]}`);
+  const extra = variables.length - max;
+  if (extra > 0) parts.push(`+${extra} more`);
+  return parts.join(' · ');
+}

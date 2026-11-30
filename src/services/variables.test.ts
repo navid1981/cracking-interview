@@ -1,0 +1,158 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import {
+  DEFAULT_LANGUAGES,
+  applyVariables,
+  effectiveValues,
+  ensureSeeded,
+  getChosenValues,
+  getVariables,
+  mergeChosenValues,
+  saveVariables,
+  setChosenValue,
+  summarizeVariables,
+  toPlaceholderKey,
+  validateVariables,
+  type PromptVariable,
+} from './variables';
+
+const LANGUAGE: PromptVariable = { name: 'LANGUAGE', values: ['Java', 'Python', 'Go'] };
+const TONE: PromptVariable = { name: 'TONE', values: ['Formal', 'Casual'] };
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+describe('toPlaceholderKey', () => {
+  it('normalizes like document placeholder names', () => {
+    expect(toPlaceholderKey('  my var! ')).toBe('MY_VAR');
+    expect(toPlaceholderKey('a-b')).toBe('AB');
+  });
+});
+
+describe('seeding', () => {
+  it('seed_creates_language_with_nine_languages', () => {
+    ensureSeeded();
+    expect(DEFAULT_LANGUAGES).toHaveLength(9);
+    expect(getVariables()).toEqual([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]);
+  });
+
+  it('seed_migrates_real_old_language', () => {
+    localStorage.setItem('language', 'Python');
+    ensureSeeded();
+    expect(getChosenValues()).toEqual({ LANGUAGE: 'Python' });
+  });
+
+  it('seed_without_old_language_stores_nothing', () => {
+    ensureSeeded();
+    expect(getChosenValues()).toEqual({});
+    expect(effectiveValues(getVariables(), getChosenValues()).LANGUAGE).toBe('Java');
+  });
+
+  it('seed_is_idempotent', () => {
+    ensureSeeded();
+    const edited = [{ name: 'LANGUAGE', values: ['Rust'] }];
+    localStorage.setItem('prompt_variables', JSON.stringify(edited));
+    localStorage.setItem('language', 'Python');
+    ensureSeeded();
+    expect(getVariables()).toEqual(edited);
+    expect(getChosenValues()).toEqual({});
+  });
+});
+
+describe('applyVariables', () => {
+  it('apply_replaces_in_system_style_text', () => {
+    expect(
+      applyVariables('Use {LANGUAGE} in a {TONE} tone', [LANGUAGE, TONE], { LANGUAGE: 'Go' }),
+    ).toBe('Use Go in a Formal tone');
+  });
+
+  it('apply_is_single_pass_and_dollar_safe', () => {
+    const lang: PromptVariable = { name: 'LANGUAGE', values: ['$& {TONE}'] };
+    expect(applyVariables('Use {LANGUAGE} now', [lang, TONE], {})).toBe('Use $& {TONE} now');
+    expect(applyVariables('cost $$', [lang, TONE], {})).toBe('cost $$');
+  });
+
+  it('apply_falls_back_when_chosen_value_removed', () => {
+    expect(
+      applyVariables('{LANGUAGE} {FOO} {language}', [LANGUAGE], { LANGUAGE: 'COBOL' }),
+    ).toBe('Java {FOO} {language}');
+  });
+});
+
+describe('validateVariables', () => {
+  it('validate_accepts_valid_set', () => {
+    expect(validateVariables([LANGUAGE, TONE, { name: 'my var', values: ['a'] }], [])).toBeNull();
+  });
+
+  it('validate_rejects', () => {
+    const msgs = [
+      validateVariables([{ name: '1ABC', values: ['a'] }], []),
+      validateVariables([{ name: '', values: ['a'] }], []),
+      validateVariables([TONE, { name: 'tone', values: ['a'] }], []),
+      validateVariables([{ name: 'CONTENT', values: ['a'] }], []),
+      validateVariables([{ name: 'DOCX', values: ['a'] }], ['DOCX']),
+      validateVariables(
+        Array.from({ length: 11 }, (_, i) => ({ name: `V${i}`, values: ['a'] })),
+        [],
+      ),
+      validateVariables([{ name: 'EMPTYSET', values: [] }], []),
+      validateVariables(
+        [{ name: 'MANY', values: Array.from({ length: 11 }, (_, i) => `v${i}`) }],
+        [],
+      ),
+      validateVariables([{ name: 'BLANKVAL', values: ['a', '  '] }], []),
+      validateVariables([{ name: 'DUPVAL', values: ['a', ' a '] }], []),
+      validateVariables([{ name: 'LONGVAL', values: ['x'.repeat(61)] }], []),
+    ];
+    for (const m of msgs) {
+      expect(typeof m).toBe('string');
+      expect(m).toBeTruthy();
+    }
+    expect(new Set(msgs).size).toBe(msgs.length);
+    expect(msgs[0]).toContain('1ABC');
+    expect(msgs[3]).toContain('CONTENT');
+    expect(msgs[4]).toContain('DOCX');
+    expect(msgs[6]).toContain('EMPTYSET');
+    expect(msgs[8]).toContain('BLANKVAL');
+    expect(msgs[10]).toContain('LONGVAL');
+  });
+});
+
+describe('saveVariables / chosen values', () => {
+  it('save_prunes_chosen_for_removed_variable_or_value', () => {
+    saveVariables([LANGUAGE, TONE]);
+    setChosenValue('LANGUAGE', 'Go');
+    setChosenValue('TONE', 'Formal');
+    expect(getChosenValues()).toEqual({ LANGUAGE: 'Go', TONE: 'Formal' });
+    saveVariables([{ name: 'LANGUAGE', values: ['Java', 'Python'] }]);
+    expect(getChosenValues()).toEqual({});
+  });
+
+  it('setChosenValue null removes', () => {
+    setChosenValue('LANGUAGE', 'Go');
+    setChosenValue('LANGUAGE', null);
+    expect(getChosenValues()).toEqual({});
+  });
+});
+
+describe('mergeChosenValues', () => {
+  it('merge_keeps_local_when_remote_absent', () => {
+    expect(mergeChosenValues({ LANGUAGE: 'Python' }, undefined, [LANGUAGE])).toEqual({ LANGUAGE: 'Python' });
+    expect(mergeChosenValues({ LANGUAGE: 'Python' }, {}, [LANGUAGE])).toEqual({ LANGUAGE: 'Python' });
+  });
+
+  it('merge_remote_keys_win_and_invalid_pruned', () => {
+    expect(
+      mergeChosenValues({ LANGUAGE: 'Python' }, { LANGUAGE: 'Go', GHOST: 'x' }, [LANGUAGE]),
+    ).toEqual({ LANGUAGE: 'Go' });
+  });
+});
+
+describe('summarizeVariables', () => {
+  it('summarize_variables', () => {
+    expect(summarizeVariables([LANGUAGE, TONE], {})).toBe('LANGUAGE: Java · TONE: Formal');
+    expect(summarizeVariables([LANGUAGE, TONE], { TONE: 'Casual' })).toBe('LANGUAGE: Java · TONE: Casual');
+    const five = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, values: ['x'] }));
+    expect(summarizeVariables(five, {})).toBe('A: x · B: x · C: x · +2 more');
+  });
+});
