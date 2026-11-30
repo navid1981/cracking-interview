@@ -517,3 +517,24 @@ export function getDefaultSystemPromptForTemplate(template: PromptTemplate): str
 export function getDefaultUserTemplate(template: PromptTemplate): string {
   return DEFAULT_USER_TEMPLATES[template] || '';
 }
+
+/**
+ * Display names of every prompt (custom, built-in override, built-in default) whose system or
+ * user text contains the exact placeholder `{NAME}`. Built-ins with an override are judged on the
+ * text actually in effect (override wins over default, like buildPrompt).
+ */
+export function findPromptsUsingVariable(name: string): string[] {
+  const token = `{${name}}`;
+  const uses = (...texts: Array<string | null | undefined>) => texts.some(t => !!t && t.includes(token));
+  const found: string[] = [];
+
+  for (const t of Object.values(PromptTemplate)) {
+    const system = localStorage.getItem(`custom_${t}_system`) || DEFAULT_SYSTEM_PROMPTS[t] || GENERAL_SYSTEM_PROMPT;
+    const user = localStorage.getItem(`custom_${t}_user`) || DEFAULT_USER_TEMPLATES[t];
+    if (uses(system, user)) found.push(getTemplateLabel(t));
+  }
+  for (const p of CustomPromptsManager.getAll()) {
+    if (uses(p.systemPrompt, p.userPrompt)) found.push(getTemplateLabel(p.id));
+  }
+  return found;
+}

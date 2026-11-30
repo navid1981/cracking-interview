@@ -33,15 +33,17 @@ function emptySlot(): SlotState {
   };
 }
 
+// LANGUAGE is now a variable, so it arrives via `variableNames` along with user-defined ones.
 const RESERVED_NAMES = ['LANGUAGE', 'CONTENT', 'PROBLEM', 'INTERVIEW_LANGUAGE'];
 
 interface DocumentManagerProps {
   onClose: () => void;
   existingPlaceholders: DocumentPlaceholder[];
   onSaved: (placeholders: DocumentPlaceholder[]) => void;
+  variableNames: string[];
 }
 
-export default function DocumentManager({ onClose, existingPlaceholders, onSaved }: DocumentManagerProps) {
+export default function DocumentManager({ onClose, existingPlaceholders, onSaved, variableNames }: DocumentManagerProps) {
   const [slots, setSlots] = useState<SlotState[]>(() => {
     const initial: SlotState[] = [];
     for (let i = 0; i < 3; i++) {
@@ -141,6 +143,10 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
 
       if (RESERVED_NAMES.includes(key)) {
         return `Slot ${i + 1}: "${key}" is reserved. Choose a different name.`;
+      }
+
+      if (variableNames.some(v => toPlaceholderKey(v) === key)) {
+        return `Slot ${i + 1}: "${key}" is already used by a variable. Choose a different name.`;
       }
 
       if (names.has(key)) {

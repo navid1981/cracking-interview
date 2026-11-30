@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { getAllTemplates, CustomPromptsManager, PromptTemplate, ProgrammingLanguage, supportsLanguageSelection, getDefaultSystemPromptForTemplate, getDefaultUserTemplate, DEEPGRAM_LANGUAGES } from '../services/prompts';
+import { getVariables, getChosenValues, summarizeVariables } from '../services/variables';
 import './PromptListView.css';
 
 interface PromptListViewProps {
@@ -12,6 +13,8 @@ interface PromptListViewProps {
   interviewLanguage: string;
   onInterviewLanguageChange: (langCode: string) => void;
   onOpenDocuments: () => void;
+  onOpenVariables: () => void;
+  variablesVersion: number;
 }
 
 export default function PromptListView({
@@ -24,7 +27,11 @@ export default function PromptListView({
   interviewLanguage,
   onInterviewLanguageChange,
   onOpenDocuments,
+  onOpenVariables,
+  variablesVersion,
 }: PromptListViewProps) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const variablesSummary = useMemo(() => summarizeVariables(getVariables(), getChosenValues()), [variablesVersion]);
   const [templates, setTemplates] = useState(getAllTemplates());
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
@@ -246,7 +253,16 @@ export default function PromptListView({
         >
           Upload Docs
         </button>
+        <button
+          onClick={onOpenVariables}
+          className="action-btn primary prompt-new-btn"
+          title="Create variables with dropdown values, e.g. {LANGUAGE}"
+        >
+          Variables
+        </button>
       </div>
+
+      {variablesSummary && <div className="variables-summary" title={variablesSummary}>{variablesSummary}</div>}
 
       {showLanguageSelector && (
         <div className="language-selector">

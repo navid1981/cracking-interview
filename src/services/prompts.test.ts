@@ -6,6 +6,8 @@ import {
   getAllTemplates,
   getConversationPrompts,
   normalizeTemplateId,
+  findPromptsUsingVariable,
+  CustomPromptsManager,
 } from './prompts';
 
 beforeEach(() => {
@@ -92,5 +94,33 @@ describe('page text is inserted verbatim', () => {
   it('buildPrompt_fallback_without_template_keeps_text', () => {
     const prompt = buildPrompt('no_such_template', ProgrammingLanguage.Java, TRICKY);
     expect(prompt).toContain(TRICKY);
+  });
+});
+
+describe('findPromptsUsingVariable', () => {
+  it('finds_prompts_using_language', () => {
+    const names = findPromptsUsingVariable('LANGUAGE');
+    expect(names).toContain('Algorithm - Optimal');
+    expect(names).toContain('Algorithm - Beginner');
+    expect(names).not.toContain('Exam / Quiz');
+  });
+
+  it('finds_custom_prompt_and_builtin_override_usage', () => {
+    CustomPromptsManager.save({
+      id: 'custom_1',
+      name: 'Mine',
+      systemPrompt: 'sys',
+      userPrompt: 'Use a {TONE} tone: {CONTENT}',
+      supportsLanguage: false,
+    });
+    localStorage.setItem('custom_system_design_system', 'Be {TONE}.');
+    const names = findPromptsUsingVariable('TONE');
+    expect(names).toContain('📝 Mine');
+    expect(names).toContain('System Design');
+    expect(names).toHaveLength(2);
+  });
+
+  it('finds_none_for_unused_name', () => {
+    expect(findPromptsUsingVariable('NOPE_NOT_USED')).toEqual([]);
   });
 });

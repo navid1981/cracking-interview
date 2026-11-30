@@ -6,6 +6,8 @@ import LiveTranscript from './components/LiveTranscript';
 import TabDropdown from './components/TabDropdown';
 import PromptEditor from './components/PromptEditor';
 import PromptListView from './components/PromptListView';
+import VariablesManager from './components/VariablesManager';
+import { ensureSeeded, getVariables } from './services/variables';
 import DocumentManager, { DocumentPlaceholder } from './components/DocumentManager';
 import AuthScreen from './components/AuthScreen';
 import SetupChecklist from './components/SetupChecklist';
@@ -242,6 +244,11 @@ function App() {
   // ========== DOCUMENT PLACEHOLDERS STATE ==========
   const [showDocumentManager, setShowDocumentManager] = useState(false);
   const [documentPlaceholders, setDocumentPlaceholders] = useState<DocumentPlaceholder[]>([]);
+
+  // ========== PROMPT VARIABLES STATE ==========
+  const [showVariablesManager, setShowVariablesManager] = useState(false);
+  // Seeds LANGUAGE on first run; the initializer runs before any child first reads variables.
+  const [variablesVersion, setVariablesVersion] = useState(() => { ensureSeeded(); return 0; });
 
   // ========== APP SETTINGS STATE ==========
   const [windowOpacity, setWindowOpacity] = useState<number>(() => {
@@ -3152,6 +3159,8 @@ function App() {
                         localStorage.setItem('interview_language', langCode);
                       }}
                       onOpenDocuments={() => setShowDocumentManager(true)}
+                      onOpenVariables={() => setShowVariablesManager(true)}
+                      variablesVersion={variablesVersion}
                     />
                   ) : (
                     <>
@@ -3207,11 +3216,20 @@ function App() {
         </div>
       )}
 
+      {showVariablesManager && (
+        <VariablesManager
+          onClose={() => setShowVariablesManager(false)}
+          onSaved={() => setVariablesVersion(v => v + 1)}
+          documentNames={documentPlaceholders.map(p => p.name)}
+        />
+      )}
+
       {/* Audio Prompt Warning Dialog */}
       {showDocumentManager && (
         <DocumentManager
           onClose={() => setShowDocumentManager(false)}
           existingPlaceholders={documentPlaceholders}
+          variableNames={getVariables().map(v => v.name)}
           onSaved={(saved) => {
             setDocumentPlaceholders(saved);
             const forPrompts: StoredDocPlaceholder[] = saved.map(p => ({
