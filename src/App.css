@@ -826,6 +826,47 @@ button.chrome-status:hover:not(:disabled) {
   border-left: 3px solid #ff6b6b;
 }
 
+.mermaid-error-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.mermaid-error-title {
+  color: #ff6b6b;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.mermaid-error-msg {
+  color: #ccc;
+  font-size: 12px;
+  margin-bottom: 8px;
+  word-break: break-word;
+}
+
+.mermaid-copy-btn {
+  background: transparent;
+  border: 1px solid #555;
+  color: #ddd;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mermaid-copy-btn:hover {
+  border-color: #888;
+}
+
+.mermaid-copy-btn.copied {
+  border-color: #4caf50;
+  color: #4caf50;
+}
+
 .solution-text-block {
   font-size: 14px;
   line-height: 1.7;

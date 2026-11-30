@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import mermaid from 'mermaid';
-import { detectDiagramType, fixMermaid } from './mermaidFix';
+import { detectDiagramType, fixMermaid, renderWithAutoFix } from './mermaidFix';
 
 const isValid = (s: string) => mermaid.parse(s).then(() => true, () => false);
 
@@ -109,5 +109,32 @@ describe('fixMermaid', () => {
       throw new Error('boom');
     };
     await expect(fixMermaid('graph TD\n A[x (y)] --> B', throwing)).resolves.toBeNull();
+  });
+});
+
+describe('renderWithAutoFix', () => {
+  // Stand-in for mermaid.render (needs browser layout): succeeds only for valid diagrams.
+  const render = async (s: string) => {
+    await mermaid.parse(s);
+    return `<svg>${s}</svg>`;
+  };
+
+  it('renders_original_when_valid', async () => {
+    const src = 'graph TD\n A --> B';
+    expect(await renderWithAutoFix(src, render, isValid)).toEqual({ svg: `<svg>${src}</svg>`, fixed: false });
+  });
+
+  it('renders_fixed_variant_after_failure', async () => {
+    const result = await renderWithAutoFix('graph TD\n A[x (y)] --> B', render, isValid);
+    expect(result).toMatchObject({ fixed: true });
+    expect('svg' in result && result.svg).toContain('A["x (y)"]');
+  });
+
+  it('returns_first_error_line_when_unfixable', async () => {
+    const result = await renderWithAutoFix('pie\n "a" 10 "b"', render, isValid);
+    expect(result).toHaveProperty('error');
+    const error = (result as { error: string }).error;
+    expect(error.length).toBeGreaterThan(0);
+    expect(error).not.toContain('\n');
   });
 });

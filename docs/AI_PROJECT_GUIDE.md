@@ -124,7 +124,7 @@ Component responsibilities:
   - Parses response using markers (EXPLANATION_START/END, SOLUTION_START/END), falls back to markdown code fences or heuristics (`class Solution`)
   - **Handles truncated AI responses**: If EXPLANATION_START present but no EXPLANATION_END (or same for SOLUTION), gracefully extracts partial content instead of showing raw markers
   - Uses `react-syntax-highlighter` for code formatting
-  - **Mermaid diagram rendering**: Detects ` ```mermaid ` code blocks in solution and renders them as interactive SVG diagrams using the `mermaid` library. Falls back to raw syntax on render error.
+  - **Mermaid diagram rendering**: Detects ` ```mermaid ` code blocks in solution and renders them as interactive SVG diagrams using the `mermaid` library. Malformed diagrams are auto-fixed locally when possible; otherwise a readable error with the raw source and a Copy button is shown (see "Mermaid Diagram Rendering").
   - **Mixed content mode**: When solution contains Mermaid diagrams, renders blocks sequentially (text → diagram → text → code), with header showing "🏗️ Design" instead of "⚡ Solution"
   - **Markdown rendering**: `renderMarkdown()` converts `**bold**`, `*italic*`, `` `code` ``, `# headings` to HTML via `dangerouslySetInnerHTML`
   - **Collapsible Explanation**: Expanded by default, toggleable via clickable header with rotating chevron (`▶`)
@@ -1680,18 +1680,31 @@ Implementation in `src/App.tsx`:
 
 #### Mermaid Diagram Rendering (System Design)
 
-When the AI returns Mermaid diagram syntax in the SOLUTION block (triggered by the System Design prompt), `AIResponseDisplay.tsx` renders them as interactive SVGs:
+When the AI returns Mermaid diagram syntax in the SOLUTION block (System Design prompt, or any user-edited prompt), `AIResponseDisplay.tsx` renders them as interactive SVGs:
 
 **Architecture:**
 - `parseSolutionBlocks()` splits solution text into typed blocks: `'mermaid'`, `'code'`, or `'text'`
-- `MermaidDiagram` React component calls `mermaid.render()` and injects the SVG via `dangerouslySetInnerHTML`
-- Mermaid is initialized with `startOnLoad: false`, `theme: 'dark'` to match the dark app UI
-- If rendering fails (malformed syntax), the raw Mermaid source is shown in a `<pre>` error block
+- `MermaidDiagram` React component calls `renderWithAutoFix()` (`src/services/mermaidFix.ts`) and injects the SVG via `dangerouslySetInnerHTML`
+- Its render function runs `mermaid.parse()` before `mermaid.render()` — a failed `render()` leaves a "Syntax error" bomb element in `<body>`; any leftover `#id` / `#d<id>` element is removed on failure
+- Mermaid is initialized with `startOnLoad: false`, `theme: 'default'`
+
+**Auto-fix (local, no AI request):** only after the original fails to render, `fixMermaid()` applies rules cumulatively in order and returns the first variant `mermaid.parse()` accepts; a diagram that renders is never modified. Rules target what Mermaid 11 actually rejects:
+- **All types:** strip text before the diagram keyword and leftover ``` fences; smart quotes → plain
+- **Flowchart:** quote node labels (`A[LB (L7)]` → `A["LB (L7)"]`, all shapes; inner `"` → `#quot;`), quote edge labels (`|calls (REST)|` → `|"calls (REST)"|`), rename node ID `end` → `end_` (a lone `end` closing a subgraph stays)
+- **Sequence:** `;` in message/note text → `,`
+- **ER:** `decimal(10,2)` → `decimal`
+- **Class:** generics in names/relations `Repo<T>` → `Repo~T~`
+- **State / other types:** common rules only
+- Success logs `[Mermaid] Diagram had syntax errors; rendered an auto-fixed version`
+
+**Fallback:** "Diagram couldn't be rendered", Mermaid's error (first line), the raw source, and a `📋 Copy` button (→ `✅ Copied!` for 2 s).
+
+**Tests:** `npm test` (Vitest + jsdom, dev-only) runs `src/services/mermaidFix.test.ts` against the real `mermaid.parse`.
 
 **CSS classes:**
 - `.solution-content-mixed` — flex column layout for mixed blocks
 - `.mermaid-diagram` — overflow-x scrollable container for wide diagrams
-- `.mermaid-error` — red-bordered error fallback for bad diagram syntax
+- `.mermaid-error` — red-bordered error fallback for bad diagram syntax (`.mermaid-error-header`, `.mermaid-error-title`, `.mermaid-error-msg`, `.mermaid-copy-btn`)
 - `.solution-text-block` — formatted text between diagrams (headings, bullets)
 - `.solution-code-block` — code blocks with syntax highlighting
 
@@ -2048,6 +2061,6 @@ Notes:
 - **WS mode CDP commands use incrementing IDs** (`AtomicU64 MSG_ID`) with a `oneshot` channel map for response routing. HTTP mode still uses fixed IDs per-request (single command per temporary WS connection, no concurrency issue).
 - **Test vs Production Edge Functions**: Production functions are now active (no `-test` suffix). Test-mode copies still exist as separate deployments. Consider consolidating to a single function with environment variable switching.
 - **Corporate VPN workarounds**: Auth and some API calls go through Rust backend to bypass SSL inspection issues. This adds complexity but is necessary for some enterprise environments.
-- **Mermaid diagrams are client-side only**: If the AI returns malformed Mermaid syntax, it falls back to showing the raw text. Consider adding a retry mechanism or server-side validation.
+- **Mermaid auto-fix is rule-based**: common AI syntax mistakes are repaired locally (no AI retry, by design); anything the rules can't fix shows a readable error with the source and a Copy button.
 - **Missing base schema migrations**: `users` / `api_usage` tables and the `handle_new_user` trigger are not versioned in `supabase/migrations/`.
 - **Windows stealth off-screen approach**: The off-screen window position trick (-30000, -30000) works but multi-monitor setups with unusual configurations (e.g., very large negative-coordinate monitors) could theoretically conflict. Tested and working on standard multi-monitor setups.

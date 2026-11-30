@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import mermaid from 'mermaid';
+import { renderWithAutoFix } from '../services/mermaidFix';
 
 mermaid.initialize({
   startOnLoad: false,
@@ -163,16 +164,32 @@ function MermaidDiagram({ chart }: { chart: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [copied, setCopied] = useState(false);
 
   const renderChart = useCallback(async () => {
-    try {
-      const id = `mermaid-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-      const { svg: renderedSvg } = await mermaid.render(id, chart);
-      setSvg(renderedSvg);
+    const result = await renderWithAutoFix(
+      chart,
+      async src => {
+        // Parse first: a failed mermaid.render() leaves a "Syntax error" bomb element in <body>.
+        await mermaid.parse(src);
+        const id = `mermaid-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        try {
+          return (await mermaid.render(id, src)).svg;
+        } catch (e) {
+          document.getElementById(id)?.remove();
+          document.getElementById(`d${id}`)?.remove();
+          throw e;
+        }
+      },
+      src => mermaid.parse(src).then(() => true, () => false),
+    );
+    if ('svg' in result) {
+      if (result.fixed) console.info('[Mermaid] Diagram had syntax errors; rendered an auto-fixed version');
+      setSvg(result.svg);
       setError('');
-    } catch (e: any) {
-      console.error('[Mermaid] Render error:', e);
-      setError(e.message || 'Failed to render diagram');
+    } else {
+      console.error('[Mermaid] Render error:', result.error);
+      setError(result.error);
       setSvg('');
     }
   }, [chart]);
@@ -181,9 +198,26 @@ function MermaidDiagram({ chart }: { chart: string }) {
     renderChart();
   }, [renderChart]);
 
+  const copySource = async () => {
+    try {
+      await navigator.clipboard.writeText(chart);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (e) {
+      console.error('[Mermaid] Copy failed:', e);
+    }
+  };
+
   if (error) {
     return (
       <div className="mermaid-error">
+        <div className="mermaid-error-header">
+          <span className="mermaid-error-title">Diagram couldn't be rendered</span>
+          <button className={`mermaid-copy-btn ${copied ? 'copied' : ''}`} onClick={copySource}>
+            {copied ? '✅ Copied!' : '📋 Copy'}
+          </button>
+        </div>
+        <div className="mermaid-error-msg">{error}</div>
         <pre style={{ fontSize: '12px', color: '#999', whiteSpace: 'pre-wrap' }}>{chart}</pre>
       </div>
     );

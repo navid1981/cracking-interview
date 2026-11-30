@@ -145,3 +145,30 @@ export async function fixMermaid(src: string, isValid: (s: string) => Promise<bo
   }
   return null;
 }
+
+export type RenderResult = { svg: string; fixed: boolean } | { error: string };
+
+/**
+ * Renders `chart`; if that fails, renders the first auto-fixed variant. Otherwise returns the
+ * original render error (first line only) for the fallback UI.
+ */
+export async function renderWithAutoFix(
+  chart: string,
+  render: (src: string) => Promise<string>,
+  isValid: (s: string) => Promise<boolean>,
+): Promise<RenderResult> {
+  try {
+    return { svg: await render(chart), fixed: false };
+  } catch (e) {
+    const firstError = String((e as Error)?.message ?? e ?? 'Failed to render diagram').split('\n')[0].trim();
+    const fixed = await fixMermaid(chart, isValid);
+    if (fixed !== null && fixed !== chart) {
+      try {
+        return { svg: await render(fixed), fixed: true };
+      } catch {
+        // fall through to the original error
+      }
+    }
+    return { error: firstError || 'Failed to render diagram' };
+  }
+}
