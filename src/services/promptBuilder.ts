@@ -163,7 +163,12 @@ export function parseQuestions(raw: unknown): BuilderQuestion[] {
     const type = q.type;
     if (!text || (type !== 'choice' && type !== 'multi' && type !== 'text')) continue;
     let id = typeof q.id === 'string' && q.id.trim() ? clip(q.id.trim(), 40) : `q${out.length + 1}`;
-    if (seen.has(id)) id = `${id}_${out.length + 1}`;
+    // Clip AFTER suffixing: the final id must stay <= 40 chars and unique.
+    const base = id;
+    for (let n = out.length + 1; seen.has(id); n++) {
+      const suffix = `_${n}`;
+      id = clip(base, 40 - suffix.length) + suffix;
+    }
     seen.add(id);
     const question: BuilderQuestion = { id, text: clip(text, 400), type };
     if (type !== 'text') {

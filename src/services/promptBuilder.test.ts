@@ -65,6 +65,15 @@ describe('parseQuestions', () => {
     expect(parseQuestions(null)).toEqual([]);
     expect(parseQuestions({ questions: 'nope' })).toEqual([]);
   });
+  it('client_parse_questions_duplicate_long_ids_stay_within_40_chars_and_unique', () => {
+    const long = 'x'.repeat(60);
+    const out = parseQuestions({
+      questions: [1, 2, 3, 4, 5].map(i => ({ id: long, text: `Q${i}?`, type: 'text' })),
+    });
+    expect(out).toHaveLength(5);
+    for (const q of out) expect(q.id.length).toBeLessThanOrEqual(40);
+    expect(new Set(out.map(q => q.id)).size).toBe(5);
+  });
   it('parse_questions_single_option_degrades_to_text_and_dedupes_ids', () => {
     const out = parseQuestions({
       questions: [

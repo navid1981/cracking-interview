@@ -733,7 +733,36 @@ function App() {
       });
     }
     const model = isPro ? (aiConfig.selected_model || models.default_pro_model) : models.free_model.id;
-    return createProxyTransport({ model, accessToken });
+    const proxy = createProxyTransport({ model, accessToken });
+    // Server-side charging: re-sync counts after every questions call settles (success or failure), proxy path only.
+    return {
+      ...proxy,
+      questions: async goal => {
+        try {
+          return await proxy.questions(goal);
+        } finally {
+          void refreshUsageCounts();
+        }
+      },
+    };
+  };
+
+  const refreshUsageCounts = async () => {
+    const userId = authUser?.id;
+    if (!userId) return;
+    try {
+      const sub = await getUserSubscription(userId);
+      if (!sub) return;
+      setSubscription(sub);
+      subscriptionRef.current = sub;
+      const active = sub.subscription_status === 'active' || sub.subscription_status === 'cancelling';
+      if (active) {
+        const stats = await loadUsageStats(userId, sub, await ensureModelConfig());
+        if (stats) setUsageStats(stats);
+      }
+    } catch {
+      // best effort
+    }
   };
 
   const fetchModelConfig = async (accessToken: string): Promise<ModelConfig | null> => {
@@ -3239,35 +3268,6 @@ function App() {
                       />
                     </>
                   )}
-                  {builderPromptName !== null && (
-                    <PromptBuilderDialog
-                      promptName={builderPromptName}
-                      costNotice={builderCostNotice({
-                        isPro,
-                        hasByoKey: !!aiConfig.gemini_api_key,
-                        lifetimeUsed: subscription?.lifetime_ai_calls || 0,
-                        freeLimit: modelConfig?.free_call_limit ?? 0,
-                      })}
-                      isPro={isPro}
-                      onCharged={() => {
-                        // A usable first call charges one request: refresh the count (free users, proxy path only).
-                        if (isPro || aiConfig.gemini_api_key || !authUser?.id) return;
-                        void getUserSubscription(authUser.id).then(sub => { if (sub) setSubscription(sub); });
-                      }}
-                      createTransport={createBuilderTransport}
-                      knownNames={{
-                        variableNames: getVariables().map(v => v.name),
-                        documentNames: documentPlaceholders.map(d => d.name),
-                      }}
-                      onClose={() => setBuilderPromptName(null)}
-                      onCreated={({ id, notes }) => {
-                        setBuilderPromptName(null);
-                        setAiNotesState({ id, notes });
-                        setEditingPromptId(id);
-                        setPromptEditMode('edit');
-                      }}
-                    />
-                  )}
                 </>
               )}
 
@@ -3308,6 +3308,34 @@ function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {builderPromptName !== null && (
+        <PromptBuilderDialog
+          promptName={builderPromptName}
+          costNotice={builderCostNotice({
+            isPro,
+            hasByoKey: !!aiConfig.gemini_api_key,
+            lifetimeUsed: subscription?.lifetime_ai_calls || 0,
+            freeLimit: modelConfig?.free_call_limit ?? 0,
+          })}
+          isPro={isPro}
+          createTransport={createBuilderTransport}
+          knownNames={{
+            variableNames: getVariables().map(v => v.name),
+            documentNames: documentPlaceholders.map(d => d.name),
+          }}
+          onClose={() => setBuilderPromptName(null)}
+          onCreated={({ id, notes }) => {
+            setBuilderPromptName(null);
+            setAiNotesState({ id, notes });
+            setEditingPromptId(id);
+            setPromptEditMode('edit');
+            // The dialog lives at the root and survives Settings closing: make sure the editor is visible.
+            if (showSettings) setSettingsTab('prompts');
+            else void openSettingsAt('prompts');
+          }}
+        />
       )}
 
       {showVariablesManager && (
