@@ -142,11 +142,11 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
       }
 
       if (RESERVED_NAMES.includes(key)) {
-        return `Slot ${i + 1}: "${key}" is reserved. Choose a different name.`;
+        return `Slot ${i + 1}: {${key}} is reserved. Choose a different name.`;
       }
 
       if (variableNames.some(v => toPlaceholderKey(v) === key)) {
-        return `Slot ${i + 1}: "${key}" is already used by a variable. Choose a different name.`;
+        return `Slot ${i + 1}: {${key}} is already used by a variable. Choose a different name.`;
       }
 
       if (names.has(key)) {

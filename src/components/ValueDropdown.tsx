@@ -36,6 +36,9 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
   const [style, setStyle] = useState<PopoverStyle | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // Latest edit state and callbacks for the outside-click handler (its effect only re-runs on `open`).
+  const latest = useRef({ editing, text, onAdd, onRename });
+  latest.current = { editing, text, onAdd, onRename };
 
   const close = () => {
     setOpen(false);
@@ -67,6 +70,13 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
       const t = e.target as Node;
       if (wrapRef.current?.contains(t)) return;
       if ((t as HTMLElement).closest?.('.vd-popover')) return;
+      // Text typed in "+ Add value" / rename but not confirmed with Enter: keep it instead of dropping it
+      // (clicking Save right after typing would otherwise lose the value and fail validation).
+      const { editing: pending, text: typed, onAdd: add, onRename: rename } = latest.current;
+      if (pending && typed.trim() !== '') {
+        if (pending.kind === 'add') add(typed);
+        else rename(pending.index, typed);
+      }
       close();
     };
     const onViewportChange = (e: Event) => {
@@ -195,7 +205,12 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
                 <button type="button" className="vd-icon" title="Rename value" aria-label={`Rename ${v}`} onClick={() => startRename(i)}>
                   ✎
                 </button>
-                <button type="button" className="vd-icon vd-remove" title="Remove value" aria-label={`Remove ${v}`} onClick={() => onRemove(i)}>
+                <button type="button" className="vd-icon vd-remove" title="Remove value" aria-label={`Remove ${v}`} onClick={() => {
+                    // An open inline edit holds a value INDEX; removing a row would shift it onto another value.
+                    setEditing(null);
+                    setError('');
+                    onRemove(i);
+                  }}>
                   ✕
                 </button>
               </div>
