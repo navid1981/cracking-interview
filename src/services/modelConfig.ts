@@ -19,6 +19,13 @@ export interface ModelConfig {
   audio_session_max_seconds: number;
   free_allowed_domains: string[];
   max_output_tokens: number;
+  /** Optional so caches written by older releases still parse. */
+  prompt_builder?: {
+    max_calls: number;
+    session_minutes: number;
+    sessions_per_hour: number;
+    goal_max_chars: number;
+  };
 }
 
 // Server sentinel in `free_allowed_domains` meaning free/BYO users have no site restriction.

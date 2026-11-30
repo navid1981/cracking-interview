@@ -18,3 +18,10 @@ export function isFreeTierUrlAllowed(url: string): boolean {
 
 // Max LLM output tokens per request (proxy and BYO-key calls).
 export const MAX_OUTPUT_TOKENS = 16384;
+
+// AI Prompt Builder ("Create with AI"): one session = A (questions) + B (generate) + one repair = 1 request.
+// Served by `get-models?v=2` and enforced by `prompt-builder`.
+export const PROMPT_BUILDER_MAX_CALLS = 3;
+export const PROMPT_BUILDER_SESSION_MINUTES = 20;
+export const PROMPT_BUILDER_SESSIONS_PER_HOUR = 5;
+export const PROMPT_BUILDER_GOAL_MAX_CHARS = 600;

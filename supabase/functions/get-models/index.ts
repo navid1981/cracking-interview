@@ -6,6 +6,10 @@ import {
   PRO_AUDIO_SESSION_MAX_SECONDS,
   FREE_TIER_ALLOWED_DOMAINS,
   MAX_OUTPUT_TOKENS,
+  PROMPT_BUILDER_MAX_CALLS,
+  PROMPT_BUILDER_SESSION_MINUTES,
+  PROMPT_BUILDER_SESSIONS_PER_HOUR,
+  PROMPT_BUILDER_GOAL_MAX_CHARS,
 } from "../_shared/limits.ts";
 
 const corsHeaders = {
@@ -32,6 +36,12 @@ Deno.serve(async (req) => {
         audio_session_max_seconds: PRO_AUDIO_SESSION_MAX_SECONDS,
         free_allowed_domains: FREE_TIER_ALLOWED_DOMAINS,
         max_output_tokens: MAX_OUTPUT_TOKENS,
+        prompt_builder: {
+          max_calls: PROMPT_BUILDER_MAX_CALLS,
+          session_minutes: PROMPT_BUILDER_SESSION_MINUTES,
+          sessions_per_hour: PROMPT_BUILDER_SESSIONS_PER_HOUR,
+          goal_max_chars: PROMPT_BUILDER_GOAL_MAX_CHARS,
+        },
       }
     : {
         pro_models: PRO_MODELS,
