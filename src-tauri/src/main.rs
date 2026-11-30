@@ -2041,6 +2041,7 @@ fn main() {
             save_session_snapshot,
             get_session_snapshot,
             get_prompt_state,
+            is_desktop_worker,
             save_prompt_state,
             report_frontend_diagnostic,
             frontend_heartbeat,
@@ -2473,6 +2474,13 @@ fn save_session_snapshot(
 #[tauri::command]
 fn get_prompt_state() -> Option<resilience::session::PromptState> {
     resilience::session::load_prompt_state()
+}
+
+/// True in the `--desktop-worker` process (the prompt-state sync must not let a worker create
+/// the shared file).
+#[tauri::command]
+fn is_desktop_worker() -> bool {
+    resilience::session::running_as_desktop_worker()
 }
 
 #[tauri::command]

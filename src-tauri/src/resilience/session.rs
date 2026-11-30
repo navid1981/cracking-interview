@@ -302,7 +302,7 @@ pub fn should_skip_snapshot_write(is_desktop_worker: bool) -> bool {
     is_desktop_worker
 }
 
-fn running_as_desktop_worker() -> bool {
+pub fn running_as_desktop_worker() -> bool {
     std::env::args().any(|a| a == "--desktop-worker")
 }
 

@@ -202,8 +202,14 @@ export function startPromptStateSync(
     knownRevision = saved.revision;
   }
 
+  // True in the `--desktop-worker` process. A worker never CREATES the shared file: its profile is
+  // isolated and may hold prompt data of its own (e.g. a template picked or auto-switched there),
+  // and seeding a missing file from it would hand the main window an empty/foreign prompt list.
+  let isWorker = false;
+
   async function init(): Promise<void> {
     try {
+      isWorker = (await invoke<boolean>('is_desktop_worker').catch(() => false)) === true;
       const remote = await invoke<SharedPromptState | null>('get_prompt_state');
       if (remote) {
         applyingRemote = true;
@@ -216,7 +222,7 @@ export function startPromptStateSync(
         // profile actually has prompt data — an empty desktop-worker
         // profile must not overwrite the main GUI's prompts with nothing.
         const local = collectLocalPromptBundle();
-        if (hasPromptData(local)) {
+        if (!isWorker && hasPromptData(local)) {
           await push(local);
         }
       }
@@ -234,8 +240,8 @@ export function startPromptStateSync(
     try {
       const local = collectLocalPromptBundle();
       if (keyOf(local) !== lastLocalKey) {
-        if (knownRevision === 0 && !hasPromptData(local)) {
-          // Never create the shared file from variables alone.
+        if (knownRevision === 0 && (isWorker || !hasPromptData(local))) {
+          // Never create the shared file from variables alone, nor from a desktop worker.
           lastLocalKey = keyOf(local);
         } else {
           lastLocalKey = keyOf(local);

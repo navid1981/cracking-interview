@@ -124,9 +124,10 @@ describe('startPromptStateSync first push', () => {
   const mockInvoke = vi.mocked(invoke);
   let stop: (() => void) | null = null;
 
-  function setup(remote: unknown = null) {
+  function setup(remote: unknown = null, isWorker = false) {
     mockInvoke.mockReset();
     mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'is_desktop_worker') return isWorker as never;
       if (cmd === 'get_prompt_state') return remote as never;
       if (cmd === 'save_prompt_state') return { revision: 1 } as never;
       return undefined as never;
@@ -190,6 +191,47 @@ describe('startPromptStateSync first push', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(onInitialSync).toHaveBeenCalledTimes(1);
     expect(getVariables()[0].name).toBe('TONE');
+  });
+
+  it('worker_with_its_own_prompt_data_never_creates_shared_file', async () => {
+    // A desktop worker can hold a selected template (audio auto-switch) or prompts of its own;
+    // seeding a missing shared file from it would hand the main window an empty/foreign prompt list.
+    setup(null, true);
+    localStorage.setItem('prompt_template', 'verbal_interview_audio');
+    localStorage.setItem(
+      'custom_prompts',
+      JSON.stringify([{ id: 'custom_1', name: 'Mine', systemPrompt: 's', userPrompt: 'u {CONTENT}', supportsLanguage: false }]),
+    );
+    stop = startPromptStateSync();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves()).toHaveLength(0);
+    // ... and a later local edit still must not create it while no shared state exists.
+    localStorage.setItem('custom_algorithm_optimal_user', 'edited {CONTENT}');
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves()).toHaveLength(0);
+  });
+
+  it('worker_still_pushes_edits_once_the_shared_file_exists', async () => {
+    setup({ schemaVersion: 1, revision: 3, updatedAtUnixMs: 1, selectedTemplateId: null, customPrompts: [], builtinOverrides: {}, variables: [], variableValues: {} }, true);
+    stop = startPromptStateSync();
+    await vi.advanceTimersByTimeAsync(3500);
+    localStorage.setItem('custom_algorithm_optimal_user', 'edited {CONTENT}');
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves().length).toBeGreaterThan(0);
+  });
+
+  it('unknown_is_desktop_worker_command_is_treated_as_main_window', async () => {
+    mockInvoke.mockReset();
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'is_desktop_worker') throw new Error('unknown command');
+      if (cmd === 'get_prompt_state') return null as never;
+      if (cmd === 'save_prompt_state') return { revision: 1 } as never;
+      return undefined as never;
+    });
+    localStorage.setItem('prompt_template', 'system_design');
+    stop = startPromptStateSync();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves()).toHaveLength(1);
   });
 });
 
