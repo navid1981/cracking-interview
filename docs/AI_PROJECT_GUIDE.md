@@ -1631,13 +1631,19 @@ File input (HTML) → JS reads as ArrayBuffer → base64 → invoke('extract_doc
 #### Placeholder substitution (`src/services/prompts.ts`)
 
 - `getDocumentPlaceholders()` reads from `localStorage('document_placeholders')` (synced from Rust on startup and after saves)
-- `replaceDocumentPlaceholders(text)` does `text.split('{NAME}').join(extractedText)` for each placeholder
+- `replaceDocumentPlaceholders(text)` replaces all document tokens in **one pass** (one regex over all names, function replacer): a document's text is inserted verbatim and never scanned again, so `{OTHER_DOC}`, `{CONTENT}` or `$&` inside a document stay literal
 - Called at the end of both `buildPrompt()` and `getConversationPrompts()`
 - Users can put `{MY_RESUME}` in any prompt template text — the system prompt, the user prompt, or both
 
 #### Reserved names
 
-`LANGUAGE`, `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE` are reserved (used by built-in prompt placeholders) and rejected during validation.
+`CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE` are placeholders the app fills in itself (`RESERVED_NAMES` in `src/services/variables.ts`, the single list used by both screens); `LANGUAGE` is the seeded variable. Neither a variable nor an uploaded document may use any of them (a document may not use `LANGUAGE` either).
+
+**No name conflicts, in any direction.** Names are compared after `toPlaceholderKey` normalization (case, spaces and braces ignored, so `{content}` and ` Content ` are `CONTENT`):
+- Variables screen: rejects a name that is reserved, a duplicate variable, or already used by a document (document list refreshed from the backend each time the screen opens).
+- Upload Docs screen: rejects a name that is reserved, `LANGUAGE`, any variable name, or a duplicate document.
+- Names that already conflict anyway (e.g. created from another window) show a ⚠ banner on both screens (`findNameConflicts`); at run time the variable is applied first.
+- Variable **values** may not contain a `{PLACEHOLDER}` token (`findPlaceholderToken`): rejected on Save and inline in the dropdown, so a value can never inject `{CONTENT}` or a document placeholder.
 
 #### Key files
 
@@ -1679,9 +1685,12 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 - `LANGUAGE` is seeded with Java, Python, JavaScript, C++, Swift, Go, PHP, Ruby, SQL (`DEFAULT_LANGUAGES`); its values are editable, it cannot be deleted and its name is read-only.
 - Other variables: the name can be edited only while creating; afterwards it is fixed.
 - Deleting a variable asks for confirmation and lists the prompts that use it; prompts are never rewritten (an unknown `{NAME}` simply stays literal).
-- Reserved names `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE`; one shared namespace with document placeholders (see above).
+- Reserved names and the no-conflict rules: see "Reserved names" above (one shared namespace with document placeholders; values can't contain placeholders).
 - Layout: one row per variable — `{NAME}` on the left, the **value dropdown** on the right, a trash icon at the end (not for `LANGUAGE`). The dropdown (`ValueDropdown.tsx`, a custom component; its popover is `position: fixed` so the dialog never clips it) shows the **current value** on its trigger; the open list shows every value with the current one ticked, a ✎ (rename) and ✕ (remove) per value, and a **+ Add value** row at the end (hidden at 10 values; it turns into a text box — Enter adds, Escape cancels). Clicking a value makes it current; the pick is applied on Save and stays sparse (an untouched variable stores nothing).
 - **+ Add variable** (hidden at 5 variables) appends a row with a focused name box and a dropdown reading "Add value". Escape closes an inline edit first, then the dropdown, then the dialog.
+- Dropdown details: after Enter adds a value the box stays open for the next one (until 10); text typed but not confirmed is committed when you click elsewhere (e.g. Save); removing a value cancels an open rename; keyboard: Up/Down/Home/End move between values and "+ Add value" (`role="menu"` / `menuitemradio`); the dialog has `role="dialog"` and a labelled Close button.
+- Deleting a variable that was never saved needs no confirmation; deleting a saved one asks and lists the prompts that use it.
+- Safety: storage writes can't crash the app (`ensureSeeded` never throws; `saveVariables`/`setChosenValue` return false and the screen shows "browser storage is full or blocked"); Save refuses when the stored variables changed since the screen opened (`snapshotVariables`/`changedSince`: "changed elsewhere … close and reopen").
 - The value rules for add/rename/remove (trim, non-empty, unique, ≤60 chars, ≤10 values, pick follows a rename, removing the picked value falls back to the first) live in `src/services/variableDraft.ts` (unit-tested); errors are shown inline in the dropdown.
 - Wording: the screens, button tooltips and hints all say "placeholder" with braces and a real example — `{LANGUAGE}` on Variables, `{MY_RESUME}` on Upload Docs.
 
@@ -1701,7 +1710,7 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 - `prompt-state.json` carries `variables` and `variableValues` next to the existing prompt data. Rust `PromptState` has `variables: Vec<PromptVariableEntry>` and `variable_values: BTreeMap<String,String>`, both `#[serde(default)]`, so older files without them still load; the schema version stays 1.
 - Applying a remote bundle: non-empty `variables` replace the local definitions (`saveVariables`); chosen values merge per key with `mergeChosenValues(local, remote, variables)`: remote keys win, local keys absent from the remote are kept, unknown or no-longer-valid values are pruned, so an empty remote map never wipes local choices. A remote bundle without `variables` leaves local variables untouched. `ensureSeeded()` runs before the first local bundle is collected.
 - `isEmptyBundle()` (exported from `promptStateSync.ts`) treats a bundle whose only variable data is the untouched seeded `LANGUAGE` (exact 9 default languages) with no chosen values as empty. Why: a fresh worker profile always has the seeded `LANGUAGE`; if that counted as prompt data, the worker would seed an empty shared file and the main window would then pull `customPrompts: []` and lose its prompts.
-- **First-push rule:** the shared file is only ever created by the **main GUI** with real prompt data (a selected template, a custom prompt or a built-in override); the desktop worker never creates it (it asks the backend via the `is_desktop_worker` command, which reads the `--desktop-worker` launch argument — a worker profile can hold a selected template or prompts of its own, and seeding from it would give the main window an empty/foreign prompt list), and variables or chosen values alone never create it (init seeding when no shared state exists, and `tick()` while the known revision is 0). Reason: the desktop worker restores the session snapshot and stores a `LANGUAGE` choice in its own profile, which would otherwise push empty prompts and wipe the main window's. Trade-off: variable-only edits in a profile with no prompt data reach the worker only after a prompt is selected or edited. Once a shared state exists (revision > 0) pushes are unchanged.
+- **First-push rule:** the shared file is only ever created by the **main GUI** with real prompt data (a selected template, a custom prompt or a built-in override); the desktop worker never creates it (it asks the backend via the `is_desktop_worker` command, which reads the `--desktop-worker` launch argument — a worker profile can hold a selected template or prompts of its own, and seeding from it would give the main window an empty/foreign prompt list), and variables or chosen values alone never create it (init seeding when no shared state exists, and `tick()` while the known revision is 0). Backstop in Rust: `save_prompt_state` → `save_prompt_state_guarded` refuses to create or replace a missing/unreadable `prompt-state.json` when running as a desktop worker (it may still update an existing one). Reason: the desktop worker restores the session snapshot and stores a `LANGUAGE` choice in its own profile, which would otherwise push empty prompts and wipe the main window's. Trade-off: variable-only edits in a profile with no prompt data reach the worker only after a prompt is selected or edited. Once a shared state exists (revision > 0) pushes are unchanged.
 - `startPromptStateSync` takes `onRemoteChange` and a narrow `onInitialSync` (called after the startup pull applies remote state; it does not touch template selection). `App.tsx` uses `onInitialSync` only to bump `variablesVersion`.
 - `App.tsx` bumps `variablesVersion` on a Variables save, on session restore and on every remote change, so the summary rows and code-highlight language refresh.
 

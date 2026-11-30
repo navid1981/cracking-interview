@@ -199,7 +199,24 @@ pub fn load_prompt_state() -> Option<PromptState> {
 
 pub fn save_prompt_state(incoming: PromptState) -> Result<PromptState, String> {
     let dir = super::get_config_dir().ok_or("Config dir unavailable")?;
-    save_prompt_state_in_dir(&dir, incoming)
+    save_prompt_state_guarded(&dir, incoming, running_as_desktop_worker())
+}
+
+/// A desktop worker may update an existing shared prompt state but never create or replace one that is
+/// missing/unreadable: its isolated profile can hold a selected template or prompts of its own, and writing
+/// that would hand the main window an empty/foreign prompt list. (The frontend gate in
+/// `promptStateSync.ts` is the first line of defence; this is the backstop.)
+pub fn save_prompt_state_guarded(
+    config_dir: &Path,
+    incoming: PromptState,
+    is_desktop_worker: bool,
+) -> Result<PromptState, String> {
+    if is_desktop_worker && PromptState::load_from_dir(config_dir).is_none() {
+        return Err(
+            "A desktop worker may not create the shared prompt state; the main window creates it".to_string(),
+        );
+    }
+    save_prompt_state_in_dir(config_dir, incoming)
 }
 
 /// Captures current native window rect and merges it into the snapshot before saving.
@@ -478,6 +495,38 @@ mod tests {
                 "Casual".to_string(),
             )]),
         }
+    }
+
+    #[test]
+    fn test_worker_cannot_create_shared_prompt_state() {
+        let dir = temp_test_dir("worker_no_create");
+        let err = save_prompt_state_guarded(&dir, sample_prompt_state(), true).unwrap_err();
+        assert!(err.contains("desktop worker"), "unexpected error: {err}");
+        assert!(
+            !dir.join(PROMPT_STATE_FILE_NAME).exists(),
+            "a worker must not create prompt-state.json"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_worker_can_update_an_existing_shared_prompt_state() {
+        let dir = temp_test_dir("worker_update");
+        let first = save_prompt_state_guarded(&dir, sample_prompt_state(), false).unwrap();
+        assert_eq!(first.revision, 1);
+        let second = save_prompt_state_guarded(&dir, sample_prompt_state(), true).unwrap();
+        assert_eq!(second.revision, 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_worker_cannot_replace_an_unreadable_shared_prompt_state() {
+        let dir = temp_test_dir("worker_corrupt");
+        fs::write(dir.join(PROMPT_STATE_FILE_NAME), b"{ not json").unwrap();
+        assert!(save_prompt_state_guarded(&dir, sample_prompt_state(), true).is_err());
+        // The main GUI may repair it.
+        assert!(save_prompt_state_guarded(&dir, sample_prompt_state(), false).is_ok());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

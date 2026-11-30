@@ -220,6 +220,39 @@ describe('startPromptStateSync first push', () => {
     expect(saves().length).toBeGreaterThan(0);
   });
 
+  it('worker_drops_edits_then_pulls_the_file_the_main_window_creates_without_pushing', async () => {
+    let remote: unknown = null;
+    mockInvoke.mockReset();
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'is_desktop_worker') return true as never;
+      if (cmd === 'get_prompt_state') return remote as never;
+      if (cmd === 'save_prompt_state') return { revision: 9 } as never;
+      return undefined as never;
+    });
+    localStorage.setItem('prompt_template', 'verbal_interview_audio');
+    stop = startPromptStateSync();
+    await vi.advanceTimersByTimeAsync(3500);
+    localStorage.setItem('custom_algorithm_optimal_user', 'worker edit {CONTENT}');
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves()).toHaveLength(0);
+
+    // The main window now creates the shared file with its own prompts.
+    remote = {
+      schemaVersion: 1,
+      revision: 2,
+      updatedAtUnixMs: 1,
+      selectedTemplateId: 'custom_main',
+      customPrompts: [{ id: 'custom_main', name: 'Main', systemPrompt: 's', userPrompt: 'u {CONTENT}', supportsLanguage: false }],
+      builtinOverrides: {},
+      variables: [],
+      variableValues: {},
+    };
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(saves()).toHaveLength(0); // pulled, not pushed
+    expect(JSON.parse(localStorage.getItem('custom_prompts') || '[]').map((p: { id: string }) => p.id)).toEqual(['custom_main']);
+    expect(localStorage.getItem('prompt_template')).toBe('custom_main');
+  });
+
   it('unknown_is_desktop_worker_command_is_treated_as_main_window', async () => {
     mockInvoke.mockReset();
     mockInvoke.mockImplementation(async (cmd: string) => {
