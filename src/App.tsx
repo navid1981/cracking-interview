@@ -125,6 +125,8 @@ function App() {
 
   // ========== AUTH STATE ==========
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const authUserIdRef = useRef<string | null>(null);
+  authUserIdRef.current = authUser?.id ?? null;
   const [_authSession, setAuthSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [subscription, setSubscription] = useState<UserSubscription | null>(null);
@@ -440,6 +442,7 @@ function App() {
       
       setAuthSession(session);
       setAuthUser(session?.user || null);
+      authUserIdRef.current = session?.user?.id ?? null;
       
       if (session?.user) {
         lastProcessedUserId = session.user.id;
@@ -451,6 +454,7 @@ function App() {
         await fetchAnnouncement(session.user.email, sub);
       } else {
         lastProcessedUserId = null;
+        setBuilderPromptName(null);
         setSubscription(null);
         setUsageStats(null);
       }
@@ -748,17 +752,17 @@ function App() {
   };
 
   const refreshUsageCounts = async () => {
-    const userId = authUser?.id;
+    const userId = authUserIdRef.current;
     if (!userId) return;
     try {
       const sub = await getUserSubscription(userId);
-      if (!sub) return;
+      if (!sub || authUserIdRef.current !== userId) return;
       setSubscription(sub);
       subscriptionRef.current = sub;
       const active = sub.subscription_status === 'active' || sub.subscription_status === 'cancelling';
       if (active) {
         const stats = await loadUsageStats(userId, sub, await ensureModelConfig());
-        if (stats) setUsageStats(stats);
+        if (stats && authUserIdRef.current === userId) setUsageStats(stats);
       }
     } catch {
       // best effort
@@ -1672,6 +1676,8 @@ function App() {
       // Note: Don't clear cracking_interview_remember_me or saved credentials here.
       // "Remember me" means credentials persist across sign-out/sign-in cycles.
       setAuthUser(null);
+      authUserIdRef.current = null;
+      setBuilderPromptName(null);
       setAuthSession(null);
       setSubscription(null);
       setUsageStats(null);

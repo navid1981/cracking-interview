@@ -1787,7 +1787,7 @@ Constants in `_shared/limits.ts` (served to the app in the `prompt_builder` bloc
 Charging rule (`handleQuestions`, `charge_prompt_builder_session`):
 - A session costs **one request**, charged **once**, only after the first call A that returned at least one usable question. B and the repair never charge.
 - The charge is one atomic SQL call (see above); the `api_usage` row has `ai_model: 'prompt_builder:<model>'`, `tokens_used: 0`, `request_count: 1`, and free users get `lifetime_ai_calls + 1`. Same accounting as `ai-proxy`. Pro usage counts against `PRO_MONTHLY_REQUEST_LIMIT` through the `api_usage` row.
-- **Fail-closed**: if the charge RPC errors, the charge was rolled back and the questions are **not** returned; the response is `provider_error` with `session_id` and `calls_used`, so a retry in the same (still uncharged) session charges normally. If the RPC returns `false` (a concurrent retry already charged), the questions are returned without charging again.
+- **Fail-closed**: if the charge RPC errors, the charge is normally rolled back (the RPC is atomic) and the questions are **not** returned; the response is `provider_error` with `session_id` and `calls_used`, so a retry in the same (still uncharged) session charges normally. If the RPC returns `false` (a concurrent retry already charged), the questions are returned without charging again.
 - A failed or unparsable A (`provider_error`, `bad_model_output`) is **not charged**, but it still consumed a call slot and its session row counts toward the 5/hour limit (the row is created by `start_prompt_builder_session` before the model call).
 - Retry of A reuses the same session (`session_id` in the request) and is only allowed while the session is **uncharged** and a slot for `generate` remains: at most **2 A attempts** (`checkSessionForCall(..., 'questions')`). After an A retry the session has used 2 calls, so B is the last call and **there is no repair slot**: if B's output fails validation the dialog reports `NO_REPAIR_LEFT` and saves nothing.
 - Session start order: quota check (`quota_exceeded`) then `start_prompt_builder_session` (`rate_limited`; an RPC error gives `provider_error` without session). `generate` needs a session that belongs to the caller (`session_invalid` otherwise), is not expired (`session_expired`), has a free slot (`call_cap`) and is already charged. Slot use is a conditional update on the old `calls_used`, so parallel calls cannot both take the last slot.
@@ -1857,9 +1857,11 @@ The builder prompt describes the app's prompt-related features. When any of thes
 
 #### Known small gaps
 
-- The quota check is separate from the charge (and the quota read is not locked), so a free user one request below the limit can start two sessions concurrently and end one over.
+- The quota check is separate from the charge (and the quota read is not locked), so a user (free or Pro) one request below the limit can start two sessions concurrently and end one over.
 - If the `users` row is missing, the free `lifetime_ai_calls` update in `charge_prompt_builder_session` matches zero rows and is a silent no-op (the `api_usage` row is still written).
-- If the `rpc` call itself throws (network) rather than returning an error, the client loses the `session_id`; the "lost connection" rule then applies.
+- If the `rpc` call itself throws rather than returning an error, the throw is caught by the edge function's top-level catch and returned as a JSON `provider_error` with no `session_id`. The client treats it as a retryable server error (not the lost-connection rule); Retry opens a new session. This is theoretical, because postgrest-js normally returns fetch failures as `{ error }`.
+- If the database commits the charge but the reply is lost, the user sees `provider_error` with a `session_id`; a retry then gets `session_invalid` (the session is already charged). The user is charged once, gets no questions, and is never double charged.
+- The builder dialog closes on sign-out, and the post-call count refresh ignores its results if the signed-in user changed meanwhile.
 - `usage.requests_used` in the response is approximate (read before the charge, +1 when charged); the app refetches instead of using it.
 - The `004` cleanup function `cleanup_old_prompt_builder_sessions()` has no explicit grant restriction (only the `005` functions revoke `PUBLIC`/`anon`/`authenticated`).
 - `AI_PROXY_CLIENT`, reused by `prompt_builder_request`, accepts invalid TLS certificates (pre-existing, shared with the proxy commands).

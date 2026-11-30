@@ -26,7 +26,6 @@ interface PromptBuilderDialogProps {
   /** Pro plan: changes the wording of the quota error. */
   isPro: boolean;
   /** Called once after a `questions` call succeeded (the point where a request is charged). */
-  onCharged?: () => void;
   onClose: () => void;
 }
 
@@ -62,7 +61,6 @@ export default function PromptBuilderDialog({
   onCreated,
   onClose,
   isPro,
-  onCharged,
 }: PromptBuilderDialogProps) {
   // Created once; a failure (e.g. the sign-in token vanished) is shown inside the dialog, never thrown during render.
   const [created] = useState<{ transport: BuilderTransport | null; error: string }>(() => {
@@ -89,8 +87,6 @@ export default function PromptBuilderDialog({
   knownRef.current = knownNames;
   const onCreatedRef = useRef(onCreated);
   onCreatedRef.current = onCreated;
-  const onChargedRef = useRef(onCharged);
-  onChargedRef.current = onCharged;
 
   // Anything still in flight when the dialog unmounts is stale.
   useEffect(() => () => { requestRef.current += 1; }, []);
@@ -142,7 +138,6 @@ export default function PromptBuilderDialog({
       if (id !== requestRef.current) return; // stale
       inFlightRef.current = false;
       send(event);
-      if (event.type === 'questionsLoaded') onChargedRef.current?.();
     }, callsUsedHint);
   };
 

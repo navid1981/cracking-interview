@@ -74,6 +74,12 @@ describe('parseQuestions', () => {
     for (const q of out) expect(q.id.length).toBeLessThanOrEqual(40);
     expect(new Set(out.map(q => q.id)).size).toBe(5);
   });
+  it('parse_questions_dedupe_skips_taken_suffix', () => {
+    const out = parseQuestions({
+      questions: ['a', 'a_3', 'a'].map(id => ({ id, text: 'Q?', type: 'text' })),
+    });
+    expect(out.map(q => q.id)).toEqual(['a', 'a_3', 'a_4']);
+  });
   it('parse_questions_single_option_degrades_to_text_and_dedupes_ids', () => {
     const out = parseQuestions({
       questions: [
