@@ -308,6 +308,7 @@ function App() {
         setSelectedTemplate((prev) => (prev === remote ? prev : remote));
       }
       setPromptSyncVersion((v) => v + 1);
+      setVariablesVersion((v) => v + 1);
     },
   }), []);
 

@@ -124,6 +124,13 @@ pub struct CustomPromptEntry {
     pub supports_language: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptVariableEntry {
+    pub name: String,
+    pub values: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct BuiltinPromptOverride {
@@ -142,6 +149,13 @@ pub struct PromptState {
     pub selected_template_id: Option<String>,
     pub custom_prompts: Vec<CustomPromptEntry>,
     pub builtin_overrides: std::collections::BTreeMap<String, BuiltinPromptOverride>,
+    /// User-defined prompt variables. Absent in files written before
+    /// variables existed, hence the serde default.
+    #[serde(default)]
+    pub variables: Vec<PromptVariableEntry>,
+    /// Sparse explicit choices (variable name -> chosen value).
+    #[serde(default)]
+    pub variable_values: std::collections::BTreeMap<String, String>,
 }
 
 impl PromptState {
@@ -455,7 +469,40 @@ mod tests {
                     user: None,
                 },
             )]),
+            variables: vec![PromptVariableEntry {
+                name: "TONE".to_string(),
+                values: vec!["Formal".to_string(), "Casual".to_string()],
+            }],
+            variable_values: std::collections::BTreeMap::from([(
+                "TONE".to_string(),
+                "Casual".to_string(),
+            )]),
         }
+    }
+
+    #[test]
+    fn test_prompt_state_loads_old_json_without_variables() {
+        let dir = temp_test_dir("promptold");
+        let old = r#"{"schemaVersion":1,"revision":3,"updatedAtUnixMs":5,"selectedTemplateId":null,"customPrompts":[],"builtinOverrides":{}}"#;
+        fs::write(dir.join("prompt-state.json"), old).unwrap();
+        let loaded = PromptState::load_from_dir(&dir).expect("old file must load");
+        assert_eq!(loaded.revision, 3);
+        assert!(loaded.variables.is_empty());
+        assert!(loaded.variable_values.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_prompt_state_round_trip_with_variables() {
+        let dir = temp_test_dir("promptvars");
+        let saved1 = save_prompt_state_in_dir(&dir, sample_prompt_state()).unwrap();
+        assert_eq!(saved1.revision, 1);
+        let loaded = PromptState::load_from_dir(&dir).unwrap();
+        assert_eq!(loaded.variables, sample_prompt_state().variables);
+        assert_eq!(loaded.variable_values["TONE"], "Casual");
+        let saved2 = save_prompt_state_in_dir(&dir, sample_prompt_state()).unwrap();
+        assert_eq!(saved2.revision, 2);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

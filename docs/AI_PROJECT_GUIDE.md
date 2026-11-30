@@ -400,7 +400,7 @@ Frontend:
 - `extract_tab_text(tabId)` → `TabExtraction` (`extract.js`; waits up to 300ms for the page to settle)
 - If `extraction.images` is non-empty: `get_tab_images(tabId, urls)` → temp file paths (null where unavailable)
 - If `needsTabScreenshot(extraction)` or an image failed: optional `scroll_drawing_into_view(tabId, extraction.drawn[0])`, then `capture_tab_screenshot(tabId)`
-- `buildPrompt(template, language, extraction.text)`
+- `buildPrompt(template, extraction.text)` (variables applied to the system and user prompt before the page text is inserted)
 - No pictures: `query_ai_via_proxy(prompt, model, accessToken, sourceUrl)` (proxy users) or `query_ai(prompt, config, sourceUrl)` (BYO API key users)
 - With pictures (max 4): `query_ai_via_proxy_with_image(prompt, imagePaths, …)` or `query_ai_with_image(prompt, imagePaths, …)`
 
@@ -410,7 +410,7 @@ Frontend:
 
 - Chrome tab with `visible === false` (window minimized/hidden) → error "Chrome window is minimized or hidden…", window is never restored
 - `capture_tab_screenshot(tabId)` or `capture_display_screenshot(displayId)`
-- `buildPrompt(template, language)` (prompt without injected text)
+- `buildPrompt(template)` (prompt without injected text; variables still applied)
 - `query_ai_via_proxy_with_image(prompt, imagePaths: [path], model, accessToken, sourceUrl)`
 - or `query_ai_with_image(prompt, imagePaths: [path], config, sourceUrl)`
 
@@ -614,7 +614,7 @@ Single-instance file locks (`guardian.lock`, `gui.lock`, `desktop-worker.lock`) 
 - `resilience.json` — config; defaults `{enabled: true, yield_to_assessment: true, harden_process_dacl: false, macos_launch_agent_enabled: false}`. `enabled: false` is the kill switch for the whole subsystem.
 - `authorized-quit.json` / `killed-by-os.json` — timestamped markers (600 s TTL / 2 h window) that tell the guardian *why* the GUI exited. Only the quit hotkey / quit menu may authorize a quit; `restart_app` under the guardian sets only the in-memory flag so the guardian respawns and keeps supervising.
 - `session-snapshot.json` — bounded, non-sensitive UI checkpoint (schema v1: window rect, `user_hidden`, model/template/language/mode, markdown capped 64 KiB, total ≤ 256 KiB). Written atomically (tmp + flush + rename); a corrupt file is quarantined to `session-snapshot.corrupt-<ts>.json` instead of crashing restore. Auth tokens/secrets are **never** snapshotted (frontend strips them; worker WebView2 profiles don't share logins). Desktop workers **never write** the snapshot (`should_skip_snapshot_write` gates `save_snapshot_with_window`/`update_window_state_in_snapshot`) — a full-screen worker once poisoned the shared rect (~1920×1051), making every later worker "restore" full-screen; restore also clamps oversized rects to the target monitor (`clamp_rect_to_monitors`).
-- `prompt-state.json` — shared prompt state (selected template ID, custom prompt definitions, built-in overrides; backend-assigned monotonic `revision`, 512 KiB cap). Prompts otherwise live in per-profile WebView `localStorage`, which the worker's isolated `WebView2_DeskWorker` profile cannot see; `src/services/promptStateSync.ts` keeps `localStorage` and this file in sync both ways (1 s poll; push on local change, pull on revision change; last-writer-wins). Unlike the session snapshot, desktop workers **may** write it.
+- `prompt-state.json` — shared prompt state (selected template ID, custom prompt definitions, built-in overrides, prompt `variables` and sparse `variableValues`; backend-assigned monotonic `revision`, 512 KiB cap). Prompts otherwise live in per-profile WebView `localStorage`, which the worker's isolated `WebView2_DeskWorker` profile cannot see; `src/services/promptStateSync.ts` keeps `localStorage` and this file in sync both ways (1 s poll; push on local change, pull on revision change; last-writer-wins). Unlike the session snapshot, desktop workers **may** write it.
 - `resilience.log` — append-only diagnostic log, rotated at 1 MiB to `resilience.log.1`. This is the primary evidence source for all kiosk debugging (see Diagnostics).
 
 `GuardianPolicy::decide` respawn rules: authorized quit → exit cleanly; healthy long run → fast respawn (500 ms) and counter reset; `killed-by-os` or repeated <2 s deaths → 30 s "lockdown probe" respawns instead of a hot loop; otherwise exponential backoff (1/2/4/8/16 s) and stand-down after repeated instant deaths. Probing matters: during a lockdown each probe GUI immediately re-yields (macOS) or is a desktop worker (Windows), so there is no visible churn.
@@ -1599,7 +1599,7 @@ The live transcription flow uses the Verbal Interview template via `getConversat
 
 ### Document Placeholders
 
-Users can upload documents (resume, cover letter, etc.) and assign `{PLACEHOLDER}` names. When a placeholder like `{MY_RESUME}` appears in any prompt (built-in or custom), it is automatically replaced with the extracted document text before the prompt is sent to AI. Document placeholders use the same `{NAME}` syntax as built-in placeholders (`{CONTENT}`, `{LANGUAGE}`, etc.), but reserved names are blocked during validation.
+Users can upload documents (resume, cover letter, etc.) and assign `{PLACEHOLDER}` names. When a placeholder like `{MY_RESUME}` appears in any prompt (built-in or custom), it is automatically replaced with the extracted document text before the prompt is sent to AI. Document placeholders use the same `{NAME}` syntax as built-in placeholders (`{CONTENT}`, `{PROBLEM}`) and as prompt variables (`{LANGUAGE}`, `{TONE}`, ... see "Prompt Variables"). Variables and documents share **one namespace**: a document cannot take a variable's name (so not `LANGUAGE`), a variable cannot take a document's name, and `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE` are reserved for both.
 
 #### How it works
 
@@ -1658,13 +1658,48 @@ zip = "2"
 quick-xml = "0.36"
 ```
 
-### Programming Languages
+### Prompt Variables
 
-The app supports a `{LANGUAGE}` placeholder in prompt templates. Available languages (defined in `ProgrammingLanguage` enum in `src/services/prompts.ts`):
+User-defined `{NAME}` placeholders with a dropdown of values. They replace the old Programming Language selector. Pure data rules live in `src/services/variables.ts`; the editor is the Variables screen in the prompt tab.
 
-- Java, Python, JavaScript, C++, Swift, Go, PHP, Ruby, SQL
+#### Prompt tab
 
-The dropdown in `PromptListView.tsx` renders `<option>` tags for each language.
+- A **Variables** button sits next to **Upload Docs**.
+- A read-only summary line shows the effective values, e.g. `LANGUAGE: Python · TONE: Formal`: the first 3 variables, then `+N more`.
+- There is no Programming Language dropdown and no "Supports language selection" checkbox in the custom prompt editor any more.
+- Custom prompts still carry a legacy `supportsLanguage: false` field. TypeScript keeps writing it because the Rust `CustomPromptEntry.supports_language` is a required field; it has no behavior.
+
+#### Variables screen rules
+
+- Max **10 variables**, **1-10 values** each; a value is trimmed, non-empty, unique within its variable, at most **60** characters.
+- Names match `^[A-Z][A-Z0-9_]*$` after normalization (`toPlaceholderKey`: trim, uppercase, whitespace to `_`, drop other characters).
+- `LANGUAGE` is seeded with Java, Python, JavaScript, C++, Swift, Go, PHP, Ruby, SQL (`DEFAULT_LANGUAGES`); its values are editable, it cannot be deleted and its name is read-only.
+- Other variables: the name can be edited only while creating; afterwards it is fixed.
+- Deleting a variable asks for confirmation and lists the prompts that use it; prompts are never rewritten (an unknown `{NAME}` simply stays literal).
+- Reserved names `CONTENT`, `PROBLEM`, `INTERVIEW_LANGUAGE`; one shared namespace with document placeholders (see above).
+- A **Current value** dropdown per variable is applied on Save.
+
+#### Storage and chosen values
+
+- localStorage keys: `prompt_variables` (`PromptVariable[]`) and `prompt_variable_values` (`Record<string,string>`).
+- `ensureSeeded()` creates the seed once (`getVariables()` returns `[]` before that). A real legacy `language` localStorage value is migrated into the chosen values.
+- Chosen values are **sparse**: only explicit picks are stored. Effective value is `chosen ?? values[0]`; a chosen value no longer in `values` falls back to `values[0]` (and `saveVariables` prunes it).
+
+#### Substitution
+
+- `buildPrompt(template, content?)` and `getConversationPrompts()` apply variables to the **system prompt and user template only, before the page text is inserted**. Page text is never substituted.
+- Uses a function replacer and a single pass; an unknown `{NAME}` stays literal.
+
+#### Sync with the desktop worker
+
+- `prompt-state.json` carries `variables` and `variableValues` next to the existing prompt data. Rust `PromptState` has `variables: Vec<PromptVariableEntry>` and `variable_values: BTreeMap<String,String>`, both `#[serde(default)]`, so older files without them still load; the schema version stays 1.
+- Applying a remote bundle: non-empty `variables` replace the local definitions (`saveVariables`); chosen values merge per key with `mergeChosenValues(local, remote, variables)`: remote keys win, local keys absent from the remote are kept, unknown or no-longer-valid values are pruned, so an empty remote map never wipes local choices. A remote bundle without `variables` leaves local variables untouched. `ensureSeeded()` runs before the first local bundle is collected.
+- `isEmptyBundle()` (exported from `promptStateSync.ts`) treats a bundle whose only variable data is the untouched seeded `LANGUAGE` (exact 9 default languages) with no chosen values as empty. Why: a fresh worker profile always has the seeded `LANGUAGE`; if that counted as prompt data, the worker would seed an empty shared file and the main window would then pull `customPrompts: []` and lose its prompts.
+- `App.tsx` bumps `variablesVersion` on a Variables save, on session restore and on every remote change, so the summary line and code-highlight language refresh.
+
+#### Session snapshot
+
+`programming_language` in the session snapshot now stores the lowercased code language (the effective `LANGUAGE` value). Restore matches the `LANGUAGE` values case-insensitively and stores the match as the chosen value.
 
 ### UI/UX Features
 

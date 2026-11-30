@@ -1,6 +1,16 @@
 import { invoke } from '@tauri-apps/api/core';
 import { PromptTemplate, normalizeTemplateId } from './prompts';
 import type { CustomPrompt } from './prompts';
+import {
+  DEFAULT_LANGUAGES,
+  ensureSeeded,
+  getChosenValues,
+  getVariables,
+  mergeChosenValues,
+  saveVariables,
+  setChosenValue,
+  type PromptVariable,
+} from './variables';
 
 /**
  * Cross-process prompt synchronization.
@@ -30,6 +40,8 @@ export interface PromptBundle {
   selectedTemplateId: string | null;
   customPrompts: CustomPrompt[];
   builtinOverrides: Record<string, BuiltinPromptOverride>;
+  variables: PromptVariable[];
+  variableValues: Record<string, string>;
 }
 
 interface SharedPromptState extends PromptBundle {
@@ -41,7 +53,8 @@ interface SharedPromptState extends PromptBundle {
 const SELECTED_KEY = 'prompt_template';
 const CUSTOM_PROMPTS_KEY = 'custom_prompts';
 
-function collectLocalPromptBundle(): PromptBundle {
+export function collectLocalPromptBundle(): PromptBundle {
+  ensureSeeded();
   let customPrompts: CustomPrompt[] = [];
   try {
     const parsed = JSON.parse(localStorage.getItem(CUSTOM_PROMPTS_KEY) || '[]');
@@ -65,10 +78,13 @@ function collectLocalPromptBundle(): PromptBundle {
     selectedTemplateId: localStorage.getItem(SELECTED_KEY),
     customPrompts,
     builtinOverrides,
+    variables: getVariables(),
+    variableValues: getChosenValues(),
   };
 }
 
-function applySharedPromptBundle(bundle: PromptBundle): void {
+export function applySharedPromptBundle(bundle: PromptBundle): void {
+  applyVariablesFromBundle(bundle);
   localStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(bundle.customPrompts ?? []));
   if (bundle.selectedTemplateId) {
     localStorage.setItem(SELECTED_KEY, normalizeTemplateId(bundle.selectedTemplateId));
@@ -90,11 +106,45 @@ function applySharedPromptBundle(bundle: PromptBundle): void {
   }
 }
 
-function isEmptyBundle(bundle: PromptBundle): boolean {
+function applyVariablesFromBundle(bundle: PromptBundle): void {
+  // Seed first so an unseeded profile has definitions to merge against
+  // (otherwise the merge would prune every local choice).
+  ensureSeeded();
+  const localChosen = getChosenValues();
+  if (bundle.variables && bundle.variables.length > 0) {
+    saveVariables(bundle.variables);
+  }
+  // Remote keys win; keys absent from the remote map keep the local choice.
+  const merged = mergeChosenValues(localChosen, bundle.variableValues, getVariables());
+  for (const [name, value] of Object.entries(merged)) {
+    setChosenValue(name, value);
+  }
+}
+
+/** True when the variable definitions are exactly the untouched seed. */
+function isSeedVariables(variables: PromptVariable[]): boolean {
+  if (variables.length === 0) return true;
+  if (variables.length !== 1) return false;
+  const [v] = variables;
+  return (
+    v.name === 'LANGUAGE' &&
+    v.values.length === DEFAULT_LANGUAGES.length &&
+    v.values.every((x, i) => x === DEFAULT_LANGUAGES[i])
+  );
+}
+
+/**
+ * A bundle with no real prompt data. The untouched seeded LANGUAGE variable
+ * does not count: a fresh worker profile would otherwise seed an empty
+ * shared file and the main window would pull `customPrompts: []`.
+ */
+export function isEmptyBundle(bundle: PromptBundle): boolean {
   return (
     !bundle.selectedTemplateId &&
     bundle.customPrompts.length === 0 &&
-    Object.keys(bundle.builtinOverrides).length === 0
+    Object.keys(bundle.builtinOverrides).length === 0 &&
+    isSeedVariables(bundle.variables ?? []) &&
+    Object.keys(bundle.variableValues ?? {}).length === 0
   );
 }
 
@@ -103,6 +153,8 @@ function bundleOf(state: SharedPromptState): PromptBundle {
     selectedTemplateId: state.selectedTemplateId ?? null,
     customPrompts: state.customPrompts ?? [],
     builtinOverrides: state.builtinOverrides ?? {},
+    variables: state.variables ?? [],
+    variableValues: state.variableValues ?? {},
   };
 }
 
@@ -126,6 +178,8 @@ export function startPromptStateSync(
         selectedTemplateId: bundle.selectedTemplateId,
         customPrompts: bundle.customPrompts,
         builtinOverrides: bundle.builtinOverrides,
+        variables: bundle.variables,
+        variableValues: bundle.variableValues,
       },
     });
     knownRevision = saved.revision;
