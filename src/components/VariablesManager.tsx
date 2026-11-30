@@ -3,7 +3,6 @@ import {
   PromptVariable,
   MAX_VARIABLES,
   MAX_VALUES,
-  MAX_VALUE_LENGTH,
   getVariables,
   getChosenValues,
   saveVariables,
@@ -11,7 +10,9 @@ import {
   validateVariables,
   toPlaceholderKey,
 } from '../services/variables';
+import { addValueToDraft, removeValueFromDraft, renameValueInDraft } from '../services/variableDraft';
 import { findPromptsUsingVariable } from '../services/prompts';
+import ValueDropdown from './ValueDropdown';
 import './VariablesManager.css';
 
 interface VariablesManagerProps {
@@ -57,29 +58,32 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
     setVariables((prev) => prev.map((v, i) => (i === index ? { ...v, ...updates } : v)));
   };
 
-  const updateValue = (vi: number, valueIndex: number, text: string) => {
+  // Dropdown handlers: the pure rules live in variableDraft; they return the error text to show inline.
+  const addValue = (vi: number, text: string): string | null => {
     const v = variables[vi];
-    // Keep an explicit pick attached to the value being renamed.
-    const pick = v.pick === v.values[valueIndex] ? text : v.pick;
-    update(vi, { values: v.values.map((x, i) => (i === valueIndex ? text : x)), pick });
+    const result = addValueToDraft(v.values, v.pick, text);
+    if ('error' in result) return result.error;
+    update(vi, result);
+    return null;
   };
 
-  const addValue = (vi: number) => {
+  const renameValue = (vi: number, valueIndex: number, text: string): string | null => {
     const v = variables[vi];
-    if (v.values.length >= MAX_VALUES) return;
-    update(vi, { values: [...v.values, ''] });
+    const result = renameValueInDraft(v.values, v.pick, valueIndex, text);
+    if ('error' in result) return result.error;
+    update(vi, result);
+    return null;
   };
 
   const removeValue = (vi: number, valueIndex: number) => {
     const v = variables[vi];
-    const pick = v.pick === v.values[valueIndex] ? null : v.pick;
-    update(vi, { values: v.values.filter((_, i) => i !== valueIndex), pick });
+    update(vi, removeValueFromDraft(v.values, v.pick, valueIndex));
   };
 
   const addVariable = () => {
     if (variables.length >= MAX_VARIABLES) return;
     setSaveError('');
-    setVariables((prev) => [...prev, { name: '', values: [''], isNew: true, pick: null }]);
+    setVariables((prev) => [...prev, { name: '', values: [], isNew: true, pick: null }]);
   };
 
   const confirmDelete = () => {
@@ -132,82 +136,54 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
             const options = [...new Set(v.values.filter((x) => x.trim() !== ''))];
             const effective = v.pick !== null && options.includes(v.pick) ? v.pick : (options[0] ?? '');
             return (
-              <div className="vars-card" key={vi}>
-                <div className="vars-card-header">
+              <div className="vars-row" key={vi}>
+                <div className="vars-name-box">
                   <span className="vars-brace">{'{'}</span>
                   <input
                     type="text"
                     className="vars-name"
-                    placeholder="VARIABLE_NAME"
+                    placeholder="NAME"
                     value={v.name}
                     readOnly={!canRename}
+                    autoFocus={v.isNew && v.name === ''}
                     onChange={(e) => update(vi, { name: e.target.value })}
-                    aria-label="Variable name"
+                    aria-label="Placeholder name"
                   />
                   <span className="vars-brace">{'}'}</span>
-                  {!locked && (
-                    <button
-                      className="vars-delete"
-                      onClick={() => setPendingDelete(vi)}
-                      title="Delete variable"
-                      aria-label="Delete variable"
-                    >
-                      &times;
-                    </button>
-                  )}
                 </div>
 
-                <label className="vars-current">
-                  <span>Current value</span>
-                  <select
-                    value={options.includes(effective) ? effective : ''}
-                    onChange={(e) => update(vi, { pick: e.target.value })}
-                  >
-                    {options.length === 0 && <option value="">(no values)</option>}
-                    {options.map((x) => (
-                      <option key={x} value={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
+                <ValueDropdown
+                  values={v.values}
+                  current={effective}
+                  maxValues={MAX_VALUES}
+                  onSelect={(value) => update(vi, { pick: value })}
+                  onAdd={(text) => addValue(vi, text)}
+                  onRename={(valueIndex, text) => renameValue(vi, valueIndex, text)}
+                  onRemove={(valueIndex) => removeValue(vi, valueIndex)}
+                />
 
-                <div className="vars-values">
-                  {v.values.map((val, i) => (
-                    <div className="vars-value-row" key={i}>
-                      <input
-                        type="text"
-                        className="vars-value"
-                        placeholder="Value"
-                        value={val}
-                        onChange={(e) => updateValue(vi, i, e.target.value)}
-                        maxLength={MAX_VALUE_LENGTH + 20}
-                        aria-label={`Value ${i + 1}`}
-                      />
-                      <button
-                        className="vars-value-remove"
-                        onClick={() => removeValue(vi, i)}
-                        title="Remove value"
-                        aria-label={`Remove value ${i + 1}`}
-                      >
-                        &times;
-                      </button>
-                    </div>
-                  ))}
+                {locked ? (
+                  <span className="vars-delete-spacer" aria-hidden="true" />
+                ) : (
                   <button
-                    className="vars-add-value"
-                    onClick={() => addValue(vi)}
-                    disabled={v.values.length >= MAX_VALUES}
+                    className="vars-delete"
+                    onClick={() => setPendingDelete(vi)}
+                    title="Delete variable"
+                    aria-label="Delete variable"
                   >
-                    + Add value ({v.values.length}/{MAX_VALUES})
+                    🗑
                   </button>
-                </div>
+                )}
               </div>
             );
           })}
         </div>
 
-        <button className="vars-add-variable" onClick={addVariable} disabled={variables.length >= MAX_VARIABLES}>
-          + Add variable ({variables.length}/{MAX_VARIABLES})
-        </button>
+        {variables.length < MAX_VARIABLES && (
+          <button className="vars-add-variable" onClick={addVariable}>
+            + Add variable
+          </button>
+        )}
 
         {saveError && <div className="vars-error">{saveError}</div>}
 

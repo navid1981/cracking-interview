@@ -1,0 +1,132 @@
+.vd-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.vd-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.vd-trigger:hover,
+.vd-trigger.open,
+.vd-trigger:focus-visible {
+  outline: none;
+  border-color: #4285F4;
+}
+.vd-trigger-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vd-trigger-text.empty { color: var(--text-secondary); }
+.vd-arrow {
+  font-size: 9px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.vd-popover {
+  position: fixed;
+  z-index: 10002;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.vd-option {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+.vd-option:hover { background: var(--surface-alt); }
+.vd-option.current { background: var(--surface-alt); }
+
+.vd-option-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.vd-check {
+  width: 12px;
+  color: #4285F4;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.vd-option-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vd-icon {
+  background: none;
+  border: none;
+  padding: 4px 6px;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.vd-icon:hover { color: #4285F4; }
+.vd-icon.vd-remove:hover { color: #f44336; }
+
+.vd-add {
+  width: 100%;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+  margin-top: 2px;
+  padding: 8px;
+  font-size: 13px;
+  color: #4285F4;
+  cursor: pointer;
+  text-align: left;
+}
+.vd-add:hover { background: var(--surface-alt); }
+
+.vd-option.editing { padding: 2px; }
+.vd-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #4285F4;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 13px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+.vd-input:focus { outline: none; }
+
+.vd-error {
+  color: #f44336;
+  font-size: 12px;
+  padding: 4px 8px 6px;
+}

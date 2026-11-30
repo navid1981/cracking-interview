@@ -1,0 +1,219 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import './ValueDropdown.css';
+
+interface ValueDropdownProps {
+  values: string[];
+  /** The value shown on the trigger (the variable's current value); '' when there are no values. */
+  current: string;
+  maxValues: number;
+  onSelect: (value: string) => void;
+  /** Return an error message to keep the input open, or null when the edit was accepted. */
+  onAdd: (text: string) => string | null;
+  onRename: (index: number, text: string) => string | null;
+  onRemove: (index: number) => void;
+}
+
+type Editing = { kind: 'add' } | { kind: 'rename'; index: number } | null;
+
+interface PopoverStyle {
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+  openUp: boolean;
+}
+
+/**
+ * Value dropdown for a variable: the trigger shows the current value; the open list shows every value
+ * (current one ticked) with ✎ rename / ✕ remove per value and a "+ Add value" row at the end.
+ * The popover is position: fixed so the dialog's scrolling container never clips it.
+ */
+export default function ValueDropdown({ values, current, maxValues, onSelect, onAdd, onRename, onRemove }: ValueDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [style, setStyle] = useState<PopoverStyle | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const close = () => {
+    setOpen(false);
+    setEditing(null);
+    setError('');
+  };
+
+  // Position the popover from the trigger, flipping upwards when there is more room above.
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    const openUp = below < 180 && above > below;
+    const maxHeight = Math.max(120, Math.min(280, openUp ? above : below));
+    setStyle({
+      top: openUp ? rect.top - 4 : rect.bottom + 4,
+      left: rect.left,
+      width: rect.width,
+      maxHeight,
+      openUp,
+    });
+  }, [open, values.length]);
+
+  // Outside click, resize and scroll close the popover (a fixed popover would detach otherwise).
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (wrapRef.current?.contains(t)) return;
+      if ((t as HTMLElement).closest?.('.vd-popover')) return;
+      close();
+    };
+    const onViewportChange = (e: Event) => {
+      if ((e.target as HTMLElement | null)?.closest?.('.vd-popover')) return; // scrolling the list itself
+      close();
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+    };
+  }, [open]);
+
+  // Escape: cancel an inline edit first, then close the popover — and stop there, so the dialog
+  // underneath doesn't also close. Capture phase on window runs before the dialog's own handler.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (editing) {
+        setEditing(null);
+        setError('');
+      } else {
+        close();
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open, editing]);
+
+  const startAdd = () => {
+    setEditing({ kind: 'add' });
+    setText('');
+    setError('');
+  };
+
+  const startRename = (index: number) => {
+    setEditing({ kind: 'rename', index });
+    setText(values[index]);
+    setError('');
+  };
+
+  const commit = () => {
+    if (!editing) return;
+    const message = editing.kind === 'add' ? onAdd(text) : onRename(editing.index, text);
+    if (message) {
+      setError(message);
+      return;
+    }
+    setEditing(null);
+    setError('');
+  };
+
+  const editInput = (
+    <input
+      type="text"
+      className="vd-input"
+      autoFocus
+      value={text}
+      placeholder={editing?.kind === 'add' ? 'New value' : 'Value'}
+      aria-label={editing?.kind === 'add' ? 'New value' : 'Rename value'}
+      onChange={(e) => {
+        setText(e.target.value);
+        setError('');
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        }
+      }}
+    />
+  );
+
+  return (
+    <div className="vd-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        ref={triggerRef}
+        className={`vd-trigger ${open ? 'open' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <span className={`vd-trigger-text ${current ? '' : 'empty'}`}>{current || 'Add value'}</span>
+        <span className="vd-arrow" aria-hidden="true">▼</span>
+      </button>
+
+      {open && style && (
+        <div
+          className="vd-popover"
+          role="listbox"
+          style={{
+            top: style.openUp ? undefined : style.top,
+            bottom: style.openUp ? window.innerHeight - style.top : undefined,
+            left: style.left,
+            width: style.width,
+            maxHeight: style.maxHeight,
+          }}
+        >
+          {values.map((v, i) =>
+            editing?.kind === 'rename' && editing.index === i ? (
+              <div className="vd-option editing" key={i}>{editInput}</div>
+            ) : (
+              <div className={`vd-option ${v === current ? 'current' : ''}`} key={i}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={v === current}
+                  className="vd-option-main"
+                  onClick={() => {
+                    onSelect(v);
+                    close();
+                    triggerRef.current?.focus();
+                  }}
+                >
+                  <span className="vd-check" aria-hidden="true">{v === current ? '✓' : ''}</span>
+                  <span className="vd-option-text">{v}</span>
+                </button>
+                <button type="button" className="vd-icon" title="Rename value" aria-label={`Rename ${v}`} onClick={() => startRename(i)}>
+                  ✎
+                </button>
+                <button type="button" className="vd-icon vd-remove" title="Remove value" aria-label={`Remove ${v}`} onClick={() => onRemove(i)}>
+                  ✕
+                </button>
+              </div>
+            ),
+          )}
+
+          {values.length < maxValues &&
+            (editing?.kind === 'add' ? (
+              <div className="vd-option editing">{editInput}</div>
+            ) : (
+              <button type="button" className="vd-add" onClick={startAdd}>
+                + Add value
+              </button>
+            ))}
+
+          {error && <div className="vd-error">{error}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
