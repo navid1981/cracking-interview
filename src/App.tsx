@@ -19,6 +19,7 @@ import { useKeyboardInputMode } from './hooks/useKeyboardInputMode';
 import { scheduleSessionSnapshot, fetchRestoredSessionSnapshot } from './services/recoveryState';
 import { startPromptStateSync } from './services/promptStateSync';
 import AppSettingsTab from './components/settings/AppSettingsTab';
+import AccountSettingsTab from './components/settings/AccountSettingsTab';
 import HotkeysSettingsTab from './components/settings/HotkeysSettingsTab';
 import HotkeyKeys from './components/HotkeyKeys';
 import ModeHelp from './components/ModeHelp';
@@ -2420,6 +2421,21 @@ function App() {
 
   // ========== MAIN APP (LOGGED IN) ==========
   // Pro users include 'active' and 'cancelling' (still have access until period end)
+  const handleManageSubscription = async () => {
+    if (!subscription?.stripe_customer_id) return;
+    try {
+      setMessage('Opening billing portal...');
+      const portalUrl = await invoke<string>('create_billing_portal_session', {
+        customerId: subscription.stripe_customer_id
+      });
+      // Open in external browser
+      await invoke('open_external_url', { url: portalUrl });
+      setMessage('✅ Billing portal opened in browser');
+    } catch (e) {
+      setMessage(`❌ Failed to open billing portal: ${e}`);
+    }
+  };
+
   const isPaidUser = subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling';
   const audioLockedForFree = !!selectedTab && isAudio(selectedTab) && !isPaidUser;
   const freeCallLimit = modelConfig?.free_call_limit;
@@ -2949,139 +2965,22 @@ function App() {
             
             <div className="modal-body">
               {settingsTab === 'account' && (
-                <>
-                  <div className="account-section">
-                    <div className="account-info">
-                      <div className="account-avatar">
-                        {authUser?.email?.charAt(0).toUpperCase() || '?'}
-                      </div>
-                      <div className="account-details">
-                        <div className="account-email">{authUser?.email}</div>
-                        <div className="account-tier">
-                          {isPaidUser ? (
-                            <span className="tier-badge pro">✨ Pro Subscriber</span>
-                          ) : (
-                            <span className="tier-badge free">🎁 Free Tier</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label>AI Calls {isPaidUser ? 'This Month' : '(Lifetime)'}:</label>
-                    <div className="usage-bar-container">
-                      {(() => {
-                        const pct = isPaidUser && usageStats
-                          ? Math.min(100, (usageStats.requests_used / usageStats.requests_limit) * 100)
-                          : freeCallLimit ? Math.min(100, (freeCallsUsed / freeCallLimit) * 100) : 0;
-                        const barColor = pct < 50
-                          ? `linear-gradient(90deg, #4caf50, #66bb6a)`
-                          : pct < 80
-                            ? `linear-gradient(90deg, #66bb6a, #ffc107)`
-                            : `linear-gradient(90deg, #ff9800, #f44336)`;
-                        return (
-                          <div
-                            className="usage-bar"
-                            style={{ width: `${pct}%`, background: barColor }}
-                          />
-                        );
-                      })()}
-                    </div>
-                    <div className="usage-text">
-                      {isPaidUser ? (
-                        <>
-                          <span>{usageStats?.requests_used || 0} / {proRequestLimitLabel} requests</span>
-                          <span className="usage-reset">Resets {usageStats?.period_end?.toLocaleDateString()}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>{freeCallsUsed} / {freeCallLimitLabel} lifetime free calls used</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {isPaidUser && usageStats && (
-                    <div className="form-group">
-                      <label>Live Audio Listening This Month:</label>
-                      <div className="usage-bar-container">
-                        {(() => {
-                          const pct = Math.min(100, (usageStats.audio_seconds_used / usageStats.audio_seconds_limit) * 100);
-                          const barColor = pct < 50
-                            ? `linear-gradient(90deg, #4caf50, #66bb6a)`
-                            : pct < 80
-                              ? `linear-gradient(90deg, #66bb6a, #ffc107)`
-                              : `linear-gradient(90deg, #ff9800, #f44336)`;
-                          return (
-                            <div
-                              className="usage-bar"
-                              style={{ width: `${pct}%`, background: barColor }}
-                            />
-                          );
-                        })()}
-                      </div>
-                      <div className="usage-text">
-                        <span>{(usageStats.audio_seconds_used / 3600).toFixed(1)} / {usageStats.audio_seconds_limit / 3600} hours</span>
-                        <span className="usage-reset">Resets {usageStats.period_end?.toLocaleDateString()}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {!isPaidUser && (
-                    <div className="upgrade-section">
-                      <h4>🚀 Upgrade to Pro</h4>
-                      <ul className="upgrade-benefits">
-                        <li>✓ Stealth mode: hidden hotkeys and hidden window</li>
-                        <li>✓ {proRequestLimitLabel} AI requests per month</li>
-                        <li>✓ {proAudioHoursLabel} hours live audio listening per month</li>
-                        {proModelNames && <li>✓ {proModelNames}</li>}
-                        <li>✓ Audio input with transcription</li>
-                      </ul>
-                      <button 
-                        className="action-btn primary upgrade-btn"
-                        onClick={handleSubscribe}
-                        disabled={isSubscribing}
-                      >
-                        {isSubscribing ? '⏳ Loading...' : '💳 Subscribe to Pro'}
-                      </button>
-                    </div>
-                  )}
-
-                  {isPaidUser && subscription?.stripe_customer_id && (
-                    <div className="manage-subscription">
-                      <button 
-                        className="action-btn secondary"
-                        style={{ width: '100%' }}
-                        onClick={async () => {
-                          try {
-                            setMessage('Opening billing portal...');
-                            const portalUrl = await invoke<string>('create_billing_portal_session', {
-                              customerId: subscription.stripe_customer_id
-                            });
-                            // Open in external browser
-                            await invoke('open_external_url', { url: portalUrl });
-                            setMessage('✅ Billing portal opened in browser');
-                          } catch (e) {
-                            setMessage(`❌ Failed to open billing portal: ${e}`);
-                          }
-                        }}
-                      >
-                        📋 Manage Subscription
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="sign-out-section">
-                    <button 
-                      className="action-btn secondary"
-                      onClick={handleSignOut}
-                      style={{ width: '100%', marginTop: '20px' }}
-                    >
-                      🚪 Sign Out
-                    </button>
-                  </div>
-                </>
+                <AccountSettingsTab
+                  email={authUser?.email}
+                  isPaidUser={isPaidUser}
+                  usageStats={usageStats}
+                  freeCallsUsed={freeCallsUsed}
+                  freeCallLimit={freeCallLimit}
+                  freeCallLimitLabel={freeCallLimitLabel}
+                  proRequestLimitLabel={proRequestLimitLabel}
+                  proAudioHoursLabel={proAudioHoursLabel}
+                  proModelNames={proModelNames}
+                  hasStripeCustomer={!!subscription?.stripe_customer_id}
+                  isSubscribing={isSubscribing}
+                  onSubscribe={handleSubscribe}
+                  onManageSubscription={handleManageSubscription}
+                  onSignOut={handleSignOut}
+                />
               )}
 
               {settingsTab === 'models' && (
