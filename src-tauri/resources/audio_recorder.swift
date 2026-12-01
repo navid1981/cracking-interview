@@ -20,7 +20,7 @@ import CoreGraphics
 //   cracking_interview_audio_recorder --warm --out /path/to/file.wav --timeout 180
 //
 //   # Stream mode (output raw PCM to stdout for Deepgram)
-//   cracking_interview_audio_recorder --stream-pcm --out /tmp/unused.wav --timeout 300
+//   cracking_interview_audio_recorder --stream-pcm --out /tmp/unused.wav --timeout 5460   (timeout = live session length + 60 s)
 //
 //   # Legacy mode (start immediately)
 //   cracking_interview_audio_recorder --out /path/to/file.wav --timeout 180

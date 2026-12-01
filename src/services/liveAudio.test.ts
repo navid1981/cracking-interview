@@ -13,3 +13,15 @@ describe('maxSessionSecsArg', () => {
     expect(maxSessionSecsArg(-5)).toBeNull();
   });
 });
+
+import { claimFinish } from './liveAudio';
+
+describe('claimFinish', () => {
+  it('only_the_first_finish_of_a_session_runs', () => {
+    const state = { finishing: false };
+    expect(claimFinish(state)).toBe(true);
+    expect(claimFinish(state)).toBe(false);
+    state.finishing = false; // a new session started
+    expect(claimFinish(state)).toBe(true);
+  });
+});

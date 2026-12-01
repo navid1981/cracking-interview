@@ -959,9 +959,9 @@ New module handling the Deepgram WebSocket session and audio streaming. Key comp
   3. Spawns a native thread for audio capture, connected via `tokio::sync::mpsc::channel`
   4. Forwards audio chunks to Deepgram as binary WebSocket messages
   5. Parses Deepgram JSON responses (`Results` with `channel.alternatives[0].transcript`, `is_final`, and `UtteranceEnd` events)
-  6. A session that ends without the user pressing Stop (audio capture ended, Deepgram closed) returns `unexpected_end_error` → `live_transcript_error` ("Live listening stopped unexpectedly…"). The app then finishes the session itself: `stopLiveTranscription({ nativeAlreadyStopped: true })` (timers off, audio usage logged, unsent transcript sent to the AI) and shows the error.
+  6. A session that ends without the user pressing Stop (audio capture ended, Deepgram closed) returns `unexpected_end_error` → `live_transcript_error` ("Live listening stopped unexpectedly…"). Each session has its own stop flag and generation (`SessionRegistry`): an older session that ends late (Stop then Listen again quickly) is not "current", so it can't report an error for, or clear `TRANSCRIPTION_ACTIVE` of, the new session. The app then finishes the session itself: `stopLiveTranscription({ nativeAlreadyStopped: true })` (timers off, audio usage logged, unsent transcript sent to the AI) and shows the error. Only the first finish of a session runs (`claimFinish`, `finishStateRef`, reset on start), so a Stop racing the native error doesn't log usage twice; a Stop that gets "No active transcription session" finishes normally.
   7. Emits Tauri events: `live_transcript`, `live_transcript_utterance_end`, `live_transcript_error`, and `live_transcript_status` (`"connected"` after the handshake; the frontend does not currently listen for it)
-  7. On stop: sends `{"type":"CloseStream"}` to Deepgram
+  8. On stop: sends `{"type":"CloseStream"}` to Deepgram
 
 **Deepgram URL format:**
 ```

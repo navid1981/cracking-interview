@@ -6,3 +6,13 @@ export function maxSessionSecsArg(effectiveMaxSeconds: number): number | null {
   if (!Number.isFinite(effectiveMaxSeconds) || effectiveMaxSeconds <= 0) return null;
   return Math.ceil(effectiveMaxSeconds);
 }
+
+/**
+ * Lets only the first finish of a live session run (the user's Stop and a native
+ * "stopped unexpectedly" can race). Reset `finishing` when a new session starts.
+ */
+export function claimFinish(state: { finishing: boolean }): boolean {
+  if (state.finishing) return false;
+  state.finishing = true;
+  return true;
+}

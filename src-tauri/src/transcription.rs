@@ -14,8 +14,39 @@ use tokio_tungstenite::tungstenite::Message;
 
 lazy_static! {
     static ref TRANSCRIPTION_ACTIVE: AtomicBool = AtomicBool::new(false);
-    static ref STOP_SIGNAL: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
+    static ref SESSIONS: SessionRegistry = SessionRegistry::default();
     static ref FINAL_TRANSCRIPT: Mutex<String> = Mutex::new(String::new());
+}
+
+/// One stop flag per live session plus a generation counter. A session that ends late (after
+/// the user pressed Stop and started a new one) keeps its own stopped flag and is no longer
+/// "current", so it can't report an error for, or clear the state of, the new session.
+#[derive(Default)]
+pub struct SessionRegistry {
+    inner: Mutex<(u64, Option<Arc<AtomicBool>>)>,
+}
+
+impl SessionRegistry {
+    /// Start a new session: returns its generation and its own stop flag.
+    pub fn begin(&self) -> (u64, Arc<AtomicBool>) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.0 += 1;
+        let flag = Arc::new(AtomicBool::new(false));
+        g.1 = Some(flag.clone());
+        (g.0, flag)
+    }
+
+    /// Signal the current session to stop.
+    pub fn stop_current(&self) {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(flag) = &g.1 {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn is_current(&self, generation: u64) -> bool {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).0 == generation
+    }
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -84,20 +115,24 @@ pub async fn start_live_transcription(
     }
 
     TRANSCRIPTION_ACTIVE.store(true, Ordering::Relaxed);
-    STOP_SIGNAL.store(false, Ordering::Relaxed);
+    let (generation, stop_signal) = SESSIONS.begin();
 
     if let Ok(mut t) = FINAL_TRANSCRIPT.lock() {
         t.clear();
     }
 
-    let stop_signal = STOP_SIGNAL.clone();
-
     tokio::spawn(async move {
-        if let Err(e) = run_transcription_session(app_handle.clone(), deepgram_key, model, language, max_session_secs, stop_signal).await {
-            println!("[Transcription] Session error: {}", e);
-            let _ = app_handle.emit("live_transcript_error", e.clone());
+        let result = run_transcription_session(app_handle.clone(), deepgram_key, model, language, max_session_secs, stop_signal).await;
+        // A late-ending older session must not report errors for, or reset, the current one.
+        if SESSIONS.is_current(generation) {
+            if let Err(e) = result {
+                println!("[Transcription] Session error: {}", e);
+                let _ = app_handle.emit("live_transcript_error", e.clone());
+            }
+            TRANSCRIPTION_ACTIVE.store(false, Ordering::Relaxed);
+        } else if let Err(e) = result {
+            println!("[Transcription] Earlier session ended after a newer one started: {}", e);
         }
-        TRANSCRIPTION_ACTIVE.store(false, Ordering::Relaxed);
         println!("[Transcription] Session ended");
     });
 
@@ -109,7 +144,7 @@ pub fn stop_live_transcription() -> Result<String, String> {
         return Err("No active transcription session".to_string());
     }
 
-    STOP_SIGNAL.store(true, Ordering::Relaxed);
+    SESSIONS.stop_current();
 
     // Give the async task a moment to finalize
     std::thread::sleep(std::time::Duration::from_millis(300));
@@ -539,6 +574,29 @@ mod tests {
         assert_eq!(recorder_timeout_secs(None), DEFAULT_RECORDER_TIMEOUT_SECS);
         assert_eq!(recorder_timeout_secs(Some(0)), DEFAULT_RECORDER_TIMEOUT_SECS);
         assert!(DEFAULT_RECORDER_TIMEOUT_SECS >= 5400, "fallback must not cut a 90-minute session");
+    }
+
+    #[test]
+    fn each_session_has_its_own_stop_flag() {
+        let reg = SessionRegistry::default();
+        let (gen1, flag1) = reg.begin();
+        reg.stop_current();
+        assert!(flag1.load(Ordering::Relaxed), "stopping sets the current session's flag");
+        let (gen2, flag2) = reg.begin();
+        // Starting a new session must not clear the old session's stop flag.
+        assert!(flag1.load(Ordering::Relaxed), "old session stays stopped");
+        assert!(!flag2.load(Ordering::Relaxed), "new session starts running");
+        assert_ne!(gen1, gen2);
+    }
+
+    #[test]
+    fn only_the_current_session_counts_as_current() {
+        let reg = SessionRegistry::default();
+        let (gen1, _) = reg.begin();
+        assert!(reg.is_current(gen1));
+        let (gen2, _) = reg.begin();
+        assert!(!reg.is_current(gen1), "a late-ending old session is not current");
+        assert!(reg.is_current(gen2));
     }
 
     #[test]

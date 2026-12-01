@@ -54,7 +54,7 @@ import { getStoredAccessToken } from './services/sessionToken';
 import { trimConversationHistory } from './services/conversationHistory';
 import { checkProxyQuota } from './services/proxyQuota';
 import { stealthSyncAction } from './services/stealthPolicy';
-import { maxSessionSecsArg } from './services/liveAudio';
+import { claimFinish, maxSessionSecsArg } from './services/liveAudio';
 import './App.css';
 
 // Matches the "requires pro subscription" rule in messageActions, which adds the Upgrade button.
@@ -331,6 +331,8 @@ function App() {
   const sessionMaxSecondsRef = useRef(Infinity);
   // Latest stopLiveTranscription, for the once-registered native error listener.
   const stopLiveTranscriptionRef = useRef<((opts?: { nativeAlreadyStopped?: boolean }) => Promise<void>) | null>(null);
+  // Only the first finish of a session runs (Stop and a native unexpected end can race).
+  const finishStateRef = useRef({ finishing: false });
   const audioSecondsRef = useRef(0);
 
   const [hotkeysDraft, setHotkeysDraft] = useState<HotkeysConfig>({ text: '', screenshot: '', audio_toggle: '', scroll_up: '', scroll_down: '', move_up: '', move_down: '', move_left: '', move_right: '', toggle_visibility: '', quit_app: '', capture_selection: '' });
@@ -525,7 +527,7 @@ function App() {
       unsubs.push(u2);
 
       const u3 = await listen<string>('live_transcript_error', async (event) => {
-        const wasListening = isLiveTranscribingRef.current;
+        const wasListening = isLiveTranscribingRef.current || isRecordingAudioRef.current;
         setIsLiveTranscribing(false);
         // The native session already ended (e.g. audio capture stopped): finish it here too —
         // timers, audio usage and any transcript not sent yet — instead of showing "listening".
@@ -746,6 +748,7 @@ function App() {
     }
     sessionMaxSecondsRef.current = effectiveMax;
     sessionStopTriggeredRef.current = false;
+    finishStateRef.current.finishing = false;
 
     try {
       setLiveTranscriptFinal('');
@@ -786,6 +789,7 @@ function App() {
   // Manual stop: user clicks Stop or presses hotkey — closes WebSocket
   // `nativeAlreadyStopped`: the native session ended on its own (reported via live_transcript_error).
   const stopLiveTranscription = async (opts: { nativeAlreadyStopped?: boolean } = {}) => {
+    if (!claimFinish(finishStateRef.current)) return;
     if (silenceTimerRef.current) {
       window.clearInterval(silenceTimerRef.current);
       silenceTimerRef.current = null;
@@ -796,7 +800,14 @@ function App() {
     const sessionDuration = audioSecondsRef.current;
 
     try {
-      if (!opts.nativeAlreadyStopped) await invoke<string>('stop_live_transcription');
+      if (!opts.nativeAlreadyStopped) {
+        try {
+          await invoke<string>('stop_live_transcription');
+        } catch (e) {
+          // The session already ended on its own (racing the native error event): finish normally.
+          if (!String(e).includes('No active transcription session')) throw e;
+        }
+      }
       setIsLiveTranscribing(false);
       setIsRecordingAudio(false);
       isRecordingAudioRef.current = false;
