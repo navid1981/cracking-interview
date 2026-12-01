@@ -9,6 +9,9 @@ mod transcription;
 mod documents;
 mod prompt_builder;
 mod stealth_hotkey;
+// The menu is only installed on macOS; elsewhere its runtime helpers are unused.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod menu;
 mod selection;
 mod setup;
 pub(crate) mod resilience;
@@ -2171,6 +2174,15 @@ fn main() {
             
             // Pre-compile audio recorder helper in background (eliminates first-recording delay)
             audio::prewarm_audio_recorder();
+
+            // ---- App Menu (macOS) ----
+            // Replaces Tauri's default menu. Not visible while stealth hides the
+            // Dock icon (accessory policy), which is expected.
+            #[cfg(target_os = "macos")]
+            {
+                app.set_menu(menu::build_menu(app.handle())?)?;
+                app.on_menu_event(|app, e| menu::handle_menu_event(app, e.id().as_ref()));
+            }
 
             // ---- Stealth Mode ----
             // Read from stealth.json config file; default to true (stealth) on first launch

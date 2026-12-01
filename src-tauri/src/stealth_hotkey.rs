@@ -376,16 +376,20 @@ pub fn dispatch_action(app: &tauri::AppHandle, action: HotkeyAction) {
         HotkeyAction::ToggleVisibility => {
             toggle_visibility_without_focus(app);
         }
-        HotkeyAction::QuitApp => {
-            crate::resilience::authorize_quit(app);
-            teardown_stealth_hotkeys();
-            app.exit(0);
-        }
+        HotkeyAction::QuitApp => dispatch_quit(app),
         HotkeyAction::CaptureSelection => {
             crate::resilience::log_event("[selection] CaptureSelection hotkey dispatched");
             crate::selection::capture(app);
         }
     }
+}
+
+/// User-initiated quit (hotkey or app menu): authorize first so the
+/// `ExitRequested` guard lets it through, tear down hooks, then exit.
+pub fn dispatch_quit(app: &tauri::AppHandle) {
+    crate::resilience::authorize_quit(app);
+    teardown_stealth_hotkeys();
+    app.exit(0);
 }
 
 /// Cleanly tear down OS-level hooks and run-loops on exit.
