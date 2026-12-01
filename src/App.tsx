@@ -27,6 +27,8 @@ import AnnouncementCard, { type Announcement } from './components/main/Announcem
 import SolveProgress from './components/main/SolveProgress';
 import StatusMessage from './components/main/StatusMessage';
 import ResponseArea from './components/main/ResponseArea';
+import SettingsModal, { type SettingsTab } from './components/main/SettingsModal';
+import AudioPromptWarningDialog from './components/main/AudioPromptWarningDialog';
 import { getMessageActions, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
@@ -160,7 +162,7 @@ function App() {
   };
   
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'account' | 'models' | 'prompts' | 'hotkeys' | 'app'>('models');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('models');
   const [runtimePlatform, setRuntimePlatform] = useState<'macos' | 'windows' | 'linux' | 'unknown'>('unknown');
   const [useScreenshot, setUseScreenshot] = useState(
     localStorage.getItem('use_screenshot') === 'true'
@@ -2292,175 +2294,137 @@ function App() {
 
 
       {showSettings && (
-        <div className="modal-overlay" onClick={handleCloseSettings}>
-          <div className="modal-content settings-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>⚙️ Settings</h2>
-              <button onClick={handleCloseSettings} className="close-btn">✕</button>
-            </div>
+        <SettingsModal
+          tab={settingsTab}
+          onTabChange={(tab) => {
+            setSettingsTab(tab);
+            if (tab === 'prompts') setPromptEditMode('list');
+          }}
+          onClose={handleCloseSettings}
+        >
+          {settingsTab === 'account' && (
+            <AccountSettingsTab
+              email={authUser?.email}
+              isPaidUser={isPaidUser}
+              usageStats={usageStats}
+              freeCallsUsed={freeCallsUsed}
+              freeCallLimit={freeCallLimit}
+              freeCallLimitLabel={freeCallLimitLabel}
+              proRequestLimitLabel={proRequestLimitLabel}
+              proAudioHoursLabel={proAudioHoursLabel}
+              proModelNames={proModelNames}
+              hasStripeCustomer={!!subscription?.stripe_customer_id}
+              isSubscribing={isSubscribing}
+              onSubscribe={handleSubscribe}
+              onManageSubscription={handleManageSubscription}
+              onSignOut={handleSignOut}
+            />
+          )}
 
-            <div className="settings-tabs">
-              <button 
-                className={`tab-btn ${settingsTab === 'account' ? 'active' : ''}`}
-                onClick={() => setSettingsTab('account')}
-              >
-                👤 Account
-              </button>
-              <button 
-                className={`tab-btn ${settingsTab === 'models' ? 'active' : ''}`}
-                onClick={() => setSettingsTab('models')}
-              >
-                🤖 AI Models
-              </button>
-              <button 
-                className={`tab-btn ${settingsTab === 'prompts' ? 'active' : ''}`}
-                onClick={() => {
-                  setSettingsTab('prompts');
-                  setPromptEditMode('list');
-                }}
-              >
-                📝 Prompts
-              </button>
-              <button 
-                className={`tab-btn ${settingsTab === 'hotkeys' ? 'active' : ''}`}
-                onClick={() => setSettingsTab('hotkeys')}
-              >
-                ⌨️ HotKeys
-              </button>
-              <button 
-                className={`tab-btn ${settingsTab === 'app' ? 'active' : ''}`}
-                onClick={() => setSettingsTab('app')}
-              >
-                🖥️ App
-              </button>
-            </div>
-            
-            <div className="modal-body">
-              {settingsTab === 'account' && (
-                <AccountSettingsTab
-                  email={authUser?.email}
-                  isPaidUser={isPaidUser}
-                  usageStats={usageStats}
-                  freeCallsUsed={freeCallsUsed}
-                  freeCallLimit={freeCallLimit}
-                  freeCallLimitLabel={freeCallLimitLabel}
-                  proRequestLimitLabel={proRequestLimitLabel}
-                  proAudioHoursLabel={proAudioHoursLabel}
-                  proModelNames={proModelNames}
-                  hasStripeCustomer={!!subscription?.stripe_customer_id}
-                  isSubscribing={isSubscribing}
-                  onSubscribe={handleSubscribe}
-                  onManageSubscription={handleManageSubscription}
-                  onSignOut={handleSignOut}
-                />
-              )}
+          {settingsTab === 'models' && (
+            <ModelsSettingsTab
+              isPaidUser={isPaidUser}
+              modelConfig={modelConfig}
+              selectedModel={aiConfig.selected_model}
+              onSelectedModelChange={(modelId) => setAiConfig({...aiConfig, selected_model: modelId})}
+              savedKey={aiConfig.gemini_api_key}
+              usingByoKey={usingByoKey}
+              freeCallsUsed={freeCallsUsed}
+              freeCallLimit={freeCallLimit}
+              freeCallLimitLabel={freeCallLimitLabel}
+              freeCallsExhausted={freeCallsExhausted}
+              freeSitesRestricted={freeSitesRestricted}
+              proRequestLimitLabel={proRequestLimitLabel}
+              byoKeyDraft={byoKeyDraft}
+              byoKeyError={byoKeyError}
+              byoKeyVerifying={byoKeyVerifying}
+              onByoKeyDraftChange={(value) => { setByoKeyDraft(value); setByoKeyError(''); }}
+              onSaveByoKey={handleSaveByoKey}
+              onRemoveByoKey={handleRemoveByoKey}
+              onOpenKeyPage={() => invoke('open_url', { url: 'https://aistudio.google.com/app/apikey' })}
+              isSubscribing={isSubscribing}
+              onSubscribe={handleSubscribe}
+            />
+          )}
 
-              {settingsTab === 'models' && (
-                <ModelsSettingsTab
-                  isPaidUser={isPaidUser}
-                  modelConfig={modelConfig}
-                  selectedModel={aiConfig.selected_model}
-                  onSelectedModelChange={(modelId) => setAiConfig({...aiConfig, selected_model: modelId})}
-                  savedKey={aiConfig.gemini_api_key}
-                  usingByoKey={usingByoKey}
-                  freeCallsUsed={freeCallsUsed}
-                  freeCallLimit={freeCallLimit}
-                  freeCallLimitLabel={freeCallLimitLabel}
-                  freeCallsExhausted={freeCallsExhausted}
-                  freeSitesRestricted={freeSitesRestricted}
-                  proRequestLimitLabel={proRequestLimitLabel}
-                  byoKeyDraft={byoKeyDraft}
-                  byoKeyError={byoKeyError}
-                  byoKeyVerifying={byoKeyVerifying}
-                  onByoKeyDraftChange={(value) => { setByoKeyDraft(value); setByoKeyError(''); }}
-                  onSaveByoKey={handleSaveByoKey}
-                  onRemoveByoKey={handleRemoveByoKey}
-                  onOpenKeyPage={() => invoke('open_url', { url: 'https://aistudio.google.com/app/apikey' })}
-                  isSubscribing={isSubscribing}
-                  onSubscribe={handleSubscribe}
-                />
-              )}
+          {settingsTab === 'prompts' && (
+            <PromptsSettingsTab
+              mode={promptEditMode}
+              listKey={`prompt-list-${promptSyncVersion}`}
+              editingPromptId={editingPromptId}
+              listProps={{
+                selectedTemplate,
+                onSelectTemplate: (id: string) => {
+                  setSelectedTemplate(id);
+                  localStorage.setItem('prompt_template', id);
+                },
+                onEditPrompt: (id: string) => {
+                  setEditingPromptId(id);
+                  setPromptEditMode('edit');
+                },
+                isPro: isProStatus(subscription),
+                interviewLanguage,
+                onInterviewLanguageChange: (langCode: string) => {
+                  setInterviewLanguage(langCode);
+                  localStorage.setItem('interview_language', langCode);
+                },
+                onOpenDocuments: async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); },
+                onOpenVariables: async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); },
+                documents: documentPlaceholders,
+                variablesVersion,
+                onCreateWithAI: (name: string) => setBuilderPromptName(name),
+                aiCostNotice: builderCostNotice({
+                  isPro,
+                  hasByoKey: !isPro && !!aiConfig.gemini_api_key,
+                  lifetimeUsed: subscription?.lifetime_ai_calls || 0,
+                  freeLimit: modelConfig?.free_call_limit ?? 0,
+                }),
+                aiBlockedMessage: builderBlockedMessage(),
+              }}
+              aiNotes={notesForPrompt(aiNotesState, editingPromptId)}
+              onCancelEdit={() => {
+                setPromptEditMode('list');
+                setEditingPromptId(null);
+                setAiNotesState(null);
+              }}
+            />
+          )}
 
-              {settingsTab === 'prompts' && (
-                <PromptsSettingsTab
-                  mode={promptEditMode}
-                  listKey={`prompt-list-${promptSyncVersion}`}
-                  editingPromptId={editingPromptId}
-                  listProps={{
-                    selectedTemplate,
-                    onSelectTemplate: (id: string) => {
-                      setSelectedTemplate(id);
-                      localStorage.setItem('prompt_template', id);
-                    },
-                    onEditPrompt: (id: string) => {
-                      setEditingPromptId(id);
-                      setPromptEditMode('edit');
-                    },
-                    isPro: isProStatus(subscription),
-                    interviewLanguage,
-                    onInterviewLanguageChange: (langCode: string) => {
-                      setInterviewLanguage(langCode);
-                      localStorage.setItem('interview_language', langCode);
-                    },
-                    onOpenDocuments: async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); },
-                    onOpenVariables: async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); },
-                    documents: documentPlaceholders,
-                    variablesVersion,
-                    onCreateWithAI: (name: string) => setBuilderPromptName(name),
-                    aiCostNotice: builderCostNotice({
-                      isPro,
-                      hasByoKey: !isPro && !!aiConfig.gemini_api_key,
-                      lifetimeUsed: subscription?.lifetime_ai_calls || 0,
-                      freeLimit: modelConfig?.free_call_limit ?? 0,
-                    }),
-                    aiBlockedMessage: builderBlockedMessage(),
-                  }}
-                  aiNotes={notesForPrompt(aiNotesState, editingPromptId)}
-                  onCancelEdit={() => {
-                    setPromptEditMode('list');
-                    setEditingPromptId(null);
-                    setAiNotesState(null);
-                  }}
-                />
-              )}
+          {settingsTab === 'hotkeys' && (
+            <HotkeysSettingsTab
+              draft={hotkeysDraft}
+              onDraftChange={setHotkeysDraft}
+              platform={runtimePlatform}
+              defaults={defaultHotkeys}
+              status={hotkeysStatus}
+              onSave={saveHotkeys}
+              onReset={resetHotkeys}
+            />
+          )}
 
-              {settingsTab === 'hotkeys' && (
-                <HotkeysSettingsTab
-                  draft={hotkeysDraft}
-                  onDraftChange={setHotkeysDraft}
-                  platform={runtimePlatform}
-                  defaults={defaultHotkeys}
-                  status={hotkeysStatus}
-                  onSave={saveHotkeys}
-                  onReset={resetHotkeys}
-                />
-              )}
-
-              {settingsTab === 'app' && (
-                <AppSettingsTab
-                  windowOpacity={windowOpacity}
-                  onOpacityChange={handleOpacityChange}
-                  theme={theme}
-                  onThemeChange={handleThemeChange}
-                  isPro={isPro}
-                  stealthMode={stealthMode}
-                  onStealthModeChange={handleStealthModeChange}
-                  hotkeySwallowingActive={!!stealthStatus?.swallowing_active}
-                  isMac={runtimePlatform === 'macos'}
-                  isWindows={runtimePlatform === 'windows'}
-                  runAsAdmin={adminStatus.run_as_admin}
-                  isElevated={adminStatus.is_elevated}
-                  adminRestartStatus={adminRestartStatus}
-                  onRunAsAdminChange={handleRunAsAdminChange}
-                  onRestartNow={handleRestartNow}
-                  onRequestAccessibility={handleRequestAccessibility}
-                  onRefreshStealthStatus={handleRefreshStealthStatus}
-                  setupChecklist={setupChecklistProps}
-                />
-              )}
-            </div>
-          </div>
-        </div>
+          {settingsTab === 'app' && (
+            <AppSettingsTab
+              windowOpacity={windowOpacity}
+              onOpacityChange={handleOpacityChange}
+              theme={theme}
+              onThemeChange={handleThemeChange}
+              isPro={isPro}
+              stealthMode={stealthMode}
+              onStealthModeChange={handleStealthModeChange}
+              hotkeySwallowingActive={!!stealthStatus?.swallowing_active}
+              isMac={runtimePlatform === 'macos'}
+              isWindows={runtimePlatform === 'windows'}
+              runAsAdmin={adminStatus.run_as_admin}
+              isElevated={adminStatus.is_elevated}
+              adminRestartStatus={adminRestartStatus}
+              onRunAsAdminChange={handleRunAsAdminChange}
+              onRestartNow={handleRestartNow}
+              onRequestAccessibility={handleRequestAccessibility}
+              onRefreshStealthStatus={handleRefreshStealthStatus}
+              setupChecklist={setupChecklistProps}
+            />
+          )}
+        </SettingsModal>
       )}
 
       {builderPromptName !== null && (
@@ -2517,22 +2481,7 @@ function App() {
       )}
 
       {showAudioPromptWarning && (
-        <div className="dialog-overlay" onClick={() => setShowAudioPromptWarning(false)}>
-          <div className="dialog-box" onClick={(e) => e.stopPropagation()}>
-            <h3>⚠️ Audio Prompt Selected</h3>
-            <p>
-              You have selected a non-audio input source, but the "Verbal Interview (Audio)" prompt is currently active.
-            </p>
-            <p>
-              Please change your prompt in the <strong>Settings → Prompts</strong> tab to match your input source.
-            </p>
-            <div className="dialog-actions">
-              <button onClick={() => setShowAudioPromptWarning(false)} className="dialog-btn confirm">
-                OK
-              </button>
-            </div>
-          </div>
-        </div>
+        <AudioPromptWarningDialog onClose={() => setShowAudioPromptWarning(false)} />
       )}
     </div>
   );

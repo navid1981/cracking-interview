@@ -55,6 +55,11 @@ The primary source code is:
   - `src/hooks/useAuth.ts`: signed-in user (`authUser`, `authUserIdRef`, `authLoading`), clears the stored session on launch, the Supabase auth listener (skips a duplicate `SIGNED_IN` for the same user), `signInFromStoredSession()` (Sign In form) and `signOut()`. Reports to App through `onSignedIn({ user, accessToken, source: 'listener' | 'signin' })` / `onSignedOut()`, kept in a ref so the once-registered listener always calls the latest version
   - `src/hooks/useSubscription.ts`: `subscription`, `subscriptionRef` (read by hotkey handlers), `usageStats`, `isPro`; `loadForUser`, `refreshUsageCounts` (after builder calls), `applyProxyUsage` (after a solve), `clear`, `loadStatsIfMissing`. `refreshUsageCounts` and the free-user re-fetch in `applyProxyUsage` re-check the current user id and drop results for a previous user (`loadForUser`, `loadStatsIfMissing` and the `requests_used` update are not guarded). `isProStatus(sub)` = `active` or `cancelling`. Model config comes in through a `getModelConfig` callback (still owned by App)
   - Hooks are tested with `src/hooks/testing/renderHook.tsx` (`createRoot` + `act`, no testing-library)
+  - `src/services/inputSources.ts`: input-source types (`ChromeTab`, `DisplayInfo`, `AudioSource`, `InputSource`), guards (`isDisplay`/`isChromeTab`/`isAudio`), `pickDefaultSource`, `activeTabForSelection`, `decodeHtmlEntities`, `CHROME_HIDDEN_MESSAGE`
+  - `src/services/conversationHistory.ts`: `trimConversationHistory` (keeps system + first user message, summarizes older turns once more than 20 recent messages, 500-char cut, drops the summary when still over 100,000 estimated tokens), `estimateTokens`
+  - `src/services/proxyQuota.ts`: `checkProxyQuota({ subscription, usageStats, geminiApiKey, freeCallLimit })` — the pre-solve quota check (App's `canUseAIProxy` wraps it)
+  - `src/services/sessionToken.ts`: `getStoredAccessToken()` (App's `getAccessToken`)
+  - `src/components/main/`: presentational pieces of the main screen — `AppHeader` (mode segment, quota badge, setup badge, Chrome status, settings button), `SourceBar` (input source dropdown, refresh, Solve button; App's `handleSelectSource` handles a selection), `ListeningStrip` (listening message, live transcript, conversation controls), `AnnouncementCard`, `SolveProgress` (stepper), `StatusMessage` (message + next-step buttons), `ResponseArea` (conversation view or `AIResponseDisplay`), `SettingsModal` (overlay + tab buttons; App passes the active tab as children), `AudioPromptWarningDialog`. App keeps all state, refs, effects and handlers; the scroll container (`contentScrollRef`) stays in App
   - The settings tab components are tested with `renderToStaticMarkup` (`*.test.tsx`; `vitest.config.ts` includes `.test.ts` and `.test.tsx`)
   - `src/hooks/useSetupStatus.ts`: setup status state, focus re-check, grant/hide/show, "all set" flash
   - `src/services/hotkeys.ts`: `HotkeysConfig` type + `formatHotkey` ("Cmd+Shift+1" → "⌘⇧1" on macOS). Solve button and Text/Screenshot segment tooltips show the saved hotkeys (`activeHotkeys`, loaded at startup)
@@ -2267,9 +2272,11 @@ Notes:
 
 ## Known technical debt / refactor targets
 
-- **App.tsx is doing a lot**: UI + state + prompt editing + Auth state + subscription logic. All five Settings tabs are separate components under `src/components/settings/`, and auth/subscription live in `useAuth` / `useSubscription`. Next, consider splitting into:
+- **App.tsx is doing a lot**: UI + state + prompt editing + Auth state + subscription logic. Settings tabs (`src/components/settings/`), main-screen JSX (`src/components/main/`), pure helpers (`src/services/inputSources.ts`, `conversationHistory.ts`, `proxyQuota.ts`, `sessionToken.ts`) and auth/subscription (`useAuth` / `useSubscription`) are split out. What remains in App is logic with timers, listeners and requests; next candidates, lowest risk first:
+  - `useHotkeys()` / app-settings hook (global hotkey listeners, hotkey save/reset, stealth/admin status)
   - `useAiSettings()` hook (model config, saved Gemini key, BYO rules)
   - `useCdpSources()` hook
+  - `useLiveTranscription()` hook
   - `useSolveFlow()` hook
 - **WS mode CDP commands use incrementing IDs** (`AtomicU64 MSG_ID`) with a `oneshot` channel map for response routing. HTTP mode still uses fixed IDs per-request (single command per temporary WS connection, no concurrency issue).
 - **Test vs Production Edge Functions**: Production functions are now active (no `-test` suffix). Test-mode copies still exist as separate deployments. Consider consolidating to a single function with environment variable switching.
