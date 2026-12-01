@@ -48,23 +48,23 @@ const ANNOUNCEMENTS = {
     `,
   },
   
-  update_available: {
+  update_available: (downloadUrl: string) => ({
     id: 'update-available',
     title: 'Update Available! 🚀',
     message: `
       <p>A new version of CrackingInterview is available with bug fixes and improvements.</p>
-      <p><a href="https://crackinginterview.org/download" target="_blank">Download the latest version</a></p>
+      <p><a href="${downloadUrl}" target="_blank">Download the latest version</a></p>
     `,
-  },
+  }),
 }
 
 // ================================================
 
-function getMatchingAnnouncement(user_type: 'free' | 'pro', app_version: string) {
+function getMatchingAnnouncement(user_type: 'free' | 'pro', app_version: string, downloadUrl: string) {
   // Use if conditions based on user attributes to choose announcement
   
   if (isOlderVersion(app_version, LATEST_APP_VERSION)) {
-    return ANNOUNCEMENTS.update_available
+    return ANNOUNCEMENTS.update_available(downloadUrl)
   }
   
   // Show welcome message for free users
