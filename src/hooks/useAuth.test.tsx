@@ -23,7 +23,11 @@ function setup() {
   const calls = { signedIn: [] as SignedInInfo[], signedOut: 0 };
   let onSignedIn = (info: SignedInInfo) => { calls.signedIn.push(info); };
   const onSignedOut = () => { calls.signedOut++; };
-  const h = renderHook(() => useAuth({ onSignedIn: (i) => onSignedIn(i), onSignedOut }));
+  // Each render binds its own callback, so a hook that kept the first render's opts would call the old one.
+  const h = renderHook(() => {
+    const cb = onSignedIn;
+    return useAuth({ onSignedIn: (i) => cb(i), onSignedOut });
+  });
   return { ...h, calls, setOnSignedIn: (f: typeof onSignedIn) => { onSignedIn = f; } };
 }
 

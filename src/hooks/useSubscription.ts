@@ -28,8 +28,10 @@ async function loadUsageStats(
 }
 
 /**
- * Subscription + usage stats for the signed-in user. Every async update re-checks
- * `authUserIdRef` before writing, so a late result for a previous user is dropped.
+ * Subscription + usage stats for the signed-in user. `refreshUsageCounts` and the
+ * re-fetch in `applyProxyUsage` re-check `authUserIdRef` before writing, so a late
+ * result for a previous user is dropped. `loadForUser`, `loadStatsIfMissing` and the
+ * `requests_used` update in `applyProxyUsage` are not guarded (same as before the hook).
  */
 export function useSubscription(opts: {
   authUserIdRef: MutableRefObject<string | null>;
