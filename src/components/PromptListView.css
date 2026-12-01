@@ -117,38 +117,6 @@
   flex-shrink: 0;
 }
 
-/* Audio badge - styled to match prompt-action-btn */
-.audio-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  min-width: 92px;
-  white-space: nowrap;
-  text-align: center;
-  box-sizing: border-box;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
-}
-
-.audio-badge:hover {
-  border-color: var(--primary-blue);
-  color: var(--primary-blue);
-  background: var(--stepper-active-bg);
-  transform: translateY(-1px);
-}
-
-.audio-badge:active {
-  transform: translateY(0);
-}
-
 /* Prompt-row actions: match app button language (clean border, subtle hover), but compact */
 .prompt-action-btn {
   background: var(--surface);
@@ -314,32 +282,6 @@
 
 .dialog-btn.confirm:hover {
   opacity: 0.9;
-}
-
-.interview-lang-selector {
-  margin: 16px 0 8px 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-light);
-}
-
-.interview-lang-label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 6px;
-}
-
-.interview-lang-selector .input-field {
-  width: 100%;
-  font-size: 13px;
-}
-
-.interview-lang-hint {
-  font-size: 11px;
-  color: var(--text-secondary);
-  margin: 6px 0 0 0;
-  line-height: 1.4;
 }
 
 /* Dark mode: brighter red so the Delete button stays readable */

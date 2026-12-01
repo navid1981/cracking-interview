@@ -52,10 +52,14 @@ describe('classifyPlaceholders', () => {
     expect(classifyPlaceholders('{TONE}', 'user', bad)[0].status).toBe('unknown');
   });
 
-  it('interview_language_ok', () => {
+  it('interview_language_hover_shows_current_label', () => {
     expect(one('{INTERVIEW_LANGUAGE}', 'system')).toMatchObject({
       status: 'ok',
-      hover: 'Filled with the interview language during Live Audio; otherwise sent as the text {INTERVIEW_LANGUAGE}',
+      hover: 'Interview language · Auto-detect (Multilingual) (filled during Live Audio; otherwise sent as the text {INTERVIEW_LANGUAGE})',
+    });
+    expect(classifyPlaceholders('{INTERVIEW_LANGUAGE}', 'user', { ...ctx, interviewLanguage: 'Spanish' })[0]).toMatchObject({
+      status: 'ok',
+      hover: 'Interview language · Spanish (filled during Live Audio; otherwise sent as the text {INTERVIEW_LANGUAGE})',
     });
   });
 

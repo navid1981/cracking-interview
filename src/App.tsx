@@ -5,7 +5,8 @@ import PromptBuilderDialog from './components/PromptBuilderDialog';
 import { createProxyTransport, createDirectTransport, BuilderTransport } from './services/promptBuilder';
 import { costNotice as builderCostNotice, notesForPrompt } from './services/newPromptRules';
 import VariablesManager from './components/VariablesManager';
-import { ensureSeeded, getVariables, getChosenValues, setChosenValue, effectiveValues } from './services/variables';
+import { ensureSeeded, getVariables, getChosenValues, setChosenValue, effectiveValues, getInterviewLanguagePick } from './services/variables';
+import { interviewLanguageCode } from './services/interviewLanguages';
 import DocumentManager, { DocumentPlaceholder } from './components/DocumentManager';
 import AuthScreen from './components/AuthScreen';
 import SetupChecklist from './components/SetupChecklist';
@@ -197,6 +198,7 @@ function App() {
     return {
       variables: getVariables().map(v => ({ name: v.name, value: effective[v.name] ?? '' })),
       documents: documentPlaceholders.map(d => ({ name: d.name, fileName: d.file_name })),
+      interviewLanguage: getInterviewLanguagePick(),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variablesVersion, documentPlaceholders]);
@@ -331,7 +333,6 @@ function App() {
   const conversationHistoryRef = useRef<Array<{role: string; content: string}>>([]);
   const [displayTranscripts, setDisplayTranscripts] = useState<string[]>([]);
   const [silenceCountdown, setSilenceCountdown] = useState<number | null>(null);
-  const [interviewLanguage, setInterviewLanguage] = useState(() => localStorage.getItem('interview_language') || 'multi');
   const silenceTimerRef = useRef<number | null>(null);
   const lastTranscriptTimeRef = useRef<number>(0);
   const isLiveTranscribingRef = useRef(false);
@@ -769,7 +770,8 @@ function App() {
       await invoke('start_live_transcription', {
         deepgramKey: dgResult.key,
         model: dgResult.model,
-        language: interviewLanguage,
+        // Read at start so a change in Variables applies to the next session; the prompt sentence uses the same pick.
+        language: interviewLanguageCode(getInterviewLanguagePick()),
         maxSessionSecs: maxSessionSecsArg(effectiveMax),
       });
 
@@ -963,7 +965,6 @@ function App() {
         // First turn — use the editable Verbal Interview system + user prompts
         const { systemPrompt, userMessage } = getConversationPrompts(
           selectedTemplate,
-          interviewLanguage,
           transcript,
         );
         messages.push({ role: 'system', content: systemPrompt });
@@ -2489,11 +2490,6 @@ function App() {
                   setPromptEditMode('edit');
                 },
                 isPro: isProStatus(subscription),
-                interviewLanguage,
-                onInterviewLanguageChange: (langCode: string) => {
-                  setInterviewLanguage(langCode);
-                  localStorage.setItem('interview_language', langCode);
-                },
                 onOpenDocuments: async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); },
                 onOpenVariables: async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); },
                 documents: documentPlaceholders,

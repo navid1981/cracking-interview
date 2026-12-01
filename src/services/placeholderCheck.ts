@@ -1,3 +1,4 @@
+import { INTERVIEW_LANGUAGE_LABELS } from './interviewLanguages';
 import { RESERVED_NAMES, findPlaceholderToken } from './variables';
 
 /**
@@ -15,6 +16,8 @@ export type PlaceholderField = 'system' | 'user';
 export interface PlaceholderContext {
   variables: Array<{ name: string; value: string }>;
   documents: Array<{ name: string; fileName: string }>;
+  /** Current INTERVIEW_LANGUAGE pick (label); missing means Auto-detect. */
+  interviewLanguage?: string;
 }
 
 export type PlaceholderStatus = 'ok' | 'wrong_field' | 'unknown';
@@ -37,7 +40,12 @@ function classifyOne(token: string, name: string, field: PlaceholderField, ctx: 
       : { token, name, status: 'wrong_field', hover: `Only filled in the User prompt — here it is sent as the text ${token}` };
   }
   if (name === INTERVIEW_LANGUAGE) {
-    return { token, name, status: 'ok', hover: `Filled with the interview language during Live Audio; otherwise sent as the text ${token}` };
+    return {
+      token,
+      name,
+      status: 'ok',
+      hover: `Interview language · ${ctx.interviewLanguage || INTERVIEW_LANGUAGE_LABELS[0]} (filled during Live Audio; otherwise sent as the text ${token})`,
+    };
   }
   const variable = ctx.variables.find(v => v.name === name);
   // applyVariables skips a value that itself contains a {TOKEN}: it is then sent as literal text.

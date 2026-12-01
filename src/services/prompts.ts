@@ -1,6 +1,6 @@
 // Prompt Manager with Custom Prompts Support
-import { RESERVED_NAMES, applyVariables, getChosenValues, getVariables } from './variables';
-import { DEEPGRAM_LANGUAGES } from './interviewLanguages';
+import { RESERVED_NAMES, applyVariables, getChosenValues, getInterviewLanguagePick, getVariables } from './variables';
+import { DEEPGRAM_LANGUAGES, INTERVIEW_LANGUAGE_LABELS } from './interviewLanguages';
 
 export enum PromptTemplate {
   AlgorithmOptimal = 'algorithm_optimal',
@@ -354,7 +354,6 @@ export function buildPrompt(
 
 export function getConversationPrompts(
   template: PromptTemplate | string,
-  interviewLanguage: string,
   content: string,
 ): { systemPrompt: string; userMessage: string } {
   let systemPrompt = GENERAL_SYSTEM_PROMPT;
@@ -374,9 +373,9 @@ export function getConversationPrompts(
     userTemplate = overriddenUser || DEFAULT_USER_TEMPLATES[builtInId];
   }
 
-  const langEntry = DEEPGRAM_LANGUAGES.find(l => l.code === interviewLanguage);
-  const langLabel = langEntry?.label || 'Auto-detect (Multilingual)';
-  const langInstruction = langLabel === 'Auto-detect (Multilingual)'
+  // Same pick as the code sent to start_live_transcription (interviewLanguageCode(getInterviewLanguagePick())).
+  const langLabel = getInterviewLanguagePick();
+  const langInstruction = langLabel === INTERVIEW_LANGUAGE_LABELS[0]
     ? 'Respond in the same language the interviewer is using.'
     : `The interview is conducted in ${langLabel}. You MUST respond entirely in ${langLabel}.`;
 

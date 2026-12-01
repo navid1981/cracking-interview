@@ -89,7 +89,7 @@ describe('page text is inserted verbatim', () => {
   });
 
   it('getConversationPrompts_keeps_dollar_patterns_and_placeholders', () => {
-    const { userMessage } = getConversationPrompts(PromptTemplate.ExamQuiz, 'en', TRICKY);
+    const { userMessage } = getConversationPrompts(PromptTemplate.ExamQuiz, TRICKY);
     expect(userMessage).toContain(TRICKY);
     expect(userMessage.split(TRICKY).length - 1).toBe(1);
   });
@@ -161,7 +161,7 @@ describe('variables in prompts', () => {
     ]);
     const prompt = buildPrompt(PromptTemplate.AlgorithmOptimal, text);
     expect(prompt.split(text).length - 1).toBe(1);
-    const { userMessage } = getConversationPrompts(PromptTemplate.AlgorithmOptimal, 'en', text);
+    const { userMessage } = getConversationPrompts(PromptTemplate.AlgorithmOptimal, text);
     expect(userMessage.split(text).length - 1).toBe(1);
   });
 
@@ -233,7 +233,7 @@ describe('page text can never pull in documents or variables', () => {
     ensureSeeded();
     docs();
     custom('Q: {CONTENT} / resume {MY_RESUME}');
-    expect(getConversationPrompts('custom_7', 'en', 'see {MY_RESUME}').userMessage).toBe(
+    expect(getConversationPrompts('custom_7', 'see {MY_RESUME}').userMessage).toBe(
       'Q: see {MY_RESUME} / resume RESUME',
     );
   });
@@ -285,3 +285,28 @@ describe('stored documents cannot take over app placeholders', () => {
   });
 });
 
+
+describe('interview language from Variables', () => {
+  const custom = () =>
+    localStorage.setItem(
+      'custom_prompts',
+      JSON.stringify([
+        { id: 'custom_9', name: 'T', systemPrompt: 'sys {INTERVIEW_LANGUAGE}', userPrompt: 'u {INTERVIEW_LANGUAGE} {CONTENT}', supportsLanguage: false },
+      ]),
+    );
+
+  it('conversation_prompt_uses_the_variable_pick', () => {
+    custom();
+    setChosenValue('INTERVIEW_LANGUAGE', 'Spanish');
+    const spanish = 'The interview is conducted in Spanish. You MUST respond entirely in Spanish.';
+    const picked = getConversationPrompts('custom_9', 'hola');
+    expect(picked.systemPrompt).toContain(spanish);
+    expect(picked.userMessage).toContain(spanish);
+
+    setChosenValue('INTERVIEW_LANGUAGE', null);
+    const auto = 'Respond in the same language the interviewer is using.';
+    const none = getConversationPrompts('custom_9', 'hi');
+    expect(none.systemPrompt).toContain(auto);
+    expect(none.userMessage).toContain(auto);
+  });
+});
