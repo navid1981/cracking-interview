@@ -44,8 +44,21 @@ impl SessionRegistry {
         }
     }
 
+    #[cfg(test)]
     pub fn is_current(&self, generation: u64) -> bool {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).0 == generation
+    }
+
+    /// Clear `active` only if `generation` is still the current session. Check and clear happen
+    /// under the registry lock, so an older session can't clear the flag of a session that is
+    /// starting at the same moment (start calls `begin()` before setting the flag).
+    pub fn finish_if_current(&self, generation: u64, active: &AtomicBool) -> bool {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0 != generation {
+            return false;
+        }
+        active.store(false, Ordering::Relaxed);
+        true
     }
 }
 
@@ -114,8 +127,9 @@ pub async fn start_live_transcription(
         return Err("Live transcription is already active".to_string());
     }
 
-    TRANSCRIPTION_ACTIVE.store(true, Ordering::Relaxed);
+    // begin() before setting the flag: see `finish_if_current`.
     let (generation, stop_signal) = SESSIONS.begin();
+    TRANSCRIPTION_ACTIVE.store(true, Ordering::Relaxed);
 
     if let Ok(mut t) = FINAL_TRANSCRIPT.lock() {
         t.clear();
@@ -124,12 +138,11 @@ pub async fn start_live_transcription(
     tokio::spawn(async move {
         let result = run_transcription_session(app_handle.clone(), deepgram_key, model, language, max_session_secs, stop_signal).await;
         // A late-ending older session must not report errors for, or reset, the current one.
-        if SESSIONS.is_current(generation) {
+        if SESSIONS.finish_if_current(generation, &TRANSCRIPTION_ACTIVE) {
             if let Err(e) = result {
                 println!("[Transcription] Session error: {}", e);
                 let _ = app_handle.emit("live_transcript_error", e.clone());
             }
-            TRANSCRIPTION_ACTIVE.store(false, Ordering::Relaxed);
         } else if let Err(e) = result {
             println!("[Transcription] Earlier session ended after a newer one started: {}", e);
         }
@@ -597,6 +610,18 @@ mod tests {
         let (gen2, _) = reg.begin();
         assert!(!reg.is_current(gen1), "a late-ending old session is not current");
         assert!(reg.is_current(gen2));
+    }
+
+    #[test]
+    fn finish_clears_active_only_for_the_current_session() {
+        let reg = SessionRegistry::default();
+        let active = AtomicBool::new(true);
+        let (gen1, _) = reg.begin();
+        let (gen2, _) = reg.begin();
+        assert!(!reg.finish_if_current(gen1, &active), "old session must not clear the flag");
+        assert!(active.load(Ordering::Relaxed));
+        assert!(reg.finish_if_current(gen2, &active));
+        assert!(!active.load(Ordering::Relaxed));
     }
 
     #[test]
