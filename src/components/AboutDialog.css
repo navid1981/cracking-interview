@@ -1,0 +1,18 @@
+.about-dialog { min-width: 300px; }
+.about-header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.about-header h3 { margin: 0; }
+.about-icon { width: 48px; height: 48px; border-radius: 10px; }
+.about-version { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; }
+.about-links { margin: 8px 0 12px; color: var(--text-secondary); }
+.about-link {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--primary-blue); text-decoration: underline; font-size: 13px;
+}
+.about-support {
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  background: var(--surface-alt); transition: border-color 0.2s;
+}
+.about-support.is-highlighted { border-color: var(--primary-blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-blue) 25%, transparent); }
+.about-support-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.about-support-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.about-email { flex: 1; color: var(--text-primary); background: var(--inline-code-bg); padding: 4px 6px; border-radius: 4px; font-size: 13px; user-select: all; }

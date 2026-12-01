@@ -1,11 +1,17 @@
 //! macOS application menu: About, Check for Updates, Settings, Help links and
 //! a Quit item that goes through the authorized-quit path.
+//!
+//! About and Contact Support open an in-app dialog (event `menu-about`, with
+//! `menu-contact-support` highlighting the support part) instead of the native
+//! About panel / a mailto link: the main window floats above normal windows, so
+//! native panels open underneath it, and many Macs send mailto to a browser.
 
 pub const GUIDE_URL: &str = "https://crackinginterview.org/guide";
 pub const SUPPORT_EMAIL: &str = "support@crackinginterview.org";
 
 #[derive(Debug, PartialEq)]
 pub enum MenuAction {
+    About,
     CheckUpdates,
     OpenSettings,
     OpenHotkeys,
@@ -18,6 +24,7 @@ pub enum MenuAction {
 /// are handled natively by AppKit and never reach this mapping meaningfully.
 pub fn action_for_id(id: &str) -> Option<MenuAction> {
     match id {
+        "about" => Some(MenuAction::About),
         "check-updates" => Some(MenuAction::CheckUpdates),
         "open-settings" => Some(MenuAction::OpenSettings),
         "open-hotkeys" => Some(MenuAction::OpenHotkeys),
@@ -30,22 +37,9 @@ pub fn action_for_id(id: &str) -> Option<MenuAction> {
 
 #[cfg(target_os = "macos")]
 pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 
-    // macOS's About panel ignores `website`, `website_label` and `comments`
-    // (Tauri/muda document them as unsupported there); `credits` is what shows.
-    // They are still set so the metadata is complete on any platform.
-    let about = AboutMetadata {
-        name: Some("CrackingInterview".to_string()),
-        version: Some(app.package_info().version.to_string()),
-        website: Some("https://crackinginterview.org".to_string()),
-        website_label: Some("crackinginterview.org".to_string()),
-        copyright: Some("© CrackingInterview".to_string()),
-        credits: Some(format!("Support: {}", SUPPORT_EMAIL)),
-        comments: Some(format!("Support: {}", SUPPORT_EMAIL)),
-        ..Default::default()
-    };
-
+    let about = MenuItemBuilder::with_id("about", "About CrackingInterview").build(app)?;
     let check_updates =
         MenuItemBuilder::with_id("check-updates", "Check for Updates…").build(app)?;
     let settings = MenuItemBuilder::with_id("open-settings", "Settings…")
@@ -56,7 +50,7 @@ pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tau
         .build(app)?;
 
     let app_menu = SubmenuBuilder::new(app, "CrackingInterview")
-        .about_with_text("About CrackingInterview", Some(about))
+        .item(&about)
         .separator()
         .item(&check_updates)
         .item(&settings)
@@ -102,6 +96,9 @@ pub fn handle_menu_event(app: &tauri::AppHandle, id: &str) {
         return;
     };
     match action {
+        MenuAction::About => {
+            let _ = app.emit("menu-about", ());
+        }
         MenuAction::CheckUpdates => {
             let _ = app.emit("menu-check-updates", ());
         }
@@ -117,9 +114,7 @@ pub fn handle_menu_event(app: &tauri::AppHandle, id: &str) {
             }
         }
         MenuAction::ContactSupport => {
-            if let Err(e) = open_mailto() {
-                crate::resilience::log_event(&format!("[menu] open mailto failed: {}", e));
-            }
+            let _ = app.emit("menu-contact-support", ());
         }
         MenuAction::Quit => crate::stealth_hotkey::dispatch_quit(app),
     }
@@ -131,8 +126,8 @@ pub fn support_mailto_url() -> String {
 }
 
 /// Open the support mailto link with the OS handler. `open_external_url` only
-/// accepts http(s), so mailto goes straight to the OS opener. Shared by the
-/// macOS menu and the `open_support_email` command (Settings, all platforms).
+/// accepts http(s), so mailto goes straight to the OS opener. Used by the
+/// `open_support_email` command (the About dialog's "Open email app" button).
 pub fn open_mailto() -> Result<(), String> {
     let url = support_mailto_url();
     #[cfg(target_os = "macos")]
@@ -167,6 +162,7 @@ mod tests {
         assert_eq!(action_for_id("open-guide"), Some(MenuAction::OpenGuide));
         assert_eq!(action_for_id("contact-support"), Some(MenuAction::ContactSupport));
         assert_eq!(action_for_id("quit"), Some(MenuAction::Quit));
+        assert_eq!(action_for_id("about"), Some(MenuAction::About));
         assert_eq!(action_for_id("unknown"), None);
         assert_eq!(action_for_id(""), None);
     }

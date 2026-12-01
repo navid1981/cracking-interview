@@ -31,7 +31,8 @@ import SettingsModal, { type SettingsTab } from './components/main/SettingsModal
 import AudioPromptWarningDialog from './components/main/AudioPromptWarningDialog';
 import UpdateDialog from './components/UpdateDialog';
 import { CHECK_FAILED, SIGN_IN_TO_CHECK, updateStateFromResponse, isCurrentCheck, type UpdateState } from './services/updateCheck';
-import { GUIDE_URL } from './services/appLinks';
+import { GUIDE_URL, SUPPORT_EMAIL, WEBSITE_URL } from './services/appLinks';
+import AboutDialog from './components/AboutDialog';
 import { getMessageActions, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
@@ -354,6 +355,13 @@ function App() {
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const checkIdRef = useRef(0);
   const checkForUpdatesRef = useRef<(() => void) | null>(null);
+  // In-app About & Support dialog (menu About / Contact Support, Settings → Contact Support).
+  const [aboutDialog, setAboutDialog] = useState<{ highlightSupport: boolean } | null>(null);
+  const [supportEmailCopied, setSupportEmailCopied] = useState(false);
+  const openAboutDialog = (highlightSupport: boolean) => {
+    setSupportEmailCopied(false);
+    setAboutDialog({ highlightSupport });
+  };
   const openSettingsAtRef = useRef<((tab: 'models' | 'hotkeys') => void) | null>(null);
   const solveWithAIRef = useRef<((mode?: 'auto' | 'text' | 'screenshot') => Promise<void>) | null>(null);
   const solveSelectionWithAIRef = useRef<((capturedText: string, reason?: string | null) => Promise<void>) | null>(null);
@@ -1133,6 +1141,13 @@ function App() {
         });
         if (cancelled) { uSettings(); return; }
         unsubs.push(uSettings);
+        // State setters are stable, so these handlers need no refs.
+        const uAbout = await listen('menu-about', () => { setSupportEmailCopied(false); setAboutDialog({ highlightSupport: false }); });
+        if (cancelled) { uAbout(); return; }
+        unsubs.push(uAbout);
+        const uSupport = await listen('menu-contact-support', () => { setSupportEmailCopied(false); setAboutDialog({ highlightSupport: true }); });
+        if (cancelled) { uSupport(); return; }
+        unsubs.push(uSupport);
       } catch {
         // Not running inside Tauri
       }
@@ -2506,7 +2521,7 @@ function App() {
                 version: packageJson.version,
                 onCheckUpdates: () => { void checkForUpdates(); },
                 onOpenGuide: () => { invoke('open_url', { url: GUIDE_URL }).catch(console.error); },
-                onContactSupport: () => { invoke('open_support_email').catch((e) => console.error('Failed to open support email:', e)); },
+                onContactSupport: () => openAboutDialog(true),
               }}
             />
           )}
@@ -2575,6 +2590,23 @@ function App() {
           state={updateState}
           onDownload={(url) => { invoke('open_external_url', { url }).catch(console.error); closeUpdateDialog(); }}
           onClose={closeUpdateDialog}
+        />
+      )}
+
+      {aboutDialog && (
+        <AboutDialog
+          version={packageJson.version}
+          highlightSupport={aboutDialog.highlightSupport}
+          copied={supportEmailCopied}
+          onCopyEmail={() => {
+            navigator.clipboard.writeText(SUPPORT_EMAIL)
+              .then(() => setSupportEmailCopied(true))
+              .catch((e) => console.error('Failed to copy support email:', e));
+          }}
+          onOpenEmail={() => { invoke('open_support_email').catch((e) => console.error('Failed to open support email:', e)); }}
+          onOpenGuide={() => { invoke('open_url', { url: GUIDE_URL }).catch(console.error); }}
+          onOpenWebsite={() => { invoke('open_url', { url: WEBSITE_URL }).catch(console.error); }}
+          onClose={() => setAboutDialog(null)}
         />
       )}
     </div>
