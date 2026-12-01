@@ -1725,12 +1725,21 @@ async fn set_stealth_mode(app: tauri::AppHandle, enabled: bool) -> Result<(), St
     save_stealth_preference(&app, enabled);
     println!("[AppSettings] Stealth preference saved: {}", enabled);
 
-    // On macOS, changing stealth properties at runtime can terminate the process.
-    // We only save the preference here — all changes take effect on next launch.
+    // On macOS, changing Dock/panel stealth properties at runtime can terminate the process,
+    // so those take effect on next launch. The screen-capture flag is safe to change now (the
+    // self-healer sets it at runtime too): turning stealth OFF makes the window capturable
+    // immediately; turning it ON is applied by the self-healer within ~300ms.
     #[cfg(target_os = "macos")]
     {
-        let _ = &app;
-        println!("[AppSettings] macOS: stealth change saved, will take effect on next launch");
+        if !enabled {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(win) = handle.get_webview_window("main") {
+                    restore_macos_screen_capture_visibility(&win);
+                }
+            });
+        }
+        println!("[AppSettings] macOS: stealth change saved; Dock/panel changes take effect on next launch");
     }
 
     #[cfg(target_os = "windows")]
@@ -1921,7 +1930,6 @@ pub(crate) fn apply_macos_screen_capture_protection(win: &tauri::WebviewWindow) 
 /// macOS: Restore window to normal visibility (allow screen capture)
 /// by setting NSWindow.sharingType = NSWindowSharingReadWrite (1).
 #[cfg(target_os = "macos")]
-#[allow(dead_code)]
 fn restore_macos_screen_capture_visibility(win: &tauri::WebviewWindow) {
     use std::ffi::c_void;
 

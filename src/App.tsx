@@ -49,6 +49,7 @@ import {
 import { getStoredAccessToken } from './services/sessionToken';
 import { trimConversationHistory } from './services/conversationHistory';
 import { checkProxyQuota } from './services/proxyQuota';
+import { stealthSyncAction } from './services/stealthPolicy';
 import './App.css';
 
 // Matches the "requires pro subscription" rule in messageActions, which adds the Upgrade button.
@@ -268,34 +269,38 @@ function App() {
   const isPro = subs.isPro;
 
   // Ensure Stealth Mode is strictly disabled and unswitchable for non-Pro users.
-  // For Pro users, default Stealth Mode to ON.
+  // For Pro users, default Stealth Mode to ON. Decided only once the plan is known (before sign-in every user looks free). Free users always send
+  // "off" to the native side, which may still hold stealth from an earlier session.
   useEffect(() => {
     if (authLoading) return;
 
-    if (!isPro) {
+    const action = stealthSyncAction({
+      planKnown: !!subscription,
+      isPro,
+      stealthMode,
+      proDefaultApplied: !!localStorage.getItem('pro_stealth_default_applied'),
+    });
+    if (action.kind === 'force_off') {
       if (stealthMode) {
         setStealthMode(false);
         localStorage.setItem('stealth_mode', 'false');
-        invoke('set_stealth_mode', { enabled: false }).catch(() => {});
       }
+      invoke('set_stealth_mode', { enabled: false }).catch(() => {});
       localStorage.removeItem('pro_stealth_default_applied');
-    } else {
+    } else if (action.kind === 'pro_default_on') {
       // Pro user: default Stealth Mode switch to ON
-      const proDefaultApplied = localStorage.getItem('pro_stealth_default_applied');
-      if (!proDefaultApplied) {
-        localStorage.setItem('pro_stealth_default_applied', 'true');
-        setStealthMode(true);
-        localStorage.setItem('stealth_mode', 'true');
-        invoke('set_stealth_mode', { enabled: true })
-          .then(() => {
-            invoke('get_stealth_status')
-              .then(status => setStealthStatus(status as any))
-              .catch(() => {});
-          })
-          .catch(() => {});
-      }
+      localStorage.setItem('pro_stealth_default_applied', 'true');
+      setStealthMode(true);
+      localStorage.setItem('stealth_mode', 'true');
+      invoke('set_stealth_mode', { enabled: true })
+        .then(() => {
+          invoke('get_stealth_status')
+            .then(status => setStealthStatus(status as any))
+            .catch(() => {});
+        })
+        .catch(() => {});
     }
-  }, [authLoading, isPro]);
+  }, [authLoading, isPro, !!subscription]);
 
   const [previousWindowSize, setPreviousWindowSize] = useState<{width: number, height: number} | null>(null);
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
