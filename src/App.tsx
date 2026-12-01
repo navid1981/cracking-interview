@@ -17,6 +17,7 @@ import { useKeyboardInputMode } from './hooks/useKeyboardInputMode';
 import { scheduleSessionSnapshot, fetchRestoredSessionSnapshot } from './services/recoveryState';
 import { startPromptStateSync } from './services/promptStateSync';
 import AppSettingsTab from './components/settings/AppSettingsTab';
+import { isProStatus, useSubscription } from './hooks/useSubscription';
 import AccountSettingsTab from './components/settings/AccountSettingsTab';
 import ModelsSettingsTab from './components/settings/ModelsSettingsTab';
 import PromptsSettingsTab from './components/settings/PromptsSettingsTab';
@@ -29,13 +30,10 @@ import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } 
 import { buildPrompt, PromptTemplate, getAllTemplates, getTemplateLabel, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
 import { 
   onAuthStateChange, 
-  getUserSubscription, 
-  getUsageStats,
   createCheckoutSession,
   logAudioUsage,
   signOut as supabaseSignOut,
   UserSubscription,
-  UsageStats,
   EDGE_FUNCTION_URL,
   SUPABASE_API_KEY,
 } from './services/supabase';
@@ -130,9 +128,8 @@ function App() {
   authUserIdRef.current = authUser?.id ?? null;
   const [_authSession, setAuthSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [subscription, setSubscription] = useState<UserSubscription | null>(null);
-  const subscriptionRef = useRef<UserSubscription | null>(null);
-  const [usageStats, setUsageStats] = useState<UsageStats | null>(null);
+  const subs = useSubscription({ authUserIdRef, getModelConfig: () => ensureModelConfig() });
+  const { subscription, subscriptionRef, usageStats, setUsageStats } = subs;
   const [isSubscribing, setIsSubscribing] = useState(false);
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
@@ -332,7 +329,7 @@ function App() {
     });
   }, [stealthMode, aiConfig.selected_model, selectedTemplate, codeLanguage, useScreenshot, aiResponse]);
 
-  const isPro = subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling';
+  const isPro = subs.isPro;
 
   // Ensure Stealth Mode is strictly disabled and unswitchable for non-Pro users.
   // For Pro users, default Stealth Mode to ON.
@@ -447,17 +444,14 @@ function App() {
       
       if (session?.user) {
         lastProcessedUserId = session.user.id;
-        const sub = await getUserSubscription(session.user.id);
-        setSubscription(sub);
-        setUsageStats(await loadUsageStats(session.user.id, sub, await ensureModelConfig()));
+        const sub = await subs.loadForUser(session.user.id);
         
         // Fetch announcement
         await fetchAnnouncement(session.user.email, sub);
       } else {
         lastProcessedUserId = null;
         setBuilderPromptName(null);
-        setSubscription(null);
-        setUsageStats(null);
+        subs.clear();
       }
     });
 
@@ -636,11 +630,6 @@ function App() {
     isRecordingAudioRef.current = isRecordingAudio;
   }, [isRecordingAudio]);
 
-  // Keep subscription ref in sync for hotkey access to latest subscription state
-  useEffect(() => {
-    subscriptionRef.current = subscription;
-  }, [subscription]);
-
   // Auto-stop recording when session time limit is reached (server session cap or remaining quota)
   const sessionStopTriggeredRef = useRef(false);
   useEffect(() => {
@@ -660,7 +649,7 @@ function App() {
     audioToggleInFlightRef.current = true;
     lastAudioToggleAtRef.current = now;
 
-    const isPro = subscriptionRef.current?.subscription_status === 'active' || subscriptionRef.current?.subscription_status === 'cancelling';
+    const isPro = isProStatus(subscriptionRef.current);
     if (!isPro) {
       setMessage(AUDIO_PRO_MESSAGE);
       audioToggleInFlightRef.current = false;
@@ -746,28 +735,10 @@ function App() {
         try {
           return await proxy.questions(goal);
         } finally {
-          void refreshUsageCounts();
+          void subs.refreshUsageCounts();
         }
       },
     };
-  };
-
-  const refreshUsageCounts = async () => {
-    const userId = authUserIdRef.current;
-    if (!userId) return;
-    try {
-      const sub = await getUserSubscription(userId);
-      if (!sub || authUserIdRef.current !== userId) return;
-      setSubscription(sub);
-      subscriptionRef.current = sub;
-      const active = sub.subscription_status === 'active' || sub.subscription_status === 'cancelling';
-      if (active) {
-        const stats = await loadUsageStats(userId, sub, await ensureModelConfig());
-        if (stats && authUserIdRef.current === userId) setUsageStats(stats);
-      }
-    } catch {
-      // best effort
-    }
   };
 
   const fetchModelConfig = async (accessToken: string): Promise<ModelConfig | null> => {
@@ -791,24 +762,9 @@ function App() {
     return fetchModelConfig(accessToken);
   };
 
-  /** Usage stats need the server-provided Pro limits; without config they stay unknown. */
-  const loadUsageStats = async (
-    userId: string,
-    sub: UserSubscription | null,
-    config: ModelConfig | null,
-  ): Promise<UsageStats | null> => {
-    if (!config) return null;
-    return getUsageStats(userId, sub, {
-      requests: config.pro_request_limit,
-      audioSeconds: config.pro_audio_seconds_limit,
-    });
-  };
-
   useEffect(() => {
     if (modelConfig && authUser && !usageStats) {
-      void loadUsageStats(authUser.id, subscriptionRef.current, modelConfig).then(stats => {
-        if (stats) setUsageStats(prev => prev ?? stats);
-      });
+      subs.loadStatsIfMissing(authUser.id, modelConfig);
     }
   }, [modelConfig, authUser]);
 
@@ -861,7 +817,7 @@ function App() {
   };
 
   const startLiveTranscription = async () => {
-    const isPro = subscriptionRef.current?.subscription_status === 'active' || subscriptionRef.current?.subscription_status === 'cancelling';
+    const isPro = isProStatus(subscriptionRef.current);
     if (!isPro) {
       setMessage('⚠️ Live transcription requires Pro subscription.');
       return;
@@ -1174,14 +1130,7 @@ function App() {
       setMessage('');
 
       if (proxyResponse.usage) {
-        setUsageStats(prev => prev ? {
-          ...prev,
-          requests_used: proxyResponse.usage!.requests_used,
-        } : prev);
-        if (!proxyResponse.usage.is_paid && authUser?.id) {
-          const updatedSub = await getUserSubscription(authUser.id);
-          if (updatedSub) setSubscription(updatedSub);
-        }
+        await subs.applyProxyUsage(proxyResponse.usage);
       }
     } catch (e) {
       setSolvePhase('error');
@@ -1578,7 +1527,7 @@ function App() {
     if (!email) return;
     
     try {
-      const userType = (sub?.subscription_status === 'active' || sub?.subscription_status === 'cancelling') ? 'pro' : 'free';
+      const userType = isProStatus(sub) ? 'pro' : 'free';
       const appVersion = packageJson.version;
       
       
@@ -1657,9 +1606,7 @@ function App() {
         // Fetch subscription and usage data
         if (session.user?.id) {
           const configPromise = fetchModelConfig(session.access_token);
-          const sub = await getUserSubscription(session.user.id);
-          setSubscription(sub);
-          setUsageStats(await loadUsageStats(session.user.id, sub, await configPromise));
+          const sub = await subs.loadForUser(session.user.id, configPromise);
 
           // Fetch announcement
           await fetchAnnouncement(session.user.email, sub);
@@ -1680,8 +1627,7 @@ function App() {
       authUserIdRef.current = null;
       setBuilderPromptName(null);
       setAuthSession(null);
-      setSubscription(null);
-      setUsageStats(null);
+      subs.clear();
       setAnnouncement(null);
       setShowAnnouncement(false);
       announcementDismissedRef.current = false;
@@ -1730,7 +1676,7 @@ function App() {
       return { allowed: false, reason: 'Not signed in' };
     }
 
-    const isPaid = subscription.subscription_status === 'active' || subscription.subscription_status === 'cancelling';
+    const isPaid = isProStatus(subscription);
 
     if (isPaid) {
       // Paid user - check monthly quota
@@ -1965,7 +1911,7 @@ function App() {
     }
 
     // Determine user tier
-    const isPro = subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling';
+    const isPro = isProStatus(subscription);
 
     const models = await ensureModelConfig();
     if (!models) {
@@ -2075,15 +2021,7 @@ function App() {
 
           // Update usage stats if returned
           if (proxyResponse.usage) {
-            setUsageStats(prev => prev ? {
-              ...prev,
-              requests_used: proxyResponse.usage!.requests_used,
-            } : prev);
-            // Refresh subscription for free users (lifetime_ai_calls updated)
-            if (!proxyResponse.usage.is_paid && authUser?.id) {
-              const updatedSub = await getUserSubscription(authUser.id);
-              if (updatedSub) setSubscription(updatedSub);
-            }
+            await subs.applyProxyUsage(proxyResponse.usage);
           }
         }
       } else if (mode === 'screenshot' || (mode === 'auto' && useScreenshot)) {
@@ -2136,15 +2074,7 @@ function App() {
           responseText = proxyResponse.response;
           
           if (proxyResponse.usage) {
-            setUsageStats(prev => prev ? {
-              ...prev,
-              requests_used: proxyResponse.usage!.requests_used,
-            } : prev);
-            // Refresh subscription for free users (lifetime_ai_calls updated)
-            if (!proxyResponse.usage.is_paid && authUser?.id) {
-              const updatedSub = await getUserSubscription(authUser.id);
-              if (updatedSub) setSubscription(updatedSub);
-            }
+            await subs.applyProxyUsage(proxyResponse.usage);
           }
         }
       } else {
@@ -2214,15 +2144,7 @@ function App() {
           responseText = proxyResponse.response;
           
           if (proxyResponse.usage) {
-            setUsageStats(prev => prev ? {
-              ...prev,
-              requests_used: proxyResponse.usage!.requests_used,
-            } : prev);
-            // Refresh subscription for free users (lifetime_ai_calls updated)
-            if (!proxyResponse.usage.is_paid && authUser?.id) {
-              const updatedSub = await getUserSubscription(authUser.id);
-              if (updatedSub) setSubscription(updatedSub);
-            }
+            await subs.applyProxyUsage(proxyResponse.usage);
           }
         }
       }
@@ -2248,7 +2170,7 @@ function App() {
       return;
     }
 
-    const isPro = subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling';
+    const isPro = isProStatus(subscription);
 
     const trimmed = capturedText.trim();
     if (!trimmed) {
@@ -2347,15 +2269,7 @@ function App() {
       setMessage('');
 
       if (proxyResponse.usage) {
-        setUsageStats(prev => prev ? {
-          ...prev,
-          requests_used: proxyResponse.usage!.requests_used,
-        } : prev);
-        // Refresh subscription for free users (lifetime_ai_calls updated)
-        if (!proxyResponse.usage.is_paid && authUser?.id) {
-          const updatedSub = await getUserSubscription(authUser.id);
-          if (updatedSub) setSubscription(updatedSub);
-        }
+        await subs.applyProxyUsage(proxyResponse.usage);
       }
     } catch (error) {
       setSolvePhase('error');
@@ -2436,7 +2350,7 @@ function App() {
     }
   };
 
-  const isPaidUser = subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling';
+  const isPaidUser = subs.isPro;
   const audioLockedForFree = !!selectedTab && isAudio(selectedTab) && !isPaidUser;
   const freeCallLimit = modelConfig?.free_call_limit;
   const freeCallLimitLabel = freeCallLimit ?? '…';
@@ -3024,7 +2938,7 @@ function App() {
                       setEditingPromptId(id);
                       setPromptEditMode('edit');
                     },
-                    isPro: subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling',
+                    isPro: isProStatus(subscription),
                     interviewLanguage,
                     onInterviewLanguageChange: (langCode: string) => {
                       setInterviewLanguage(langCode);
