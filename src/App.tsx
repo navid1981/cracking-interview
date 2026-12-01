@@ -191,6 +191,15 @@ function App() {
   const [showVariablesManager, setShowVariablesManager] = useState(false);
   // Seeds LANGUAGE on first run; the initializer runs before any child first reads variables.
   const [variablesVersion, setVariablesVersion] = useState(() => { ensureSeeded(); return 0; });
+  // Variables and uploaded documents for the Prompt Editor's placeholder chips / status.
+  const placeholderContext = useMemo(() => {
+    const effective = effectiveValues(getVariables(), getChosenValues());
+    return {
+      variables: getVariables().map(v => ({ name: v.name, value: effective[v.name] ?? '' })),
+      documents: documentPlaceholders.map(d => ({ name: d.name, fileName: d.file_name })),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variablesVersion, documentPlaceholders]);
   // Code-highlight language follows the effective LANGUAGE variable (default java).
   const codeLanguage = useMemo(
     () => (effectiveValues(getVariables(), getChosenValues()).LANGUAGE ?? 'java').toLowerCase(),
@@ -2499,6 +2508,8 @@ function App() {
                 aiBlockedMessage: builderBlockedMessage(),
               }}
               aiNotes={notesForPrompt(aiNotesState, editingPromptId)}
+              placeholderContext={placeholderContext}
+              onFixPlaceholder={async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); }}
               onCancelEdit={() => {
                 setPromptEditMode('list');
                 setEditingPromptId(null);

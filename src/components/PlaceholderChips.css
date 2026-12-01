@@ -1,0 +1,13 @@
+.ph-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.ph-row-label { font-size: 12px; color: var(--text-secondary); margin-right: 2px; }
+.ph-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.4;
+  padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--inline-code-bg); color: var(--text-primary);
+  max-width: 100%; overflow-wrap: anywhere;
+}
+button.ph-chip { cursor: pointer; }
+.ph-chip.is-insert:hover { border-color: var(--primary-blue); color: var(--primary-blue); }
+.ph-chip.is-ok { color: var(--text-secondary); }
+.ph-chip.is-unknown { color: var(--ph-red); border-color: var(--ph-red); }
+.ph-chip.is-wrong-field { color: var(--ph-orange); border-color: var(--ph-orange); }

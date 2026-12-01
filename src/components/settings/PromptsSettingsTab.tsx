@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import PromptEditor from '../PromptEditor';
 import PromptListView from '../PromptListView';
 import { PromptTemplate } from '../../services/prompts';
+import type { PlaceholderContext } from '../../services/placeholderCheck';
 
 interface Props {
   mode: 'list' | 'edit';
@@ -11,9 +12,12 @@ interface Props {
   listProps: ComponentProps<typeof PromptListView>;
   aiNotes: string[] | undefined;
   onCancelEdit: () => void;
+  placeholderContext: PlaceholderContext;
+  /** A red (not set up) placeholder was clicked in the editor. */
+  onFixPlaceholder: (name: string) => void;
 }
 
-export default function PromptsSettingsTab({ mode, listKey, editingPromptId, listProps, aiNotes, onCancelEdit }: Props) {
+export default function PromptsSettingsTab({ mode, listKey, editingPromptId, listProps, aiNotes, onCancelEdit, placeholderContext, onFixPlaceholder }: Props) {
   if (mode === 'list') {
     return <PromptListView key={listKey} {...listProps} />;
   }
@@ -23,6 +27,8 @@ export default function PromptsSettingsTab({ mode, listKey, editingPromptId, lis
       currentTemplateId={editingPromptId || PromptTemplate.AlgorithmOptimal}
       aiNotes={aiNotes}
       onCancel={onCancelEdit}
+      placeholderContext={placeholderContext}
+      onFixPlaceholder={onFixPlaceholder}
     />
   );
 }

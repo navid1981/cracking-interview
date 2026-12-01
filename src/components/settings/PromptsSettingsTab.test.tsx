@@ -22,6 +22,8 @@ const base: Props = {
   listProps: { selectedTemplate: 'exam_quiz' } as Props['listProps'],
   aiNotes: undefined,
   onCancelEdit: () => {},
+  placeholderContext: { variables: [], documents: [] },
+  onFixPlaceholder: () => {},
 };
 const render = (p: Partial<Props> = {}) => renderToStaticMarkup(<PromptsSettingsTab {...base} {...p} />);
 
