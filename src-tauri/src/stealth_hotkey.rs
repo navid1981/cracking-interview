@@ -132,6 +132,19 @@ pub struct ParsedHotkey {
     pub shift: bool,
     pub key_code: u32,
     pub action: HotkeyAction,
+    /// The combo is also the browser's "go to tab N" shortcut (Cmd+1–9 on macOS, Ctrl+1–9 on
+    /// Windows). Letting it through would make Chrome switch tabs before the app reads the page,
+    /// so it is always swallowed, even with Stealth Mode off.
+    pub clashes_with_tab_switch: bool,
+}
+
+/// Chrome's "go to tab N" shortcuts: Cmd+1–9 on macOS, Ctrl+1–9 on Windows (no other modifiers).
+fn clashes_with_browser_tab_switch(mac: bool, cmd: bool, ctrl: bool, alt: bool, shift: bool, key: &str) -> bool {
+    let is_tab_digit = key.len() == 1 && matches!(key.as_bytes()[0], b'1'..=b'9');
+    if !is_tab_digit || alt || shift {
+        return false;
+    }
+    if mac { cmd && !ctrl } else { ctrl && !cmd }
 }
 
 // ── Public API ──────────────────────────────────────────────────────────────
@@ -569,6 +582,7 @@ fn parse_hotkey_string(input: &str, action: HotkeyAction) -> Option<ParsedHotkey
         shift,
         key_code,
         action,
+        clashes_with_tab_switch: clashes_with_browser_tab_switch(cfg!(target_os = "macos"), cmd, ctrl, alt, shift, key_str),
     })
 }
 
@@ -809,11 +823,11 @@ unsafe extern "C" fn macos_event_tap_callback(
                     && h.ctrl == has_ctrl
                     && h.alt == has_alt
                     && h.key_code == keycode
-            }).map(|h| h.action)
+            }).map(|h| (h.action, h.clashes_with_tab_switch))
         };
 
-        if let Some(action) = matched_action {
-            let is_stealth = crate::STEALTH_ENABLED.load(Ordering::Relaxed) || action.always_swallow();
+        if let Some((action, clashes_with_tab_switch)) = matched_action {
+            let is_stealth = crate::STEALTH_ENABLED.load(Ordering::Relaxed) || action.always_swallow() || clashes_with_tab_switch;
             if is_stealth {
                 println!("🕵️ [stealth-hotkey-macOS] Swallowed key event for {}", action.label());
             } else {
@@ -977,11 +991,11 @@ unsafe extern "system" fn windows_keyboard_proc(
                             && h.shift == shift
                             && h.cmd == win
                             && h.key_code == vk
-                    }).map(|h| (h.action, h.ctrl, h.alt, h.shift, h.cmd))
+                    }).map(|h| (h.action, h.ctrl, h.alt, h.shift, h.cmd, h.clashes_with_tab_switch))
                 };
 
-                if let Some((action, h_ctrl, h_alt, h_shift, h_cmd)) = matched {
-                    let is_stealth = crate::STEALTH_ENABLED.load(Ordering::Relaxed) || action.always_swallow();
+                if let Some((action, h_ctrl, h_alt, h_shift, h_cmd, clashes_with_tab_switch)) = matched {
+                    let is_stealth = crate::STEALTH_ENABLED.load(Ordering::Relaxed) || action.always_swallow() || clashes_with_tab_switch;
                     if is_stealth {
                         println!("🕵️ [stealth-hotkey-windows] Swallowed key event for {}", action.label());
                         if h_ctrl { WIN_CTRL_COMBO_FIRED.store(true, Ordering::Relaxed); }
@@ -1055,4 +1069,49 @@ fn init_windows_hook() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tab_switch_clash_tests {
+    use super::*;
+
+    #[test]
+    fn mac_cmd_digit_clashes() {
+        for d in ["1", "5", "9"] {
+            assert!(clashes_with_browser_tab_switch(true, true, false, false, false, d), "Cmd+{d}");
+        }
+    }
+
+    #[test]
+    fn mac_other_combos_do_not_clash() {
+        assert!(!clashes_with_browser_tab_switch(true, true, false, false, true, "1")); // Cmd+Shift+1
+        assert!(!clashes_with_browser_tab_switch(true, true, false, true, false, "1")); // Cmd+Option+1
+        assert!(!clashes_with_browser_tab_switch(true, false, true, false, false, "1")); // Ctrl+1 on Mac
+        assert!(!clashes_with_browser_tab_switch(true, true, false, false, false, "0")); // Cmd+0 (zoom reset)
+        assert!(!clashes_with_browser_tab_switch(true, true, false, false, false, "H"));
+    }
+
+    #[test]
+    fn windows_ctrl_digit_clashes() {
+        assert!(clashes_with_browser_tab_switch(false, false, true, false, false, "1"));
+        assert!(clashes_with_browser_tab_switch(false, false, true, false, false, "9"));
+    }
+
+    #[test]
+    fn windows_other_combos_do_not_clash() {
+        assert!(!clashes_with_browser_tab_switch(false, false, true, false, true, "1")); // Ctrl+Shift+1
+        assert!(!clashes_with_browser_tab_switch(false, true, false, false, false, "1")); // Win+1 (taskbar, not Chrome)
+        assert!(!clashes_with_browser_tab_switch(false, false, false, true, false, "1")); // Alt+1
+        assert!(!clashes_with_browser_tab_switch(false, false, true, false, false, "Up"));
+    }
+
+    #[test]
+    fn parsed_default_hotkey_is_marked() {
+        let mac = cfg!(target_os = "macos");
+        let combo = if mac { "Cmd+1" } else { "Ctrl+1" };
+        let h = parse_hotkey_string(combo, HotkeyAction::SolveText).expect("parses");
+        assert!(h.clashes_with_tab_switch);
+        let other = if mac { "Cmd+Shift+1" } else { "Ctrl+Shift+1" };
+        assert!(!parse_hotkey_string(other, HotkeyAction::SolveText).expect("parses").clashes_with_tab_switch);
+    }
 }
