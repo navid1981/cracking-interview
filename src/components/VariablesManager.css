@@ -97,7 +97,6 @@
 .vars-name[readonly] { opacity: 0.7; cursor: default; }
 .vars-name:focus { outline: none; border-color: #4285F4; }
 
-.vars-delete,
 .vars-builtin {
   display: flex;
   flex-direction: column;
@@ -109,6 +108,7 @@
   margin: 0;
 }
 
+.vars-delete,
 .vars-delete-spacer {
   width: 24px;
   flex-shrink: 0;
