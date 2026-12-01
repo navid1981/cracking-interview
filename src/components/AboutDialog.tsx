@@ -41,7 +41,7 @@ export default function AboutDialog({
           <div className="about-support-label">Contact Support</div>
           <div className="about-support-row">
             <code className="about-email">{SUPPORT_EMAIL}</code>
-            <button type="button" className="dialog-btn" onClick={onCopyEmail}>{copied ? 'Copied' : 'Copy'}</button>
+            <button type="button" className="dialog-btn cancel" onClick={onCopyEmail}>{copied ? 'Copied' : 'Copy'}</button>
           </div>
           <button type="button" className="about-link" onClick={onOpenEmail}>Open email app</button>
         </div>

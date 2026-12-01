@@ -1,9 +1,9 @@
-.about-dialog { min-width: 300px; }
+.dialog-box.about-dialog { min-width: 300px; }
 .about-header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .about-header h3 { margin: 0; }
 .about-icon { width: 48px; height: 48px; border-radius: 10px; }
-.about-version { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; }
-.about-links { margin: 8px 0 12px; color: var(--text-secondary); }
+.dialog-box .about-version { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; }
+.dialog-box .about-links { margin: 8px 0 12px; color: var(--text-secondary); }
 .about-link {
   background: none; border: none; padding: 0; cursor: pointer;
   color: var(--primary-blue); text-decoration: underline; font-size: 13px;
