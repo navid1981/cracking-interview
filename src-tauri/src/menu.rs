@@ -7,7 +7,6 @@
 //! native panels open underneath it, and many Macs send mailto to a browser.
 
 pub const GUIDE_URL: &str = "https://crackinginterview.org/guide";
-pub const SUPPORT_EMAIL: &str = "support@crackinginterview.org";
 
 #[derive(Debug, PartialEq)]
 pub enum MenuAction {
@@ -120,36 +119,6 @@ pub fn handle_menu_event(app: &tauri::AppHandle, id: &str) {
     }
 }
 
-/// The support mailto URL (constant address, no user input).
-pub fn support_mailto_url() -> String {
-    format!("mailto:{}", SUPPORT_EMAIL)
-}
-
-/// Open the support mailto link with the OS handler. `open_external_url` only
-/// accepts http(s), so mailto goes straight to the OS opener. Used by the
-/// `open_support_email` command (the About dialog's "Open email app" button).
-pub fn open_mailto() -> Result<(), String> {
-    let url = support_mailto_url();
-    #[cfg(target_os = "macos")]
-    let mut cmd = std::process::Command::new("open");
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]);
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        }
-        c
-    };
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut cmd = std::process::Command::new("xdg-open");
-    cmd.arg(&url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Failed to open email client: {}", e))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,10 +134,5 @@ mod tests {
         assert_eq!(action_for_id("about"), Some(MenuAction::About));
         assert_eq!(action_for_id("unknown"), None);
         assert_eq!(action_for_id(""), None);
-    }
-
-    #[test]
-    fn support_mailto_url_is_constant_mailto() {
-        assert_eq!(support_mailto_url(), "mailto:support@crackinginterview.org");
     }
 }

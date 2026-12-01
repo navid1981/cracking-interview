@@ -8,7 +8,6 @@ interface Props {
   /** The email address was just copied. */
   copied: boolean;
   onCopyEmail: () => void;
-  onOpenEmail: () => void;
   onOpenGuide: () => void;
   onOpenWebsite: () => void;
   onClose: () => void;
@@ -17,10 +16,10 @@ interface Props {
 /**
  * In-app About & Support. Drawn inside the app window (which floats above other windows),
  * so it is always visible — unlike the native About panel, which opens underneath.
- * Copy works even when no email app handles mailto links.
+ * The support email is shown with Copy: mailto links are unreliable (many Macs send them to a browser).
  */
 export default function AboutDialog({
-  version, highlightSupport, copied, onCopyEmail, onOpenEmail, onOpenGuide, onOpenWebsite, onClose,
+  version, highlightSupport, copied, onCopyEmail, onOpenGuide, onOpenWebsite, onClose,
 }: Props) {
   return (
     <div className="dialog-overlay" onClick={onClose}>
@@ -43,7 +42,6 @@ export default function AboutDialog({
             <code className="about-email">{SUPPORT_EMAIL}</code>
             <button type="button" className="dialog-btn cancel" onClick={onCopyEmail}>{copied ? 'Copied' : 'Copy'}</button>
           </div>
-          <button type="button" className="about-link" onClick={onOpenEmail}>Open email app</button>
         </div>
         <div className="dialog-actions">
           <button className="dialog-btn confirm" onClick={onClose}>OK</button>

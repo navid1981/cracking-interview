@@ -7,7 +7,7 @@ type Props = ComponentProps<typeof AboutDialog>;
 const noop = () => {};
 const base: Props = {
   version: '2.0.0', highlightSupport: false, copied: false,
-  onCopyEmail: noop, onOpenEmail: noop, onOpenGuide: noop, onOpenWebsite: noop, onClose: noop,
+  onCopyEmail: noop, onOpenGuide: noop, onOpenWebsite: noop, onClose: noop,
 };
 const render = (p: Partial<Props> = {}) => renderToStaticMarkup(<AboutDialog {...base} {...p} />);
 
@@ -21,11 +21,11 @@ describe('AboutDialog', () => {
     expect(html).toContain('Guide');
   });
 
-  it('shows_support_email_with_copy_and_open_buttons', () => {
+  it('shows_support_email_with_copy_only', () => {
     const html = render();
     expect(html).toContain('support@crackinginterview.org');
     expect(html).toContain('>Copy<');
-    expect(html).toContain('Open email app');
+    expect(html).not.toContain('Open email app');
   });
 
   it('copied_state_and_support_highlight', () => {

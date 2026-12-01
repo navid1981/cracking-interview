@@ -926,12 +926,6 @@ fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Open the support email composer. No arguments: the address is a constant.
-#[tauri::command]
-fn open_support_email() -> Result<(), String> {
-    menu::open_mailto()
-}
-
 /// Create a Stripe checkout session via the Supabase Edge Function
 #[tauri::command]
 async fn create_checkout_session(
@@ -2097,7 +2091,6 @@ fn main() {
             set_stealth_mode,
             set_keyboard_input_mode,
             open_external_url,
-            open_support_email,
             resize_window,
             get_window_inner_size,
             get_os,

@@ -2603,7 +2603,6 @@ function App() {
               .then(() => setSupportEmailCopied(true))
               .catch((e) => console.error('Failed to copy support email:', e));
           }}
-          onOpenEmail={() => { invoke('open_support_email').catch((e) => console.error('Failed to open support email:', e)); }}
           onOpenGuide={() => { invoke('open_url', { url: GUIDE_URL }).catch(console.error); }}
           onOpenWebsite={() => { invoke('open_url', { url: WEBSITE_URL }).catch(console.error); }}
           onClose={() => setAboutDialog(null)}
