@@ -116,19 +116,39 @@ pub fn handle_menu_event(app: &tauri::AppHandle, id: &str) {
                 crate::resilience::log_event(&format!("[menu] open guide failed: {}", e));
             }
         }
-        MenuAction::ContactSupport => open_mailto(),
+        MenuAction::ContactSupport => {
+            if let Err(e) = open_mailto() {
+                crate::resilience::log_event(&format!("[menu] open mailto failed: {}", e));
+            }
+        }
         MenuAction::Quit => crate::stealth_hotkey::dispatch_quit(app),
     }
 }
 
-/// Open the support mailto link. `open_external_url` only accepts http(s), so
-/// mailto goes straight to the OS opener (the menu itself is macOS-only).
-fn open_mailto() {
-    let url = format!("mailto:{}", SUPPORT_EMAIL);
-    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    if let Err(e) = std::process::Command::new(opener).arg(&url).spawn() {
-        crate::resilience::log_event(&format!("[menu] open mailto failed: {}", e));
-    }
+/// The support mailto URL (constant address, no user input).
+pub fn support_mailto_url() -> String {
+    format!("mailto:{}", SUPPORT_EMAIL)
+}
+
+/// Open the support mailto link with the OS handler. `open_external_url` only
+/// accepts http(s), so mailto goes straight to the OS opener. Shared by the
+/// macOS menu and the `open_support_email` command (Settings, all platforms).
+pub fn open_mailto() -> Result<(), String> {
+    let url = support_mailto_url();
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open email client: {}", e))
 }
 
 #[cfg(test)]
@@ -145,5 +165,10 @@ mod tests {
         assert_eq!(action_for_id("quit"), Some(MenuAction::Quit));
         assert_eq!(action_for_id("unknown"), None);
         assert_eq!(action_for_id(""), None);
+    }
+
+    #[test]
+    fn support_mailto_url_is_constant_mailto() {
+        assert_eq!(support_mailto_url(), "mailto:support@crackinginterview.org");
     }
 }

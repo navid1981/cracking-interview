@@ -1394,7 +1394,7 @@ In `src/App.tsx`:
 #### macOS app menu and Settings → App "About & Help"
 
 - **Menu** (`src-tauri/src/menu.rs`, macOS only): app menu with About, Check for Updates, Settings (Models / Hotkeys), Guide, Support and a safe Quit. Events emitted to the frontend: `menu-check-updates` (no payload) and `menu-open-settings` (payload `"models"` or `"hotkeys"`). `App.tsx` listens once (cancellation-safe) and calls the latest handlers through refs (`checkForUpdatesRef`, `openSettingsAtRef`).
-- **About & Help**: `src/components/settings/AboutHelpSection.tsx`, at the bottom of Settings → App. Shows the version (`package.json`), support email, and buttons Check for Updates, Guide, Contact Support. Links live in `src/services/appLinks.ts` (`GUIDE_URL`, `SUPPORT_EMAIL`).
+- **About & Help**: `src/components/settings/AboutHelpSection.tsx`, at the bottom of Settings → App. Shows the version (`package.json`), support email, and buttons Check for Updates, Guide, Contact Support. Contact Support calls the no-argument Tauri command `open_support_email` (`menu::open_mailto`, shared with the macOS menu; `open_external_url` only accepts http(s)). Links live in `src/services/appLinks.ts` (`GUIDE_URL`, `SUPPORT_EMAIL`).
 
 #### Key Files
 

@@ -31,7 +31,7 @@ import SettingsModal, { type SettingsTab } from './components/main/SettingsModal
 import AudioPromptWarningDialog from './components/main/AudioPromptWarningDialog';
 import UpdateDialog from './components/UpdateDialog';
 import { CHECK_FAILED, SIGN_IN_TO_CHECK, updateStateFromResponse, type UpdateState } from './services/updateCheck';
-import { GUIDE_URL, SUPPORT_EMAIL } from './services/appLinks';
+import { GUIDE_URL } from './services/appLinks';
 import { getMessageActions, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
@@ -2496,7 +2496,7 @@ function App() {
                 version: packageJson.version,
                 onCheckUpdates: () => { void checkForUpdates(); },
                 onOpenGuide: () => { invoke('open_url', { url: GUIDE_URL }); },
-                onContactSupport: () => { invoke('open_external_url', { url: 'mailto:' + SUPPORT_EMAIL }); },
+                onContactSupport: () => { invoke('open_support_email').catch((e) => console.error('Failed to open support email:', e)); },
               }}
             />
           )}
