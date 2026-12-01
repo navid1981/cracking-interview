@@ -18,6 +18,7 @@ import { scheduleSessionSnapshot, fetchRestoredSessionSnapshot } from './service
 import { startPromptStateSync } from './services/promptStateSync';
 import AppSettingsTab from './components/settings/AppSettingsTab';
 import { isProStatus, useSubscription } from './hooks/useSubscription';
+import { useAuth, type SignedInInfo } from './hooks/useAuth';
 import AccountSettingsTab from './components/settings/AccountSettingsTab';
 import ModelsSettingsTab from './components/settings/ModelsSettingsTab';
 import PromptsSettingsTab from './components/settings/PromptsSettingsTab';
@@ -29,16 +30,13 @@ import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
 import { buildPrompt, PromptTemplate, getAllTemplates, getTemplateLabel, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
 import { 
-  onAuthStateChange, 
   createCheckoutSession,
   logAudioUsage,
-  signOut as supabaseSignOut,
   UserSubscription,
   EDGE_FUNCTION_URL,
   SUPABASE_API_KEY,
 } from './services/supabase';
 import { ModelConfig, loadCachedModels, fetchRemoteModelConfig, allowsAllDomains, isFreeTierUrlAllowed } from './services/modelConfig';
-import type { User, Session } from '@supabase/supabase-js';
 import packageJson from '../package.json';
 import './App.css';
 
@@ -123,11 +121,8 @@ function App() {
   useKeyboardInputMode();
 
   // ========== AUTH STATE ==========
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const authUserIdRef = useRef<string | null>(null);
-  authUserIdRef.current = authUser?.id ?? null;
-  const [_authSession, setAuthSession] = useState<Session | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const auth = useAuth({ onSignedIn: (info) => handleSignedIn(info), onSignedOut: () => handleSignedOut() });
+  const { authUser, authUserIdRef, authLoading } = auth;
   const subs = useSubscription({ authUserIdRef, getModelConfig: () => ensureModelConfig() });
   const { subscription, subscriptionRef, usageStats, setUsageStats } = subs;
   const [isSubscribing, setIsSubscribing] = useState(false);
@@ -413,52 +408,6 @@ function App() {
   const previousTemplateRef = useRef<string | null>(null); // Stores template before auto-switching to Audio
   const selectedTemplateRef = useRef(selectedTemplate); // Current prompt for hotkey listeners (avoids stale closures)
   selectedTemplateRef.current = selectedTemplate;
-
-  // ========== AUTH INITIALIZATION ==========
-  useEffect(() => {
-    // On app start: always clear the session so user lands on Sign In page.
-    // "Remember me" only pre-fills credentials — it does NOT auto-login.
-    const handleSessionOnStart = () => {
-      const SUPABASE_URL = 'https://uudwpcjxbwtszhhcgybj.supabase.co';
-      const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
-      localStorage.removeItem(storageKey);
-    };
-
-    handleSessionOnStart();
-    setAuthLoading(false);
-
-    // Listen for auth state changes
-    // Note: We primarily handle auth in handleAuthSuccess (called from SignInForm)
-    // This listener is a backup for token refresh events
-    let lastProcessedUserId: string | null = null;
-    
-    const { data: { subscription: authSubscription } } = onAuthStateChange(async (event, session) => {
-      // Only log and process meaningful events, skip duplicates
-      if (event === 'SIGNED_IN' && session?.user?.id === lastProcessedUserId) {
-        return; // Skip duplicate SIGNED_IN for same user
-      }
-      
-      setAuthSession(session);
-      setAuthUser(session?.user || null);
-      authUserIdRef.current = session?.user?.id ?? null;
-      
-      if (session?.user) {
-        lastProcessedUserId = session.user.id;
-        const sub = await subs.loadForUser(session.user.id);
-        
-        // Fetch announcement
-        await fetchAnnouncement(session.user.email, sub);
-      } else {
-        lastProcessedUserId = null;
-        setBuilderPromptName(null);
-        subs.clear();
-      }
-    });
-
-    return () => {
-      authSubscription.unsubscribe();
-    };
-  }, []);
 
   // Usage stats are fetched:
   // 1. On sign in (in handleAuthSuccess and onAuthStateChange)
@@ -1582,52 +1531,39 @@ function App() {
   };
 
   const handleAuthSuccess = async () => {
-    
     // Close settings modal if open (e.g., user signed out from Account tab)
     setShowSettings(false);
-    
+
     // Clear any previous status messages and AI response from previous session
     setMessage('');
     setAiResponse('');
-    
-    // Since we bypass Supabase JS client, onAuthStateChange doesn't fire
-    // We need to manually get the session from localStorage and update state
-    const SUPABASE_URL = 'https://uudwpcjxbwtszhhcgybj.supabase.co';
-    const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
-    const storedSession = localStorage.getItem(storageKey);
-    
-    if (storedSession) {
-      try {
-        const session = JSON.parse(storedSession);
-        
-        setAuthSession(session);
-        setAuthUser(session.user);
-        
-        // Fetch subscription and usage data
-        if (session.user?.id) {
-          const configPromise = fetchModelConfig(session.access_token);
-          const sub = await subs.loadForUser(session.user.id, configPromise);
 
-          // Fetch announcement
-          await fetchAnnouncement(session.user.email, sub);
-        }
-      } catch (e) {
-        console.error('[App] Failed to parse stored session:', e);
-      }
-    } else {
-    }
+    // Since we bypass Supabase JS client, onAuthStateChange doesn't fire; read the stored session.
+    await auth.signInFromStoredSession();
+  };
+
+  /** Both sign-in paths (Sign In form and the auth listener) end here once the user is set. */
+  const handleSignedIn = async ({ user, accessToken, source }: SignedInInfo) => {
+    // Fetch subscription and usage data; the Sign In path starts the model config fetch first.
+    const sub = source === 'signin'
+      ? await subs.loadForUser(user.id, fetchModelConfig(accessToken))
+      : await subs.loadForUser(user.id);
+
+    // Fetch announcement
+    await fetchAnnouncement(user.email, sub);
+  };
+
+  /** Listener "no session" and Sign Out both end here. */
+  const handleSignedOut = () => {
+    setBuilderPromptName(null);
+    subs.clear();
   };
 
   const handleSignOut = async () => {
     try {
-      await supabaseSignOut();
       // Note: Don't clear cracking_interview_remember_me or saved credentials here.
       // "Remember me" means credentials persist across sign-out/sign-in cycles.
-      setAuthUser(null);
-      authUserIdRef.current = null;
-      setBuilderPromptName(null);
-      setAuthSession(null);
-      subs.clear();
+      await auth.signOut();
       setAnnouncement(null);
       setShowAnnouncement(false);
       announcementDismissedRef.current = false;
