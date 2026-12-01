@@ -1106,24 +1106,22 @@ When not in conversation mode (single response):
 
 File: `src/services/prompts.ts`
 
-`getConversationPrompts(template, interviewLanguage, content)` returns the system prompt and first user message. By default this is the Verbal Interview template (`VERBAL_INTERVIEW_SYSTEM_PROMPT`, user-overridable in the Prompts tab):
+`getConversationPrompts(template, content)` returns the system prompt and first user message. By default this is the Verbal Interview template (`VERBAL_INTERVIEW_SYSTEM_PROMPT`, user-overridable in the Prompts tab):
 - Role: expert interview coach in a live conversation; expects transcribed text (not audio)
 - Uses previous exchanges for context on follow-ups
 - Same EXPLANATION_START/END and SOLUTION_START/END markers as other prompts
-- **Language instruction**: `{INTERVIEW_LANGUAGE}` is replaced with "You MUST respond entirely in {language}" for a specific language, or "Respond in the same language the interviewer is using" for auto-detect
+- **Language instruction**: `{INTERVIEW_LANGUAGE}` is replaced with "The interview is conducted in {label}. You MUST respond entirely in {label}." for a specific language, or "Respond in the same language the interviewer is using." for auto-detect. The label is `getInterviewLanguagePick()` (the built-in `INTERVIEW_LANGUAGE` variable, see "Built-in variables").
 
-#### Interview Language Selector
+#### Interview Language (built-in variable)
 
-Users can select the interview language via the "🎙️ Audio" button popup in the Prompts tab. This controls two things:
+The interview language is the built-in variable `{INTERVIEW_LANGUAGE}`, chosen on the **Variables** screen (see "Built-in variables" under "Prompt Variables"). The old `🎙️ Audio` button and its language-picker dialog in the Prompts tab are gone. One pick controls two things:
 
-1. **Deepgram transcription language** — passed as the `language` parameter to `start_live_transcription`. Specifying a language (e.g., `ja` for Japanese) is more accurate than auto-detect (`multi`).
-2. **AI response language** — injected into the system prompt so the LLM responds in the same language.
+1. **Deepgram transcription language** — `App.tsx` passes `interviewLanguageCode(getInterviewLanguagePick())` as the `language` parameter to `start_live_transcription`. A specific language (e.g. `ja`) is more accurate than auto-detect (`multi`).
+2. **AI response language** — `getConversationPrompts` writes the sentence for the same label into the Verbal Interview prompt.
 
 **Implementation:**
-- `DEEPGRAM_LANGUAGES` array in `src/services/prompts.ts` — 48 languages supported by Nova-3
-- `interviewLanguage` state in `App.tsx` — stored in `localStorage` as `interview_language`, defaults to `multi`
-- `PromptListView.tsx` — language `<select>` dropdown in the Audio Badge Info dialog
-- `transcription.rs` — `run_transcription_session()` passes the language code to Deepgram's WebSocket URL (`language={code}`)
+- `DEEPGRAM_LANGUAGES` (Nova-3 languages, `{ code, label }`) lives in `src/services/interviewLanguages.ts`, with `INTERVIEW_LANGUAGE_LABELS`, `interviewLanguageCode(label)` (unknown → `multi`) and `interviewLanguageLabel(code)` (unknown → `Auto-detect (Multilingual)`).
+- `transcription.rs` — `run_transcription_session()` passes the language code to Deepgram's WebSocket URL (`language={code}`).
 
 **Default**: "Auto-detect (Multilingual)" — Deepgram detects the language automatically, AI responds in the detected language.
 
@@ -1709,7 +1707,7 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 
 - A **Variables** button sits next to **Upload Docs**.
 - A read-only summary under the buttons has up to two rows (a row with nothing to show is hidden; everything is shown, wrapped, no `+N more`):
-  - **Variables:** the effective values, e.g. `{LANGUAGE}: Python · {TONE}: Formal` (`summarizeVariables`).
+  - **Variables:** the effective values, always ending with the interview language, e.g. `{LANGUAGE}: Python · {TONE}: Formal · {INTERVIEW_LANGUAGE}: Auto-detect (Multilingual)` (`summarizeVariables`).
   - **Documents:** the uploaded documents' file names, e.g. `{MY_RESUME}: resume.pdf` (`summarizeDocuments`; `PromptListView` gets the document list via its `documents` prop from `App.tsx`).
   - Both rows refresh after the Variables screen saves (`variablesVersion`) and after Upload Docs saves (new `documents` prop).
 - There is no Programming Language dropdown and no "Supports language selection" checkbox in the custom prompt editor any more.
@@ -1717,19 +1715,28 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 
 #### Variables screen rules
 
-- Max **5 variables** (counting `LANGUAGE`), **1-10 values** each; a value is trimmed, non-empty, unique within its variable, at most **60** characters.
+- Max **5 user variables** — the built-ins `LANGUAGE` and `INTERVIEW_LANGUAGE` don't count (`MAX_VARIABLES = 5`; the stored list may hold `LANGUAGE` + 5; `validateVariables`, `sanitizeVariables` and the sync `slice(0, MAX_VARIABLES + 1)` all count this way). **1-10 values** each; a value is trimmed, non-empty, unique within its variable, at most **60** characters.
 - Names match `^[A-Z][A-Z0-9_]*$` after normalization (`toPlaceholderKey`: trim, uppercase, whitespace to `_`, drop other characters).
-- `LANGUAGE` is seeded with Java, Python, JavaScript, C++, Swift, Go, PHP, Ruby, SQL (`DEFAULT_LANGUAGES`); its values are editable, it cannot be deleted and its name is read-only.
+- `LANGUAGE` and `INTERVIEW_LANGUAGE` are **built-in variables** (see below): choose only, not deletable, name read-only.
 - Other variables: the name can be edited only while creating; afterwards it is fixed.
 - Deleting a variable asks for confirmation and lists the prompts that use it; prompts are never rewritten (an unknown `{NAME}` simply stays literal).
 - Reserved names and the no-conflict rules: see "Reserved names" above (one shared namespace with document placeholders; values can't contain placeholders).
-- Layout: one row per variable — `{NAME}` on the left, the **value dropdown** on the right, a trash icon at the end (not for `LANGUAGE`). The dropdown (`ValueDropdown.tsx`, a custom component; its popover is `position: fixed` so the dialog never clips it) shows the **current value** on its trigger; the open list shows every value with the current one ticked, a ✎ (rename) and ✕ (remove) per value, and a **+ Add value** row at the end (hidden at 10 values; it turns into a text box — Enter adds, Escape cancels). Clicking a value makes it current; the pick is applied on Save and stays sparse (an untouched variable stores nothing).
-- **+ Add variable** (hidden at 5 variables) appends a row with a focused name box and a dropdown reading "Add value". Escape closes an inline edit first, then the dropdown, then the dialog.
+- Layout: the two built-in rows come first (`LANGUAGE`, then `INTERVIEW_LANGUAGE` with the hint `Used for live transcription and to tell the AI which language to answer in.`; free users see them too), then one row per user variable — `{NAME}` on the left, the **value dropdown** on the right, a trash icon at the end (not for built-ins). Built-in rows use `ValueDropdown` with `readOnlyValues` (no ✎, ✕ or "+ Add value"; selecting, keyboard, Escape and outside-click work as usual; the ~48-entry language list scrolls inside the popover, max 280px). The dropdown (`ValueDropdown.tsx`, a custom component; its popover is `position: fixed` so the dialog never clips it) shows the **current value** on its trigger; the open list shows every value with the current one ticked, a ✎ (rename) and ✕ (remove) per value, and a **+ Add value** row at the end (hidden at 10 values; it turns into a text box — Enter adds, Escape cancels). Clicking a value makes it current; the pick is applied on Save and stays sparse (an untouched variable stores nothing).
+- **+ Add variable (n/5)** — n counts user variables only (`canAddVariable(userCount)`), hidden at 5 user variables — appends a row with a focused name box and a dropdown reading "Add value". Escape closes an inline edit first, then the dropdown, then the dialog.
 - Dropdown details: after Enter adds a value the box stays open for the next one (until 10); text typed but not confirmed is committed when you click elsewhere (e.g. Save); removing a value cancels an open rename; keyboard: Up/Down/Home/End move between values and "+ Add value" (`role="menu"` / `menuitemradio`); the dialog has `role="dialog"` and a labelled Close button.
 - Deleting a variable that was never saved needs no confirmation; deleting a saved one asks and lists the prompts that use it.
 - Safety: storage writes can't crash the app (`ensureSeeded` never throws; `saveVariables`/`setChosenValue` return false and the screen shows "browser storage is full or blocked"); Save refuses when the stored variables changed since the screen opened (`snapshotVariables`/`changedSince`: "changed elsewhere … close and reopen").
 - The value rules for add/rename/remove (trim, non-empty, unique, ≤60 chars, ≤10 values, pick follows a rename, removing the picked value falls back to the first) live in `src/services/variableDraft.ts` (unit-tested); errors are shown inline in the dropdown.
 - Wording: the screens, button tooltips and hints all say "placeholder" with braces and a real example — `{LANGUAGE}` on Variables, `{MY_RESUME}` on Upload Docs.
+
+#### Built-in variables
+
+`BUILT_IN_NAMES = ['LANGUAGE', 'INTERVIEW_LANGUAGE']` in `src/services/variables.ts`. Both have **fixed values** (choose only) and never count toward the limit.
+
+- `LANGUAGE`: values are always Java, Python, JavaScript, C++, Swift, Go, PHP, Ruby, SQL (`DEFAULT_LANGUAGES`). It is stored in `prompt_variables` (seeded), but `getVariables()` and `saveVariables()` force its values to `DEFAULT_LANGUAGES` whatever was stored or synced, so older edited value lists (also from the desktop worker) read back as the fixed list; a pick not in the list falls back to Java.
+- `INTERVIEW_LANGUAGE`: values are the labels of `DEEPGRAM_LANGUAGES` in order (first = `Auto-detect (Multilingual)`). It is **not** a stored definition and stays in `RESERVED_NAMES`: users can't create it, documents can't use it, and `applyVariables` never substitutes it. Its pick (a **label**) lives in the chosen-values map under `INTERVIEW_LANGUAGE`; `pruneChosen` / `mergeChosenValues` keep it when it is a valid label, so it syncs with the desktop worker. Sparse rule: Save stores it only when the user picked one; untouched means Auto-detect. `getInterviewLanguagePick()` reads it (unknown → Auto-detect). Live Audio sends the **code** (`interviewLanguageCode(label)`) to transcription; prompts get the **sentence** built from the label (see "Interview Language").
+- Migration (once, `migrateInterviewLanguage()` from `ensureSeeded`): an old `localStorage['interview_language']` code becomes the matching label as the pick when no pick exists (Auto-detect/unknown codes store nothing). The old key is left in place (an older desktop worker may still read it).
+- Duplicate: the built-in Verbal Interview prompt has the same `📋 Duplicate` button as the other built-ins. A duplicate is a normal custom prompt: Live Audio always uses the built-in Verbal Interview prompt, so in a copy `{INTERVIEW_LANGUAGE}` is sent as literal text.
 
 #### Storage and chosen values
 
@@ -1987,9 +1994,9 @@ The Capture Mode section was **removed from Settings → AI Models** (it duplica
 | 🎧 Live audio `⌘3` | System audio from calls (Zoom, Teams, Meet) — `PRO` badge for free users |
 | ✂️ Selected text `⌘4` | Any app where you can highlight text, even if it hides its window from screen capture |
 
-#### Verbal Interview Badge (Prompts Tab)
+#### Verbal Interview Prompt (Prompts Tab)
 
-The "Verbal Interview (Audio)" prompt shows a `🎙️ Audio` button (using `.prompt-action-btn` class for consistent styling) instead of a "Duplicate" button. This badge matches the font size, color, and hover effects of other action buttons.
+The "Verbal Interview (Audio)" prompt has the same `📋 Duplicate` button as the other built-ins (the old `🎙️ Audio` badge and its language dialog were removed; the interview language is chosen on the Variables screen). A duplicate is a normal prompt: Live Audio always uses the built-in Verbal Interview prompt, and in a copy `{INTERVIEW_LANGUAGE}` is sent as literal text.
 
 #### HTML Entity Decoding
 

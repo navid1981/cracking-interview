@@ -161,7 +161,11 @@ function seedLanguage(): void {
 
 /** The INTERVIEW_LANGUAGE pick as a label; an absent or unknown pick means Auto-detect. */
 export function getInterviewLanguagePick(): string {
-  const pick = getChosenValues()[INTERVIEW_LANGUAGE_NAME];
+  return interviewLanguageFrom(getChosenValues());
+}
+
+function interviewLanguageFrom(chosen: Record<string, string>): string {
+  const pick = chosen[INTERVIEW_LANGUAGE_NAME];
   return pick !== undefined && INTERVIEW_LANGUAGE_LABELS.includes(pick) ? pick : INTERVIEW_LANGUAGE_LABELS[0];
 }
 
@@ -338,7 +342,15 @@ export function summarizeVariables(
   chosen: Record<string, string>,
 ): string {
   const effective = effectiveValues(variables, chosen);
-  return variables.map((v) => `{${v.name}}: ${effective[v.name]}`).join(' · ');
+  return [
+    ...variables.map((v) => `{${v.name}}: ${effective[v.name]}`),
+    `{${INTERVIEW_LANGUAGE_NAME}}: ${interviewLanguageFrom(chosen)}`,
+  ].join(' · ');
+}
+
+/** "+ Add variable" is offered while there are fewer than MAX_VARIABLES user variables (built-ins don't count). */
+export function canAddVariable(userCount: number): boolean {
+  return userCount < MAX_VARIABLES;
 }
 
 /** `{MY_RESUME}: resume.pdf · {LETTER}: cover.docx` — placeholder name and the uploaded file's name. */

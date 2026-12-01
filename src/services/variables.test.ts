@@ -23,6 +23,7 @@ import {
   BUILT_IN_NAMES,
   getInterviewLanguagePick,
   migrateInterviewLanguage,
+  canAddVariable,
   type PromptVariable,
 } from './variables';
 
@@ -181,11 +182,28 @@ describe('limit of variables', () => {
 
 describe('summaries', () => {
   it('summarize_variables_shows_braces_and_all_items', () => {
-    expect(summarizeVariables([LANGUAGE, TONE], {})).toBe('{LANGUAGE}: Java · {TONE}: Formal');
-    expect(summarizeVariables([LANGUAGE, TONE], { TONE: 'Casual' })).toBe('{LANGUAGE}: Java · {TONE}: Casual');
+    const IL = ' · {INTERVIEW_LANGUAGE}: Auto-detect (Multilingual)';
+    expect(summarizeVariables([LANGUAGE, TONE], {})).toBe('{LANGUAGE}: Java · {TONE}: Formal' + IL);
+    expect(summarizeVariables([LANGUAGE, TONE], { TONE: 'Casual' })).toBe('{LANGUAGE}: Java · {TONE}: Casual' + IL);
     const five = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, values: ['x'] }));
-    expect(summarizeVariables(five, {})).toBe('{A}: x · {B}: x · {C}: x · {D}: x · {E}: x');
-    expect(summarizeVariables([], {})).toBe('');
+    expect(summarizeVariables(five, {})).toBe('{A}: x · {B}: x · {C}: x · {D}: x · {E}: x' + IL);
+    expect(summarizeVariables([], {})).toBe('{INTERVIEW_LANGUAGE}: Auto-detect (Multilingual)');
+  });
+
+  it('summary_includes_interview_language', () => {
+    expect(summarizeVariables([LANGUAGE], {})).toBe('{LANGUAGE}: Java · {INTERVIEW_LANGUAGE}: Auto-detect (Multilingual)');
+    expect(summarizeVariables([LANGUAGE], { INTERVIEW_LANGUAGE: 'Spanish' })).toBe(
+      '{LANGUAGE}: Java · {INTERVIEW_LANGUAGE}: Spanish',
+    );
+    // An unknown pick reads as the default.
+    expect(summarizeVariables([], { INTERVIEW_LANGUAGE: 'Klingon' })).toBe('{INTERVIEW_LANGUAGE}: Auto-detect (Multilingual)');
+  });
+
+  it('add_variable_hidden_at_five_user_variables', () => {
+    expect(canAddVariable(0)).toBe(true);
+    expect(canAddVariable(MAX_VARIABLES - 1)).toBe(true);
+    expect(canAddVariable(MAX_VARIABLES)).toBe(false);
+    expect(canAddVariable(MAX_VARIABLES + 1)).toBe(false);
   });
 
   it('summarize_documents_shows_file_names', () => {

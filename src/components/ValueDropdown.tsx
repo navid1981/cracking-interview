@@ -11,6 +11,10 @@ interface ValueDropdownProps {
   onAdd: (text: string) => string | null;
   onRename: (index: number, text: string) => string | null;
   onRemove: (index: number) => void;
+  /** Choose-only (built-in variables): hides ✎ rename, ✕ remove and "+ Add value". */
+  readOnlyValues?: boolean;
+  /** Render with the list already open (used by tests; the position is recomputed on mount). */
+  startOpen?: boolean;
 }
 
 type Editing = { kind: 'add' } | { kind: 'rename'; index: number } | null;
@@ -28,15 +32,28 @@ interface PopoverStyle {
 
 /**
  * Value dropdown for a variable: the trigger shows the current value; the open list shows every value
- * (current one ticked) with ✎ rename / ✕ remove per value and a "+ Add value" row at the end.
+ * (current one ticked) with ✎ rename / ✕ remove per value and a "+ Add value" row at the end
+ * (none of those three with `readOnlyValues`: choose only). Long lists scroll inside the popover.
  * The popover is position: fixed so the dialog's scrolling container never clips it.
  */
-export default function ValueDropdown({ values, current, maxValues, onSelect, onAdd, onRename, onRemove }: ValueDropdownProps) {
-  const [open, setOpen] = useState(false);
+export default function ValueDropdown({
+  values,
+  current,
+  maxValues,
+  onSelect,
+  onAdd,
+  onRename,
+  onRemove,
+  readOnlyValues = false,
+  startOpen = false,
+}: ValueDropdownProps) {
+  const [open, setOpen] = useState(startOpen);
   const [editing, setEditing] = useState<Editing>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
-  const [style, setStyle] = useState<PopoverStyle | null>(null);
+  const [style, setStyle] = useState<PopoverStyle | null>(() =>
+    startOpen ? { top: 0, left: 0, width: 0, maxHeight: 280, openUp: false } : null,
+  );
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -277,22 +294,27 @@ export default function ValueDropdown({ values, current, maxValues, onSelect, on
                   <span className="vd-check" aria-hidden="true">{v === current ? '✓' : ''}</span>
                   <span className="vd-option-text">{v}</span>
                 </button>
-                <button type="button" className="vd-icon" title="Rename value" aria-label={`Rename ${v}`} onClick={() => startRename(i)}>
-                  ✎
-                </button>
-                <button type="button" className="vd-icon vd-remove" title="Remove value" aria-label={`Remove ${v}`} onClick={() => {
-                    // An open inline edit holds a value INDEX; removing a row would shift it onto another value.
-                    setEditing(null);
-                    setError('');
-                    onRemove(i);
-                  }}>
-                  ✕
-                </button>
+                {!readOnlyValues && (
+                  <>
+                    <button type="button" className="vd-icon" title="Rename value" aria-label={`Rename ${v}`} onClick={() => startRename(i)}>
+                      ✎
+                    </button>
+                    <button type="button" className="vd-icon vd-remove" title="Remove value" aria-label={`Remove ${v}`} onClick={() => {
+                        // An open inline edit holds a value INDEX; removing a row would shift it onto another value.
+                        setEditing(null);
+                        setError('');
+                        onRemove(i);
+                      }}>
+                      ✕
+                    </button>
+                  </>
+                )}
               </div>
             ),
           )}
 
-          {values.length < maxValues &&
+          {!readOnlyValues &&
+            values.length < maxValues &&
             (editing?.kind === 'add' ? (
               <div className="vd-option editing">{editInput}</div>
             ) : (

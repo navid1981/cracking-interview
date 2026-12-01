@@ -1,6 +1,6 @@
 // Prompt Manager with Custom Prompts Support
 import { RESERVED_NAMES, applyVariables, getChosenValues, getInterviewLanguagePick, getVariables } from './variables';
-import { DEEPGRAM_LANGUAGES, INTERVIEW_LANGUAGE_LABELS } from './interviewLanguages';
+import { INTERVIEW_LANGUAGE_LABELS } from './interviewLanguages';
 
 export enum PromptTemplate {
   AlgorithmOptimal = 'algorithm_optimal',
@@ -160,9 +160,6 @@ STRICT RULES:
 - Keep tone professional and confident
 - If providing code in SOLUTION, write raw code only — no \`\`\` markdown fences
 - Always include both EXPLANATION_START/END and SOLUTION_START/END markers`;
-
-// Moved to ./interviewLanguages; re-exported for existing importers.
-export { DEEPGRAM_LANGUAGES };
 
 const DEFAULT_SYSTEM_PROMPTS: Record<PromptTemplate, string> = {
   [PromptTemplate.AlgorithmOptimal]: ALGORITHM_SYSTEM_PROMPT,
