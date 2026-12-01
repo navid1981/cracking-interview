@@ -1,0 +1,29 @@
+import { MESSAGE_ACTION_LABELS, type MessageActionKind } from '../../services/messageActions';
+import type { SolvePhase } from './SolveProgress';
+
+interface Props {
+  message: string;
+  isRecordingAudio: boolean;
+  solvePhase: SolvePhase;
+  messageActions: MessageActionKind[];
+  onMessageAction: (kind: MessageActionKind) => void;
+}
+
+/** Status and error messages outside the solve stepper, with next-step buttons. */
+export default function StatusMessage({ message, isRecordingAudio, solvePhase, messageActions, onMessageAction }: Props) {
+  if (!(message && !isRecordingAudio && (solvePhase === 'idle' || solvePhase === 'error'))) return null;
+  return (
+    <div className="message-box">
+      {message}
+      {messageActions.length > 0 && (
+        <div className="message-actions">
+          {messageActions.map(kind => (
+            <button key={kind} className="message-action-btn" onClick={() => onMessageAction(kind)}>
+              {MESSAGE_ACTION_LABELS[kind]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import AIResponseDisplay from './components/AIResponseDisplay';
-import LiveTranscript from './components/LiveTranscript';
 import PromptBuilderDialog from './components/PromptBuilderDialog';
 import { createProxyTransport, createDirectTransport, BuilderTransport } from './services/promptBuilder';
 import { costNotice as builderCostNotice, notesForPrompt } from './services/newPromptRules';
@@ -24,10 +22,15 @@ import PromptsSettingsTab from './components/settings/PromptsSettingsTab';
 import HotkeysSettingsTab from './components/settings/HotkeysSettingsTab';
 import AppHeader from './components/main/AppHeader';
 import SourceBar from './components/main/SourceBar';
-import { getMessageActions, MESSAGE_ACTION_LABELS, MessageActionKind } from './services/messageActions';
+import ListeningStrip from './components/main/ListeningStrip';
+import AnnouncementCard, { type Announcement } from './components/main/AnnouncementCard';
+import SolveProgress from './components/main/SolveProgress';
+import StatusMessage from './components/main/StatusMessage';
+import ResponseArea from './components/main/ResponseArea';
+import { getMessageActions, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
-import { buildPrompt, PromptTemplate, getAllTemplates, getTemplateLabel, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
+import { buildPrompt, PromptTemplate, getAllTemplates, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
 import { 
   createCheckoutSession,
   logAudioUsage,
@@ -52,12 +55,6 @@ const AUDIO_PRO_MESSAGE = '⚠️ Audio input requires Pro subscription.';
 interface AIConfig {
   selected_model: string;
   gemini_api_key?: string;  // BYO API key for free users who exhausted tries
-}
-
-interface Announcement {
-  id: string;
-  title: string;
-  message: string; // HTML content
 }
 
 function App() {
@@ -2233,37 +2230,16 @@ function App() {
         isMacPlatform={isMacPlatform}
       />
 
-      {isRecordingAudio && !isLiveTranscribing && (
-        <div className="message-box" style={{ margin: '0 20px 12px 20px' }}>
-          🎧 Listening to system audio… <strong>{audioSeconds}s</strong> (press Stop & Solve / Audio hotkey to send)
-        </div>
-      )}
-
-      {isLiveTranscribing && (
-        <div style={{ margin: '0 20px 12px 20px' }}>
-          <LiveTranscript
-            interimText={liveTranscriptInterim}
-            finalText={liveTranscriptFinal}
-            isTranscribing={isLiveTranscribing}
-            silenceCountdown={silenceCountdown}
-          />
-        </div>
-      )}
-
-      {conversationHistory.length > 0 && (
-        <div className="conversation-controls" style={{ margin: '0 20px 8px 20px', display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <span style={{ fontSize: '12px', color: '#888' }}>
-            {Math.floor(conversationHistory.filter(m => m.role === 'user').length)} exchange{conversationHistory.filter(m => m.role === 'user').length !== 1 ? 's' : ''} in this session
-          </span>
-          <button
-            onClick={clearConversationHistory}
-            className="new-session-btn"
-            title="Clear conversation and start fresh"
-          >
-            New Session
-          </button>
-        </div>
-      )}
+      <ListeningStrip
+        isRecordingAudio={isRecordingAudio}
+        isLiveTranscribing={isLiveTranscribing}
+        audioSeconds={audioSeconds}
+        liveTranscriptInterim={liveTranscriptInterim}
+        liveTranscriptFinal={liveTranscriptFinal}
+        silenceCountdown={silenceCountdown}
+        conversationHistory={conversationHistory}
+        onClearConversation={clearConversationHistory}
+      />
 
       <div className="content" ref={contentScrollRef}>
         <div className="main-section">
@@ -2276,184 +2252,41 @@ function App() {
             />
           )}
 
-          {announcement && showAnnouncement && (
-            <div className="info-banner announcement">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ flex: 1 }}>
-                  <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: '600' }}>
-                    {announcement.title}
-                  </h3>
-                  <div 
-                    style={{ fontSize: '14px', lineHeight: '1.5' }}
-                    dangerouslySetInnerHTML={{ __html: announcement.message }}
-                    onClick={async (e) => {
-                      // Intercept clicks on links to open in system browser
-                      const target = e.target as HTMLElement;
-                      if (target.tagName === 'A') {
-                        e.preventDefault();
-                        const href = target.getAttribute('href');
-                        if (href) {
-                          try {
-                            await invoke('open_external_url', { url: href });
-                          } catch (err) {
-                            console.error('[Announcement] Failed to open link:', err);
-                            // Fallback to window.open
-                            window.open(href, '_blank');
-                          }
-                        }
-                      }
-                    }}
-                  />
-                </div>
-                <button 
-                  onClick={() => { announcementDismissedRef.current = true; setShowAnnouncement(false); }}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    fontSize: '20px',
-                    cursor: 'pointer',
-                    padding: '0 0 0 12px',
-                    opacity: 0.6,
-                    lineHeight: '1',
-                  }}
-                  title="Dismiss"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          )}
+          <AnnouncementCard
+            announcement={announcement}
+            showAnnouncement={showAnnouncement}
+            onDismiss={() => { announcementDismissedRef.current = true; setShowAnnouncement(false); }}
+          />
 
           {/* Progress stepper during solve flow (2 steps only — disappears when AI responds) */}
-          {solvePhase !== 'idle' && solvePhase !== 'error' && isLoading && !isRecordingAudio && (
-            <div className="solve-stepper">
-              {(() => {
-                type Step = { label: string; icon: string; key: string };
-                let steps: Step[];
-                if (solveFlowType === 'audio') {
-                  steps = [
-                    { label: 'Listen', icon: '🎧', key: 'audio' },
-                    { label: 'Asking AI', icon: '🤖', key: 'asking' },
-                  ];
-                } else if (solveFlowType === 'screenshot') {
-                  steps = [
-                    { label: 'Screenshot', icon: '📸', key: 'screenshot' },
-                    { label: 'Asking AI', icon: '🤖', key: 'asking' },
-                  ];
-                } else {
-                  steps = [
-                    { label: 'Extract', icon: '📝', key: 'extract' },
-                    { label: 'Asking AI', icon: '🤖', key: 'asking' },
-                  ];
-                }
-
-                const phaseOrder = ['extract', 'screenshot', 'capture', 'audio', 'asking'];
-                const currentIdx = phaseOrder.indexOf(solvePhase);
-
-                const modelName = (() => {
-                  if (!modelConfig) return '';
-                  if (!isPaidUser) {
-                    return usingByoKey ? modelConfig.byo_model.name : modelConfig.free_model.name;
-                  }
-                  const found = modelConfig.pro_models.find(m => m.id === aiConfig.selected_model);
-                  return found ? found.name : aiConfig.selected_model;
-                })();
-                const promptLabel = getTemplateLabel(selectedTemplate);
-
-                return (
-                  <>
-                    <div className="stepper-track">
-                      {steps.map((step, i) => {
-                        const stepIdx = phaseOrder.indexOf(step.key);
-                        const isActive = step.key === solvePhase || 
-                          (step.key === 'screenshot' && (solvePhase === 'capture' || solvePhase === 'screenshot'));
-                        const isCompleted = stepIdx < currentIdx && stepIdx >= 0;
-                        return (
-                          <div key={step.key} className="stepper-item-wrapper">
-                            {i > 0 && (
-                              <div className={`stepper-connector ${isCompleted || isActive ? 'active' : ''}`} />
-                            )}
-                            <div className={`stepper-step ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}>
-                              <span className="stepper-icon">{step.icon}</span>
-                              <span className="stepper-label">{step.label}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {solvePhase === 'asking' && (
-                      <div className="stepper-info">
-                        {modelName && (
-                          <>
-                            <span className="stepper-info-model">🧠 {modelName}</span>
-                            <span className="stepper-info-divider">·</span>
-                          </>
-                        )}
-                        <span className="stepper-info-prompt">📋 {promptLabel}</span>
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-          )}
+          <SolveProgress
+            solvePhase={solvePhase}
+            isLoading={isLoading}
+            isRecordingAudio={isRecordingAudio}
+            solveFlowType={solveFlowType}
+            modelConfig={modelConfig}
+            isPaidUser={isPaidUser}
+            usingByoKey={usingByoKey}
+            selectedModel={aiConfig.selected_model}
+            selectedTemplate={selectedTemplate}
+          />
 
           {/* Non-stepper messages (errors, status messages outside solve flow) */}
-          {message && !isRecordingAudio && (solvePhase === 'idle' || solvePhase === 'error') && (
-            <div className="message-box">
-              {message}
-              {messageActions.length > 0 && (
-                <div className="message-actions">
-                  {messageActions.map(kind => (
-                    <button key={kind} className="message-action-btn" onClick={() => runMessageAction(kind)}>
-                      {MESSAGE_ACTION_LABELS[kind]}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <StatusMessage
+            message={message}
+            isRecordingAudio={isRecordingAudio}
+            solvePhase={solvePhase}
+            messageActions={messageActions}
+            onMessageAction={runMessageAction}
+          />
 
-          {conversationHistory.length > 1 && selectedTab && isAudio(selectedTab) ? (
-            <div className="conversation-view">
-              {(() => {
-                const visible = conversationHistory.filter(msg => msg.role !== 'system');
-                // Group into Q&A pairs (user + assistant), reverse so newest is on top
-                // pairIndex maps to displayTranscripts index (0-based)
-                const pairs: Array<{ messages: typeof visible; transcriptIdx: number }> = [];
-                let userCount = 0;
-                for (let i = 0; i < visible.length; i += 2) {
-                  pairs.push({ messages: visible.slice(i, i + 2), transcriptIdx: userCount });
-                  userCount++;
-                }
-                pairs.reverse();
-                return pairs.map((pair, pairIdx) => (
-                  <div key={pairIdx} className="conversation-pair">
-                    {pairIdx === 0 && <div className="conversation-latest-badge">Latest</div>}
-                    {pair.messages.map((msg, msgIdx) => (
-                      <div key={msgIdx} className={`conversation-msg conversation-msg-${msg.role}`}>
-                        <div className="conversation-msg-label">
-                          {msg.role === 'user' ? '🎤 Interviewer' : '🤖 AI'}
-                        </div>
-                        {msg.role === 'assistant' ? (
-                          <AIResponseDisplay response={msg.content} language={codeLanguage} />
-                        ) : (
-                          <div className="conversation-msg-text">
-                            {displayTranscripts[pair.transcriptIdx] || msg.content}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ));
-              })()}
-            </div>
-          ) : (
-            <AIResponseDisplay 
-              response={aiResponse}
-              language={codeLanguage}
-            />
-          )}
+          <ResponseArea
+            conversationHistory={conversationHistory}
+            selectedTab={selectedTab}
+            displayTranscripts={displayTranscripts}
+            codeLanguage={codeLanguage}
+            aiResponse={aiResponse}
+          />
         </div>
       </div>
 
