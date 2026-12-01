@@ -42,7 +42,7 @@ const ANNOUNCEMENTS = {
       <ul>
         <li>You have ${PRO_MONTHLY_REQUEST_LIMIT} AI calls per month</li>
         <li>Access to all premium models (${PRO_MODELS.map(m => m.name).join(', ')})</li>
-        <li>Display capture and audio input unlocked</li>
+        <li>Stealth mode and audio input unlocked</li>
       </ul>
       <p><strong>Tip:</strong> Turn on Stealth Mode in Settings → App.</p>
     `,
