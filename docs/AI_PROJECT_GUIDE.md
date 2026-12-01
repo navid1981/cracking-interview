@@ -56,7 +56,6 @@ The primary source code is:
   - `src/hooks/useSetupStatus.ts`: setup status state, focus re-check, grant/hide/show, "all set" flash
   - `src/services/hotkeys.ts`: `HotkeysConfig` type + `formatHotkey` ("Cmd+Shift+1" → "⌘⇧1" on macOS). Solve button and Text/Screenshot segment tooltips show the saved hotkeys (`activeHotkeys`, loaded at startup)
   - `src/services/messageActions.ts`: maps `❌`/`⚠️` status messages to next-step buttons under the message (Add your API key, Upgrade to Pro, View usage, Open/Download Chrome, Sign in again, Open Screen Recording settings). Add a rule to `RULES` when introducing a new actionable error
-  - Remaining Settings tabs (Account, AI Models, Prompts) are still inline in `App.tsx`
 - **Backend (Tauri/Rust)**: `src-tauri/src/`
   - `main.rs`: Tauri commands (IPC), window lifecycle, and global hotkey orchestration
   - `stealth_hotkey.rs`: OS-level key swallowing (`CGEventTap` on macOS, `WH_KEYBOARD_LL` on Windows), non-activating window raising, and hook lifecycle teardown
