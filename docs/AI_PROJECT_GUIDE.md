@@ -48,6 +48,11 @@ The primary source code is:
   - `src/components/SetupChecklist.tsx` + `.css`: setup steps (main-screen card + compact Settings → App panel)
   - `src/components/settings/AppSettingsTab.tsx`: Settings → App (Transparency, Theme, Stealth Mode, Setup & Permissions); Stealth boxes use `.stealth-box.is-active|is-inactive|is-locked` (theme-aware via `--tone` + `color-mix`)
   - `src/components/settings/HotkeysSettingsTab.tsx`: Settings → HotKeys, data-driven field list (`SECTIONS`)
+  - `src/components/settings/AccountSettingsTab.tsx`: Settings → Account (tier badge, usage bars, Upgrade / Manage Subscription, Sign Out); presentational, App passes values and callbacks (`handleManageSubscription` opens the billing portal)
+  - `src/components/settings/ModelsSettingsTab.tsx`: Settings → AI Models (Pro model select, free/BYO model line, Bring Your Own API Key box, Free Tier Limitations / Pro Features); BYO draft/error/verifying state stays in App
+  - `src/components/settings/PromptsSettingsTab.tsx`: Settings → Prompts; renders `PromptListView` (remount key `prompt-list-${promptSyncVersion}`) or `PromptEditor` (key = editing prompt id)
+  - `src/components/settings/usageBar.ts`: `usageBarBackground(pct)` gradient (<50 green, <80 green→amber, else orange→red)
+  - The settings tab components are tested with `renderToStaticMarkup` (`*.test.tsx`; `vitest.config.ts` includes `.test.ts` and `.test.tsx`)
   - `src/hooks/useSetupStatus.ts`: setup status state, focus re-check, grant/hide/show, "all set" flash
   - `src/services/hotkeys.ts`: `HotkeysConfig` type + `formatHotkey` ("Cmd+Shift+1" → "⌘⇧1" on macOS). Solve button and Text/Screenshot segment tooltips show the saved hotkeys (`activeHotkeys`, loaded at startup)
   - `src/services/messageActions.ts`: maps `❌`/`⚠️` status messages to next-step buttons under the message (Add your API key, Upgrade to Pro, View usage, Open/Download Chrome, Sign in again, Open Screen Recording settings). Add a rule to `RULES` when introducing a new actionable error
@@ -2260,7 +2265,7 @@ Notes:
 
 ## Known technical debt / refactor targets
 
-- **App.tsx is doing a lot**: UI + state + settings + prompt editing + Auth state + subscription logic. Consider splitting into:
+- **App.tsx is doing a lot**: UI + state + prompt editing + Auth state + subscription logic. All five Settings tabs are already separate components under `src/components/settings/` (App still owns their state and handlers). Next, consider splitting into:
   - `useCdpSources()` hook
   - `useAiSettings()` hook
   - `useSolveFlow()` hook

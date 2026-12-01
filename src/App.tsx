@@ -4,8 +4,6 @@ import { listen } from '@tauri-apps/api/event';
 import AIResponseDisplay from './components/AIResponseDisplay';
 import LiveTranscript from './components/LiveTranscript';
 import TabDropdown from './components/TabDropdown';
-import PromptEditor from './components/PromptEditor';
-import PromptListView from './components/PromptListView';
 import PromptBuilderDialog from './components/PromptBuilderDialog';
 import { createProxyTransport, createDirectTransport, BuilderTransport } from './services/promptBuilder';
 import { costNotice as builderCostNotice, notesForPrompt } from './services/newPromptRules';
@@ -21,6 +19,7 @@ import { startPromptStateSync } from './services/promptStateSync';
 import AppSettingsTab from './components/settings/AppSettingsTab';
 import AccountSettingsTab from './components/settings/AccountSettingsTab';
 import ModelsSettingsTab from './components/settings/ModelsSettingsTab';
+import PromptsSettingsTab from './components/settings/PromptsSettingsTab';
 import HotkeysSettingsTab from './components/settings/HotkeysSettingsTab';
 import HotkeyKeys from './components/HotkeyKeys';
 import ModeHelp from './components/ModeHelp';
@@ -3011,53 +3010,46 @@ function App() {
               )}
 
               {settingsTab === 'prompts' && (
-                <>
-                  {promptEditMode === 'list' ? (
-                    <PromptListView
-                      key={`prompt-list-${promptSyncVersion}`}
-                      selectedTemplate={selectedTemplate}
-                      onSelectTemplate={(id: string) => {
-                        setSelectedTemplate(id);
-                        localStorage.setItem('prompt_template', id);
-                      }}
-                      onEditPrompt={(id: string) => {
-                        setEditingPromptId(id);
-                        setPromptEditMode('edit');
-                      }}
-                      isPro={subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling'}
-                      interviewLanguage={interviewLanguage}
-                      onInterviewLanguageChange={(langCode: string) => {
-                        setInterviewLanguage(langCode);
-                        localStorage.setItem('interview_language', langCode);
-                      }}
-                      onOpenDocuments={async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); }}
-                      onOpenVariables={async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); }}
-                      documents={documentPlaceholders}
-                      variablesVersion={variablesVersion}
-                      onCreateWithAI={(name: string) => setBuilderPromptName(name)}
-                      aiCostNotice={builderCostNotice({
-                        isPro,
-                        hasByoKey: !isPro && !!aiConfig.gemini_api_key,
-                        lifetimeUsed: subscription?.lifetime_ai_calls || 0,
-                        freeLimit: modelConfig?.free_call_limit ?? 0,
-                      })}
-                      aiBlockedMessage={builderBlockedMessage()}
-                    />
-                  ) : (
-                    <>
-                      <PromptEditor
-                        key={editingPromptId}
-                        currentTemplateId={editingPromptId || PromptTemplate.AlgorithmOptimal}
-                        aiNotes={notesForPrompt(aiNotesState, editingPromptId)}
-                        onCancel={() => {
-                          setPromptEditMode('list');
-                          setEditingPromptId(null);
-                          setAiNotesState(null);
-                        }}
-                      />
-                    </>
-                  )}
-                </>
+                <PromptsSettingsTab
+                  mode={promptEditMode}
+                  listKey={`prompt-list-${promptSyncVersion}`}
+                  editingPromptId={editingPromptId}
+                  listProps={{
+                    selectedTemplate,
+                    onSelectTemplate: (id: string) => {
+                      setSelectedTemplate(id);
+                      localStorage.setItem('prompt_template', id);
+                    },
+                    onEditPrompt: (id: string) => {
+                      setEditingPromptId(id);
+                      setPromptEditMode('edit');
+                    },
+                    isPro: subscription?.subscription_status === 'active' || subscription?.subscription_status === 'cancelling',
+                    interviewLanguage,
+                    onInterviewLanguageChange: (langCode: string) => {
+                      setInterviewLanguage(langCode);
+                      localStorage.setItem('interview_language', langCode);
+                    },
+                    onOpenDocuments: async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); },
+                    onOpenVariables: async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); },
+                    documents: documentPlaceholders,
+                    variablesVersion,
+                    onCreateWithAI: (name: string) => setBuilderPromptName(name),
+                    aiCostNotice: builderCostNotice({
+                      isPro,
+                      hasByoKey: !isPro && !!aiConfig.gemini_api_key,
+                      lifetimeUsed: subscription?.lifetime_ai_calls || 0,
+                      freeLimit: modelConfig?.free_call_limit ?? 0,
+                    }),
+                    aiBlockedMessage: builderBlockedMessage(),
+                  }}
+                  aiNotes={notesForPrompt(aiNotesState, editingPromptId)}
+                  onCancelEdit={() => {
+                    setPromptEditMode('list');
+                    setEditingPromptId(null);
+                    setAiNotesState(null);
+                  }}
+                />
               )}
 
               {settingsTab === 'hotkeys' && (
