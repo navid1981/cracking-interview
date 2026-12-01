@@ -3,19 +3,7 @@
 
 import { FREE_LIFETIME_CALL_LIMIT, PRO_MONTHLY_REQUEST_LIMIT } from "../_shared/limits.ts";
 import { PRO_MODELS } from "../_shared/models.ts";
-
-const LATEST_APP_VERSION = '2.0.0';
-
-/** Numeric semver compare: string compare would put "10.0.0" before "2.0.0". */
-function isOlderVersion(version: string, than: string): boolean {
-  const a = version.split('.').map(n => parseInt(n, 10) || 0);
-  const b = than.split('.').map(n => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0);
-    if (diff !== 0) return diff < 0;
-  }
-  return false;
-}
+import { LATEST_APP_VERSION, isOlderVersion, updateInfo } from "../_shared/appVersion.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -26,6 +14,7 @@ interface NotificationRequest {
   email: string;
   user_type: 'free' | 'pro';
   app_version: string;
+  platform?: string;
 }
 
 // ========== ANNOUNCEMENTS CONFIGURATION ==========
@@ -99,7 +88,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { email, user_type, app_version }: NotificationRequest = await req.json()
+    const { email, user_type, app_version, platform }: NotificationRequest = await req.json()
 
     console.log(`[Notification] Request (${user_type}, v${app_version})`)
 
@@ -112,12 +101,13 @@ Deno.serve(async (req) => {
     }
 
     // Get the first matching announcement for this user
-    const announcement = getMatchingAnnouncement(user_type, app_version)
+    const update = updateInfo(app_version, platform)
+    const announcement = getMatchingAnnouncement(user_type, app_version, update.download_url)
 
     console.log(`[Notification] Returning ${announcement ? `announcement: ${announcement.title}` : 'no announcement'}`)
 
     return new Response(
-      JSON.stringify({ announcement }),
+      JSON.stringify({ announcement, update }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
