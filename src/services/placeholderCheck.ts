@@ -1,3 +1,5 @@
+import { RESERVED_NAMES, findPlaceholderToken } from './variables';
+
 /**
  * What each `{TOKEN}` in a prompt becomes, using the app's real substitution rules
  * (see fillPlaceholders / applyVariables / getConversationPrompts in prompts.ts):
@@ -35,12 +37,26 @@ function classifyOne(token: string, name: string, field: PlaceholderField, ctx: 
       : { token, name, status: 'wrong_field', hover: `Only filled in the User prompt — here it is sent as the text ${token}` };
   }
   if (name === INTERVIEW_LANGUAGE) {
-    return { token, name, status: 'ok', hover: 'Filled with the interview language during Live Audio' };
+    return { token, name, status: 'ok', hover: `Filled with the interview language during Live Audio; otherwise sent as the text ${token}` };
   }
   const variable = ctx.variables.find(v => v.name === name);
-  if (variable) return { token, name, status: 'ok', hover: `Variable · ${variable.value}` };
+  // applyVariables skips a value that itself contains a {TOKEN}: it is then sent as literal text.
+  if (variable && findPlaceholderToken(variable.value) === null) {
+    return { token, name, status: 'ok', hover: `Variable · ${variable.value}` };
+  }
   const doc = ctx.documents.find(d => d.name === name);
   if (doc) return { token, name, status: 'ok', hover: `Document · ${doc.fileName}` };
+  // Names are case-sensitive and always uppercase: a case-only mismatch can't be fixed by
+  // uploading or creating something new, so point to the existing name.
+  const sameIgnoringCase = [...ctx.variables, ...ctx.documents].find(x => x.name.toUpperCase() === name.toUpperCase());
+  if (sameIgnoringCase) {
+    return {
+      token,
+      name,
+      status: 'unknown',
+      hover: `Placeholders are case-sensitive — did you mean {${sameIgnoringCase.name}}? Here it is sent as the text ${token}.`,
+    };
+  }
   return {
     token,
     name,
@@ -63,10 +79,11 @@ export function classifyPlaceholders(text: string, field: PlaceholderField, ctx:
 
 /** Tokens offered as insert chips for a prompt box. */
 export function insertChips(ctx: PlaceholderContext, field: PlaceholderField): string[] {
-  return [
-    ...(field === 'user' ? ['{CONTENT}'] : []),
-    ...ctx.variables.map(v => `{${v.name}}`),
-    ...ctx.documents.map(d => `{${d.name}}`),
-    `{${INTERVIEW_LANGUAGE}}`,
-  ];
+  // Reserved names (CONTENT, PROBLEM, INTERVIEW_LANGUAGE) are never a variable/document; no duplicates.
+  const named = [...ctx.variables, ...ctx.documents]
+    .map(x => x.name)
+    .filter(n => !RESERVED_NAMES.includes(n.toUpperCase()))
+    .map(n => `{${n}}`);
+  const all = [...(field === 'user' ? ['{CONTENT}'] : []), ...named, `{${INTERVIEW_LANGUAGE}}`];
+  return [...new Set(all)];
 }
