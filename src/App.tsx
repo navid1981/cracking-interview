@@ -54,6 +54,7 @@ import { getStoredAccessToken } from './services/sessionToken';
 import { trimConversationHistory } from './services/conversationHistory';
 import { checkProxyQuota } from './services/proxyQuota';
 import { stealthSyncAction } from './services/stealthPolicy';
+import { maxSessionSecsArg } from './services/liveAudio';
 import './App.css';
 
 // Matches the "requires pro subscription" rule in messageActions, which adds the Upgrade button.
@@ -328,6 +329,8 @@ function App() {
   const liveTranscriptFinalRef = useRef('');
   // Set from server config (`audio_session_max_seconds`) and remaining quota when a session starts
   const sessionMaxSecondsRef = useRef(Infinity);
+  // Latest stopLiveTranscription, for the once-registered native error listener.
+  const stopLiveTranscriptionRef = useRef<((opts?: { nativeAlreadyStopped?: boolean }) => Promise<void>) | null>(null);
   const audioSecondsRef = useRef(0);
 
   const [hotkeysDraft, setHotkeysDraft] = useState<HotkeysConfig>({ text: '', screenshot: '', audio_toggle: '', scroll_up: '', scroll_down: '', move_up: '', move_down: '', move_left: '', move_right: '', toggle_visibility: '', quit_app: '', capture_selection: '' });
@@ -521,9 +524,13 @@ function App() {
       if (cancelled) { u2(); return; }
       unsubs.push(u2);
 
-      const u3 = await listen<string>('live_transcript_error', (event) => {
-        setMessage(`❌ Transcription error: ${event.payload}`);
+      const u3 = await listen<string>('live_transcript_error', async (event) => {
+        const wasListening = isLiveTranscribingRef.current;
         setIsLiveTranscribing(false);
+        // The native session already ended (e.g. audio capture stopped): finish it here too —
+        // timers, audio usage and any transcript not sent yet — instead of showing "listening".
+        if (wasListening) await stopLiveTranscriptionRef.current?.({ nativeAlreadyStopped: true });
+        setMessage(`❌ Transcription error: ${event.payload}`);
       });
       if (cancelled) { u3(); return; }
       unsubs.push(u3);
@@ -751,6 +758,7 @@ function App() {
         deepgramKey: dgResult.key,
         model: dgResult.model,
         language: interviewLanguage,
+        maxSessionSecs: maxSessionSecsArg(effectiveMax),
       });
 
       setIsLiveTranscribing(true);
@@ -776,7 +784,8 @@ function App() {
   };
 
   // Manual stop: user clicks Stop or presses hotkey — closes WebSocket
-  const stopLiveTranscription = async () => {
+  // `nativeAlreadyStopped`: the native session ended on its own (reported via live_transcript_error).
+  const stopLiveTranscription = async (opts: { nativeAlreadyStopped?: boolean } = {}) => {
     if (silenceTimerRef.current) {
       window.clearInterval(silenceTimerRef.current);
       silenceTimerRef.current = null;
@@ -787,7 +796,7 @@ function App() {
     const sessionDuration = audioSecondsRef.current;
 
     try {
-      await invoke<string>('stop_live_transcription');
+      if (!opts.nativeAlreadyStopped) await invoke<string>('stop_live_transcription');
       setIsLiveTranscribing(false);
       setIsRecordingAudio(false);
       isRecordingAudioRef.current = false;
@@ -849,6 +858,8 @@ function App() {
       setMessage(`❌ Error stopping transcription: ${e}`);
     }
   };
+
+  stopLiveTranscriptionRef.current = stopLiveTranscription;
 
   const SILENCE_THRESHOLD_MS = 3000;
   const isSendingRef = useRef(false);

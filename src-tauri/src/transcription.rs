@@ -44,11 +44,37 @@ struct DeepgramAlternative {
     transcript: String,
 }
 
+/// Extra seconds the audio recorder may run past the session limit (the app stops at the limit).
+pub const RECORDER_TIMEOUT_MARGIN_SECS: u64 = 60;
+/// Recorder limit when the app did not say how long the session may last: never shorter than
+/// the server's 90-minute live-session cap.
+pub const DEFAULT_RECORDER_TIMEOUT_SECS: u64 = 5400 + RECORDER_TIMEOUT_MARGIN_SECS;
+
+/// The macOS audio recorder exits after `--timeout` seconds. It used to be a fixed 300 s, which
+/// silently ended live listening after 5 minutes.
+pub fn recorder_timeout_secs(max_session_secs: Option<u64>) -> u64 {
+    match max_session_secs {
+        Some(secs) if secs > 0 => secs + RECORDER_TIMEOUT_MARGIN_SECS,
+        _ => DEFAULT_RECORDER_TIMEOUT_SECS,
+    }
+}
+
+/// A session that ends without the user pressing Stop (audio capture ended, Deepgram closed)
+/// is reported to the app so it does not keep showing "listening".
+pub fn unexpected_end_error(stopped_by_user: bool) -> Option<String> {
+    if stopped_by_user {
+        None
+    } else {
+        Some("Live listening stopped unexpectedly. Press Listen to start again.".to_string())
+    }
+}
+
 pub async fn start_live_transcription(
     app_handle: tauri::AppHandle,
     deepgram_key: String,
     model: String,
     language: String,
+    max_session_secs: Option<u64>,
 ) -> Result<(), String> {
     if model.trim().is_empty() {
         return Err("No transcription model configured by the server".to_string());
@@ -67,7 +93,7 @@ pub async fn start_live_transcription(
     let stop_signal = STOP_SIGNAL.clone();
 
     tokio::spawn(async move {
-        if let Err(e) = run_transcription_session(app_handle.clone(), deepgram_key, model, language, stop_signal).await {
+        if let Err(e) = run_transcription_session(app_handle.clone(), deepgram_key, model, language, max_session_secs, stop_signal).await {
             println!("[Transcription] Session error: {}", e);
             let _ = app_handle.emit("live_transcript_error", e.clone());
         }
@@ -103,6 +129,7 @@ async fn run_transcription_session(
     deepgram_key: String,
     model: String,
     language: String,
+    max_session_secs: Option<u64>,
     stop_signal: Arc<AtomicBool>,
 ) -> Result<(), String> {
     use tokio_tungstenite::connect_async;
@@ -151,7 +178,7 @@ async fn run_transcription_session(
     let (audio_tx, mut audio_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
 
     std::thread::spawn(move || {
-        if let Err(e) = capture_audio_to_channel(audio_tx, stop_audio) {
+        if let Err(e) = capture_audio_to_channel(audio_tx, stop_audio, recorder_timeout_secs(max_session_secs)) {
             println!("[Transcription] Audio capture error: {}", e);
         }
     });
@@ -246,6 +273,9 @@ async fn run_transcription_session(
     send_handle.abort();
     println!("[Transcription] Session cleanup complete");
 
+    if let Some(e) = unexpected_end_error(stop_signal.load(Ordering::Relaxed)) {
+        return Err(e);
+    }
     Ok(())
 }
 
@@ -255,6 +285,7 @@ async fn run_transcription_session(
 fn capture_audio_to_channel(
     tx: tokio::sync::mpsc::Sender<Vec<u8>>,
     stop_signal: Arc<AtomicBool>,
+    recorder_timeout_secs: u64,
 ) -> Result<(), String> {
     use std::io::{BufRead, BufReader, Read};
     use std::process::{Command, Stdio};
@@ -273,7 +304,7 @@ fn capture_audio_to_channel(
         .arg("--out")
         .arg(&wav_path)
         .arg("--timeout")
-        .arg("300")
+        .arg(recorder_timeout_secs.to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -327,6 +358,7 @@ fn capture_audio_to_channel(
 fn capture_audio_to_channel(
     tx: tokio::sync::mpsc::Sender<Vec<u8>>,
     stop_signal: Arc<AtomicBool>,
+    _recorder_timeout_secs: u64, // Windows WASAPI capture has no recorder timeout
 ) -> Result<(), String> {
     use windows::Win32::Media::Audio::*;
     use windows::Win32::System::Com::*;
@@ -487,6 +519,32 @@ fn capture_audio_to_channel(
 fn capture_audio_to_channel(
     _tx: tokio::sync::mpsc::Sender<Vec<u8>>,
     _stop_signal: Arc<AtomicBool>,
+    _recorder_timeout_secs: u64,
 ) -> Result<(), String> {
     Err("Live transcription is only supported on macOS and Windows".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recorder_timeout_follows_the_session_limit_with_margin() {
+        assert_eq!(recorder_timeout_secs(Some(5400)), 5400 + RECORDER_TIMEOUT_MARGIN_SECS);
+        assert_eq!(recorder_timeout_secs(Some(600)), 600 + RECORDER_TIMEOUT_MARGIN_SECS);
+    }
+
+    #[test]
+    fn recorder_timeout_falls_back_when_unknown_or_zero() {
+        assert_eq!(recorder_timeout_secs(None), DEFAULT_RECORDER_TIMEOUT_SECS);
+        assert_eq!(recorder_timeout_secs(Some(0)), DEFAULT_RECORDER_TIMEOUT_SECS);
+        assert!(DEFAULT_RECORDER_TIMEOUT_SECS >= 5400, "fallback must not cut a 90-minute session");
+    }
+
+    #[test]
+    fn session_end_is_an_error_only_when_the_user_did_not_stop() {
+        assert_eq!(unexpected_end_error(true), None);
+        let msg = unexpected_end_error(false).expect("unexpected end reports an error");
+        assert!(msg.contains("stopped unexpectedly"));
+    }
 }

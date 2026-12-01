@@ -514,7 +514,7 @@ Audio:
 
 Live Transcription (Deepgram):
 
-- `start_live_transcription(deepgramKey: String, model: String, language: String) -> ()` - `model` comes from the `deepgram-key` response; starts streaming system audio to Deepgram via WebSocket
+- `start_live_transcription(deepgramKey: String, model: String, language: String, maxSessionSecs: Option<u64>) -> ()` - `model` comes from the `deepgram-key` response; `maxSessionSecs` = the session length the app computed (`min(audio_session_max_seconds, remaining)`, `maxSessionSecsArg` in `src/services/liveAudio.ts`); starts streaming system audio to Deepgram via WebSocket
 - `stop_live_transcription() -> String` - stops transcription, returns accumulated final transcript
 - `query_ai_via_proxy_conversation(messagesJson: String, model: String, accessToken: String) -> AIProxyResponse` - sends multi-turn conversation messages array to AI via proxy
 
@@ -950,7 +950,7 @@ New module handling the Deepgram WebSocket session and audio streaming. Key comp
 - `FINAL_TRANSCRIPT` (`Mutex<String>`) — accumulates all final transcript text server-side
 
 **Functions:**
-- `start_live_transcription(app_handle, deepgram_key, model, language)` — spawns an async task that connects to Deepgram, starts audio capture, and processes responses
+- `start_live_transcription(app_handle, deepgram_key, model, language, max_session_secs)` — spawns an async task that connects to Deepgram, starts audio capture, and processes responses
 - `stop_live_transcription()` — sets the stop signal, waits 300ms for cleanup, returns the accumulated transcript
 - `is_transcribing()` — returns the current state
 - `run_transcription_session(...)` — the core async loop that:
@@ -959,7 +959,8 @@ New module handling the Deepgram WebSocket session and audio streaming. Key comp
   3. Spawns a native thread for audio capture, connected via `tokio::sync::mpsc::channel`
   4. Forwards audio chunks to Deepgram as binary WebSocket messages
   5. Parses Deepgram JSON responses (`Results` with `channel.alternatives[0].transcript`, `is_final`, and `UtteranceEnd` events)
-  6. Emits Tauri events: `live_transcript`, `live_transcript_utterance_end`, `live_transcript_error`, and `live_transcript_status` (`"connected"` after the handshake; the frontend does not currently listen for it)
+  6. A session that ends without the user pressing Stop (audio capture ended, Deepgram closed) returns `unexpected_end_error` → `live_transcript_error` ("Live listening stopped unexpectedly…"). The app then finishes the session itself: `stopLiveTranscription({ nativeAlreadyStopped: true })` (timers off, audio usage logged, unsent transcript sent to the AI) and shows the error.
+  7. Emits Tauri events: `live_transcript`, `live_transcript_utterance_end`, `live_transcript_error`, and `live_transcript_status` (`"connected"` after the handshake; the frontend does not currently listen for it)
   7. On stop: sends `{"type":"CloseStream"}` to Deepgram
 
 **Deepgram URL format:**
@@ -972,7 +973,7 @@ wss://api.deepgram.com/v1/listen?model={model}&language={lang}
 
 **Platform-specific audio capture (`capture_audio_to_channel`):**
 
-- **macOS**: Compiles and spawns the Swift helper (`audio_recorder.swift`) with `--stream-pcm` flag. The Swift helper uses ScreenCaptureKit to capture system audio, resamples to 16kHz mono Int16 PCM, and writes raw bytes to stdout. Rust reads stdout in 3200-byte chunks (100ms at 16kHz mono 16-bit) and sends to the mpsc channel.
+- **macOS**: Compiles and spawns the Swift helper (`audio_recorder.swift`) with `--stream-pcm` flag and `--timeout recorder_timeout_secs(max_session_secs)` (session length + 60 s; default 5460 s). The helper exits at its timeout, so this must never be shorter than the session — it used to be a fixed 300 s, which silently ended live listening after 5 minutes. The Swift helper uses ScreenCaptureKit to capture system audio, resamples to 16kHz mono Int16 PCM, and writes raw bytes to stdout. Rust reads stdout in 3200-byte chunks (100ms at 16kHz mono 16-bit) and sends to the mpsc channel.
 - **Windows**: Uses WASAPI loopback capture (same as `audio.rs`). Captures system audio, mixes to mono with 5x volume boost, resamples to 16kHz, converts to PCM16 bytes, and sends to the channel.
 - **Other platforms**: Returns an error ("only supported on macOS and Windows").
 

@@ -1432,8 +1432,9 @@ async fn start_live_transcription(
     deepgram_key: String,
     model: String,
     language: String,
+    max_session_secs: Option<u64>,
 ) -> Result<(), String> {
-    transcription::start_live_transcription(app_handle, deepgram_key, model, language).await
+    transcription::start_live_transcription(app_handle, deepgram_key, model, language, max_session_secs).await
 }
 
 #[tauri::command]
