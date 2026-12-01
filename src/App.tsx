@@ -38,70 +38,14 @@ import {
 } from './services/supabase';
 import { ModelConfig, loadCachedModels, fetchRemoteModelConfig, allowsAllDomains, isFreeTierUrlAllowed } from './services/modelConfig';
 import packageJson from '../package.json';
+import {
+  type AudioSource, type ChromeTab, type DisplayInfo, type InputSource,
+  isDisplay, isChromeTab, isAudio, decodeHtmlEntities, pickDefaultSource, activeTabForSelection, CHROME_HIDDEN_MESSAGE,
+} from './services/inputSources';
+import { getStoredAccessToken } from './services/sessionToken';
+import { trimConversationHistory } from './services/conversationHistory';
+import { checkProxyQuota } from './services/proxyQuota';
 import './App.css';
-
-interface ChromeTab {
-  id: string;
-  url: string;
-  title: string;
-  tab_type: string;
-  thumbnail?: string; // Base64 data URL
-  window_id?: number; // Chrome window this tab is the active tab of
-  visible?: boolean;  // false = window minimized/hidden (last known active tab)
-}
-
-interface DisplayInfo {
-  id: string;
-  name: string;
-  width: number;
-  height: number;
-  is_main: boolean;
-  thumbnail?: string;
-}
-
-interface AudioSource {
-  id: string;
-  name: string;
-  source_type: 'audio';
-  thumbnail?: string;
-}
-
-type InputSource = ChromeTab | DisplayInfo | AudioSource;
-
-function isDisplay(source: InputSource): source is DisplayInfo {
-  return 'width' in source && 'height' in source;
-}
-
-function isChromeTab(source: InputSource): source is ChromeTab {
-  return 'url' in source && !isDisplay(source);
-}
-
-function decodeHtmlEntities(text: string): string {
-  const div = document.createElement('div');
-  div.innerHTML = text;
-  return div.textContent || div.innerText || text;
-}
-
-function isAudio(source: InputSource): source is AudioSource {
-  return (source as any).source_type === 'audio';
-}
-
-/** Default input source: the main display, then any display, then whatever is first. */
-function pickDefaultSource(sources: InputSource[]): InputSource | null {
-  const displays = sources.filter(isDisplay);
-  return displays.find(d => d.is_main) ?? displays[0] ?? sources[0] ?? null;
-}
-
-const CHROME_HIDDEN_MESSAGE = '❌ Chrome window is minimized or hidden. Bring it back on screen and try again.';
-
-/**
- * The selected Chrome tab, replaced by its window's current active tab. Returns `undefined`
- * when the window is gone (caller falls back to the default source).
- */
-function activeTabForSelection(selected: ChromeTab, activeTabs: ChromeTab[]): ChromeTab | undefined {
-  return activeTabs.find(t => t.id === selected.id)
-    ?? (selected.window_id !== undefined ? activeTabs.find(t => t.window_id === selected.window_id) : undefined);
-}
 
 // Matches the "requires pro subscription" rule in messageActions, which adds the Upgrade button.
 const AUDIO_PRO_MESSAGE = '⚠️ Audio input requires Pro subscription.';
@@ -135,7 +79,6 @@ function App() {
   useEffect(() => { modelConfigRef.current = modelConfig; }, [modelConfig]);
 
   // ========== APP STATE ==========
-  const [, setCdpStatus] = useState('🔴 Chrome Not Running');
   const [cdpReady, setCdpReady] = useState(false);
   // "user" | "app" | "none"
   const [chromeConnectionMode, setChromeConnectionMode] = useState<'user' | 'app' | 'none'>('none');
@@ -635,17 +578,7 @@ function App() {
 
   // ========== LIVE TRANSCRIPTION ==========
 
-  const getAccessToken = (): string => {
-    const SUPABASE_URL = 'https://uudwpcjxbwtszhhcgybj.supabase.co';
-    const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
-    const stored = localStorage.getItem(storageKey);
-    if (!stored) return '';
-    try {
-      return JSON.parse(stored).access_token || '';
-    } catch {
-      return '';
-    }
-  };
+  const getAccessToken = getStoredAccessToken;
 
   // Create with AI: why it cannot start right now (null = ok).
   const builderBlockedMessage = (): string | null => {
@@ -953,63 +886,6 @@ function App() {
         setSilenceCountdown(null);
       }
     }, 500);
-  };
-
-  const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
-
-  const MAX_HISTORY_TOKENS = 100_000;
-  const KEEP_RECENT_MESSAGES = 20; // last 10 Q&A pairs kept in full
-  const SUMMARY_CHAR_LIMIT = 500;  // chars kept per old message in summary
-
-  const trimConversationHistory = (history: Array<{role: string; content: string}>): Array<{role: string; content: string}> => {
-    const totalTokens = history.reduce((sum, msg) => sum + estimateTokens(msg.content), 0);
-
-    // Preserve: system prompt (index 0) + first user template message (index 1)
-    const preserved: Array<{role: string; content: string}> = [];
-    let trimStart = 0;
-    if (history[0]?.role === 'system') {
-      preserved.push(history[0]);
-      trimStart = 1;
-    }
-    if (history[trimStart]?.role === 'user') {
-      preserved.push(history[trimStart]);
-      trimStart++;
-    }
-
-    const rest = history.slice(trimStart);
-
-    if (totalTokens <= MAX_HISTORY_TOKENS && rest.length <= KEEP_RECENT_MESSAGES) return history;
-    if (rest.length <= KEEP_RECENT_MESSAGES) return history;
-
-    const oldMessages = rest.slice(0, rest.length - KEEP_RECENT_MESSAGES);
-    const recentMessages = rest.slice(rest.length - KEEP_RECENT_MESSAGES);
-
-    const summaryText = oldMessages
-      .map(m => {
-        const prefix = m.role === 'user' ? 'Q' : 'A';
-        const truncated = m.content.length > SUMMARY_CHAR_LIMIT
-          ? m.content.substring(0, SUMMARY_CHAR_LIMIT) + '…'
-          : m.content;
-        return `${prefix}: ${truncated}`;
-      })
-      .join('\n');
-
-    const summaryMsg = {
-      role: 'system' as const,
-      content: `Previous conversation summary (earlier exchanges):\n${summaryText}`,
-    };
-
-    let result = [...preserved, summaryMsg, ...recentMessages];
-
-    // Safety: if still over token limit, progressively drop oldest summaries
-    let resultTokens = result.reduce((sum, msg) => sum + estimateTokens(msg.content), 0);
-    while (resultTokens > MAX_HISTORY_TOKENS && result.length > KEEP_RECENT_MESSAGES + preserved.length) {
-      const dropIdx = preserved.length;
-      result.splice(dropIdx, 1);
-      resultTokens = result.reduce((sum, msg) => sum + estimateTokens(msg.content), 0);
-    }
-
-    return result;
   };
 
   const sendTranscriptToAI = async (transcript: string) => {
@@ -1605,39 +1481,9 @@ function App() {
     }
   };
 
-  // Helper to check if user can use AI proxy (has quota remaining)
   // Returns { allowed, reason, useBYOKey } - useBYOKey indicates free user should use their own Gemini key
-  const canUseAIProxy = (freeCallLimit: number): { allowed: boolean; reason?: string; useBYOKey?: boolean } => {
-    if (!subscription) {
-      return { allowed: false, reason: 'Not signed in' };
-    }
-
-    const isPaid = isProStatus(subscription);
-
-    if (isPaid) {
-      // Paid user - check monthly quota
-      if (usageStats && usageStats.requests_used >= usageStats.requests_limit) {
-        return { 
-          allowed: false, 
-          reason: `Monthly quota exceeded (${usageStats.requests_limit} requests). Resets on ${usageStats.period_end.toLocaleDateString()}`
-        };
-      }
-      return { allowed: true };
-    } else {
-      const lifetimeUsed = subscription.lifetime_ai_calls || 0;
-      // A saved Gemini key is always used by non-Pro users (free tries are not spent while it is saved).
-      if (aiConfig.gemini_api_key) {
-        return { allowed: true, useBYOKey: true };
-      }
-      if (lifetimeUsed >= freeCallLimit) {
-        return { 
-          allowed: false, 
-          reason: `Free trial expired (${freeCallLimit} lifetime calls used). Add your own Gemini API key or subscribe to continue.`
-        };
-      }
-      return { allowed: true };
-    }
-  };
+  const canUseAIProxy = (freeCallLimit: number) =>
+    checkProxyQuota({ subscription, usageStats, geminiApiKey: aiConfig.gemini_api_key, freeCallLimit });
 
   useEffect(() => {
     // Fetch tabs when CDP becomes ready
@@ -1668,11 +1514,9 @@ function App() {
         invoke<string>('get_cdp_status'),
         invoke<string>('get_chrome_connection_mode'),
       ]);
-      setCdpStatus(status);
       setCdpReady(status.includes('🟢'));
       setChromeConnectionMode(mode as 'user' | 'app' | 'none');
     } catch (error) {
-      setCdpStatus('🔴 Error');
       setCdpReady(false);
       setChromeConnectionMode('none');
     }
