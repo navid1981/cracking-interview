@@ -18,3 +18,8 @@ export function updateStateFromResponse(current: string, body: unknown): UpdateS
   if (typeof u.latest_version !== 'string' || typeof u.download_url !== 'string' || !u.download_url) return failed();
   return { status: 'available', current, latest: u.latest_version, downloadUrl: u.download_url };
 }
+
+/** A check result may be applied only if no newer check started and the dialog wasn't closed (closing bumps the id). */
+export function isCurrentCheck(requestId: number, latestId: number): boolean {
+  return requestId === latestId;
+}

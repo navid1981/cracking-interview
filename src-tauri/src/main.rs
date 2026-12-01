@@ -2187,8 +2187,16 @@ fn main() {
             // Dock icon (accessory policy), which is expected.
             #[cfg(target_os = "macos")]
             {
-                app.set_menu(menu::build_menu(app.handle())?)?;
-                app.on_menu_event(|app, e| menu::handle_menu_event(app, e.id().as_ref()));
+                // A menu failure must not abort startup: continue without the custom menu.
+                match menu::build_menu(app.handle()).and_then(|m| app.set_menu(m)) {
+                    Ok(_) => {
+                        app.on_menu_event(|app, e| menu::handle_menu_event(app, e.id().as_ref()));
+                    }
+                    Err(e) => {
+                        println!("[menu] failed to install app menu: {}", e);
+                        resilience::log_event(&format!("[menu] failed to install app menu: {}", e));
+                    }
+                }
             }
 
             // ---- Stealth Mode ----

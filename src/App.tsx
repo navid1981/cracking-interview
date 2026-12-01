@@ -30,7 +30,7 @@ import ResponseArea from './components/main/ResponseArea';
 import SettingsModal, { type SettingsTab } from './components/main/SettingsModal';
 import AudioPromptWarningDialog from './components/main/AudioPromptWarningDialog';
 import UpdateDialog from './components/UpdateDialog';
-import { CHECK_FAILED, SIGN_IN_TO_CHECK, updateStateFromResponse, type UpdateState } from './services/updateCheck';
+import { CHECK_FAILED, SIGN_IN_TO_CHECK, updateStateFromResponse, isCurrentCheck, type UpdateState } from './services/updateCheck';
 import { GUIDE_URL } from './services/appLinks';
 import { getMessageActions, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
@@ -352,6 +352,7 @@ function App() {
   // (main GUI <-> desktop worker) so the prompt list remounts with fresh data.
   const [promptSyncVersion, setPromptSyncVersion] = useState(0);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const checkIdRef = useRef(0);
   const checkForUpdatesRef = useRef<(() => void) | null>(null);
   const openSettingsAtRef = useRef<((tab: 'models' | 'hotkeys') => void) | null>(null);
   const solveWithAIRef = useRef<((mode?: 'auto' | 'text' | 'screenshot') => Promise<void>) | null>(null);
@@ -1332,7 +1333,7 @@ function App() {
   const handleOpenSettings = () => openSettingsAt('models');
 
   const openSettingsAt = async (tab: typeof settingsTab) => {
-    
+    if (showSettings) { setSettingsTab(tab); return; }
     try {
       const currentSize = await invoke<{ width: number; height: number }>('get_window_inner_size');
       
@@ -1381,11 +1382,20 @@ function App() {
   };
 
 
+  const closeUpdateDialog = () => {
+    checkIdRef.current++;
+    setUpdateState(null);
+  };
+
   const checkForUpdates = async () => {
     if (!authUser?.email) {
       setUpdateState({ status: 'error', message: SIGN_IN_TO_CHECK });
       return;
     }
+    const checkId = ++checkIdRef.current;
+    const apply = (state: UpdateState) => {
+      if (isCurrentCheck(checkId, checkIdRef.current)) setUpdateState(state);
+    };
     setUpdateState({ status: 'checking' });
     try {
       const response = await fetch(`${EDGE_FUNCTION_URL}/notification`, {
@@ -1403,12 +1413,12 @@ function App() {
         }),
       });
       if (!response.ok) {
-        setUpdateState({ status: 'error', message: CHECK_FAILED });
+        apply({ status: 'error', message: CHECK_FAILED });
         return;
       }
-      setUpdateState(updateStateFromResponse(packageJson.version, await response.json()));
+      apply(updateStateFromResponse(packageJson.version, await response.json()));
     } catch {
-      setUpdateState({ status: 'error', message: CHECK_FAILED });
+      apply({ status: 'error', message: CHECK_FAILED });
     }
   };
 
@@ -2495,7 +2505,7 @@ function App() {
               about={{
                 version: packageJson.version,
                 onCheckUpdates: () => { void checkForUpdates(); },
-                onOpenGuide: () => { invoke('open_url', { url: GUIDE_URL }); },
+                onOpenGuide: () => { invoke('open_url', { url: GUIDE_URL }).catch(console.error); },
                 onContactSupport: () => { invoke('open_support_email').catch((e) => console.error('Failed to open support email:', e)); },
               }}
             />
@@ -2563,8 +2573,8 @@ function App() {
       {updateState && (
         <UpdateDialog
           state={updateState}
-          onDownload={(url) => { invoke('open_external_url', { url }); setUpdateState(null); }}
-          onClose={() => setUpdateState(null)}
+          onDownload={(url) => { invoke('open_external_url', { url }).catch(console.error); closeUpdateDialog(); }}
+          onClose={closeUpdateDialog}
         />
       )}
     </div>

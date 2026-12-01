@@ -1385,7 +1385,7 @@ In `src/App.tsx`:
 
 #### Check for Updates, `update` block and `platform` (v2)
 
-- **Request**: `notification` takes required `email`, `user_type`, `app_version` plus optional `platform` (`macos` | `windows` | `linux`). `fetchAnnouncement` and `checkForUpdates` in `src/App.tsx` both send `platform: runtimePlatform`.
+- **Request**: `notification` takes required `email`, `user_type`, `app_version` plus optional `platform` (`macos` | `windows` | `linux`; the app can also send `unknown` before `get_os` resolves, which is harmless and yields the download page). `fetchAnnouncement` and `checkForUpdates` in `src/App.tsx` both send `platform: runtimePlatform`.
 - **Response**: every success is `{ announcement, update: { latest_version, update_available, download_url } }`. `download_url` is the per-OS installer link (see `_shared/appVersion.ts`).
 - **Frontend**: `src/services/updateCheck.ts` maps the response to `UpdateState` (missing/malformed `update` becomes the error "Couldn't check for updates. Try again later."); `src/components/UpdateDialog.tsx` is rendered at the App root. **Check for Updates needs sign-in** (signed out shows "Sign in to check for updates.").
 - **Release checklist**: edit `supabase/functions/_shared/appVersion.ts` (version + both installer links) and redeploy `notification`.
@@ -1393,7 +1393,7 @@ In `src/App.tsx`:
 
 #### macOS app menu and Settings → App "About & Help"
 
-- **Menu** (`src-tauri/src/menu.rs`, macOS only): app menu with About, Check for Updates, Settings (Models / Hotkeys), Guide, Support and a safe Quit. Events emitted to the frontend: `menu-check-updates` (no payload) and `menu-open-settings` (payload `"models"` or `"hotkeys"`). `App.tsx` listens once (cancellation-safe) and calls the latest handlers through refs (`checkForUpdatesRef`, `openSettingsAtRef`).
+- **Menu** (`src-tauri/src/menu.rs`, macOS only): app menu with About, Check for Updates, Settings (Models / Hotkeys) and a safe Quit; Guide, Keyboard Shortcuts and Contact Support are in the **Help** menu. A menu build failure is logged and startup continues without the custom menu. Events emitted to the frontend: `menu-check-updates` (no payload) and `menu-open-settings` (payload `"models"` or `"hotkeys"`). `App.tsx` listens once (cancellation-safe) and calls the latest handlers through refs (`checkForUpdatesRef`, `openSettingsAtRef`).
 - **About & Help**: `src/components/settings/AboutHelpSection.tsx`, at the bottom of Settings → App. Shows the version (`package.json`), support email, and buttons Check for Updates, Guide, Contact Support. Contact Support calls the no-argument Tauri command `open_support_email` (`menu::open_mailto`, shared with the macOS menu; `open_external_url` only accepts http(s)). Links live in `src/services/appLinks.ts` (`GUIDE_URL`, `SUPPORT_EMAIL`).
 
 #### Key Files

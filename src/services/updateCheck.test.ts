@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECK_FAILED, updateStateFromResponse } from './updateCheck';
+import { CHECK_FAILED, isCurrentCheck, updateStateFromResponse } from './updateCheck';
 
 describe('updateStateFromResponse', () => {
   it('available_when_server_says_so', () => {
@@ -22,5 +22,12 @@ describe('updateStateFromResponse', () => {
     expect(updateStateFromResponse('2.0.0', { update: { update_available: 'yes' } })).toEqual({ status: 'error', message: CHECK_FAILED });
     expect(updateStateFromResponse('2.0.0', { update: { update_available: true, latest_version: '2.1.0' } })).toEqual({ status: 'error', message: CHECK_FAILED });
     expect(updateStateFromResponse('2.0.0', { update: 'x' })).toEqual({ status: 'error', message: CHECK_FAILED });
+  });
+});
+
+describe('isCurrentCheck', () => {
+  it('only the latest request id is current', () => {
+    expect(isCurrentCheck(3, 3)).toBe(true);
+    expect(isCurrentCheck(3, 4)).toBe(false);
   });
 });

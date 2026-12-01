@@ -141,6 +141,10 @@ pub fn open_mailto() -> Result<(), String> {
     let mut cmd = {
         let mut c = std::process::Command::new("cmd");
         c.args(["/C", "start", ""]);
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
         c
     };
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
