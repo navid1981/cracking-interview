@@ -20,6 +20,9 @@ import {
   MAX_VARIABLES,
   toPlaceholderKey,
   validateVariables,
+  BUILT_IN_NAMES,
+  getInterviewLanguagePick,
+  migrateInterviewLanguage,
   type PromptVariable,
 } from './variables';
 
@@ -58,11 +61,11 @@ describe('seeding', () => {
 
   it('seed_is_idempotent', () => {
     ensureSeeded();
-    const edited = [{ name: 'LANGUAGE', values: ['Rust'] }];
+    const edited = [{ name: 'LANGUAGE', values: ['Rust'] }, { name: 'TONE', values: ['a'] }];
     localStorage.setItem('prompt_variables', JSON.stringify(edited));
     localStorage.setItem('language', 'Python');
     ensureSeeded();
-    expect(getVariables()).toEqual(edited);
+    expect(JSON.parse(localStorage.getItem('prompt_variables')!)).toEqual(edited);
     expect(getChosenValues()).toEqual({});
   });
 });
@@ -136,8 +139,13 @@ describe('saveVariables / chosen values', () => {
     setChosenValue('LANGUAGE', 'Go');
     setChosenValue('TONE', 'Formal');
     expect(getChosenValues()).toEqual({ LANGUAGE: 'Go', TONE: 'Formal' });
+    // TONE removed → its choice is pruned; LANGUAGE's values are fixed, so its choice stays.
     saveVariables([{ name: 'LANGUAGE', values: ['Java', 'Python'] }]);
-    expect(getChosenValues()).toEqual({});
+    expect(getChosenValues()).toEqual({ LANGUAGE: 'Go' });
+    saveVariables([{ name: 'LANGUAGE', values: [] }, { name: 'TONE', values: ['Casual'] }]);
+    setChosenValue('TONE', 'Casual');
+    saveVariables([{ name: 'LANGUAGE', values: [] }, { name: 'TONE', values: ['Formal'] }]);
+    expect(getChosenValues()).toEqual({ LANGUAGE: 'Go' });
   });
 
   it('setChosenValue null removes', () => {
@@ -232,10 +240,11 @@ describe('reseeding corrupt state (review round 1)', () => {
   });
 
   it('keeps_valid_edited_array', () => {
-    const edited = [{ name: 'LANGUAGE', values: ['Rust'] }];
+    const edited = [{ name: 'LANGUAGE', values: ['Rust'] }, { name: 'TONE', values: ['a'] }];
     localStorage.setItem('prompt_variables', JSON.stringify(edited));
     ensureSeeded();
-    expect(getVariables()).toEqual(edited);
+    expect(JSON.parse(localStorage.getItem('prompt_variables')!)).toEqual(edited);
+    expect(getVariables()).toEqual([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }, { name: 'TONE', values: ['a'] }]);
   });
 });
 
@@ -322,7 +331,7 @@ describe('changes made elsewhere while a screen is open', () => {
   it('snapshot_detects_definition_and_choice_changes', () => {
     const snap = snapshotVariables();
     expect(changedSince(snap)).toBe(false);
-    saveVariables([{ name: 'LANGUAGE', values: ['Java', 'Go'] }]);
+    saveVariables([{ name: 'LANGUAGE', values: [] }, { name: 'TONE', values: ['a'] }]);
     expect(changedSince(snap)).toBe(true);
     const snap2 = snapshotVariables();
     expect(changedSince(snap2)).toBe(false);
@@ -374,5 +383,97 @@ describe('guarantee backstops', () => {
     const out = sanitizeVariables(many);
     expect(out).toHaveLength(5);
     expect(out[0].values).toHaveLength(10);
+  });
+});
+
+describe('built-in variables (LANGUAGE fixed, INTERVIEW_LANGUAGE pick)', () => {
+  it('built_in_names', () => {
+    expect(BUILT_IN_NAMES).toEqual(['LANGUAGE', 'INTERVIEW_LANGUAGE']);
+  });
+
+  it('language_values_are_fixed', () => {
+    localStorage.setItem('prompt_variables', JSON.stringify([{ name: 'LANGUAGE', values: ['Dart'] }, TONE]));
+    expect(getVariables()).toEqual([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }, TONE]);
+    // A stored pick that is not one of the fixed values falls back to the first.
+    expect(effectiveValues(getVariables(), { LANGUAGE: 'Dart' }).LANGUAGE).toBe('Java');
+    // Saving an edited LANGUAGE also stores the fixed list.
+    saveVariables([{ name: 'LANGUAGE', values: ['Rust'] }]);
+    expect(getVariables()).toEqual([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]);
+  });
+
+  it('migrate_interview_language_once', () => {
+    localStorage.setItem('interview_language', 'es');
+    migrateInterviewLanguage();
+    expect(getChosenValues().INTERVIEW_LANGUAGE).toBe('Spanish');
+    expect(getInterviewLanguagePick()).toBe('Spanish');
+    expect(localStorage.getItem('interview_language')).toBe('es');
+    // Runs once: a later explicit reset to Auto-detect (pick removed) is not undone.
+    setChosenValue('INTERVIEW_LANGUAGE', null);
+    migrateInterviewLanguage();
+    expect(getChosenValues().INTERVIEW_LANGUAGE).toBeUndefined();
+
+    localStorage.clear();
+    setChosenValue('INTERVIEW_LANGUAGE', 'French');
+    localStorage.setItem('interview_language', 'es');
+    migrateInterviewLanguage();
+    expect(getChosenValues().INTERVIEW_LANGUAGE).toBe('French');
+
+    localStorage.clear();
+    localStorage.setItem('interview_language', 'garbage');
+    migrateInterviewLanguage();
+    expect(getChosenValues()).toEqual({});
+    expect(getInterviewLanguagePick()).toBe('Auto-detect (Multilingual)');
+
+    localStorage.clear();
+    localStorage.setItem('interview_language', 'de');
+    ensureSeeded();
+    expect(getChosenValues()).toEqual({ INTERVIEW_LANGUAGE: 'German' });
+  });
+
+  it('interview_language_pick_defaults_and_ignores_invalid', () => {
+    expect(getInterviewLanguagePick()).toBe('Auto-detect (Multilingual)');
+    setChosenValue('INTERVIEW_LANGUAGE', 'Klingon');
+    expect(getInterviewLanguagePick()).toBe('Auto-detect (Multilingual)');
+    setChosenValue('INTERVIEW_LANGUAGE', 'Japanese');
+    expect(getInterviewLanguagePick()).toBe('Japanese');
+  });
+
+  it('merge_keeps_interview_language_pick', () => {
+    expect(
+      mergeChosenValues({ LANGUAGE: 'Python' }, { INTERVIEW_LANGUAGE: 'Spanish' }, [LANGUAGE]),
+    ).toEqual({ LANGUAGE: 'Python', INTERVIEW_LANGUAGE: 'Spanish' });
+    expect(
+      mergeChosenValues({ INTERVIEW_LANGUAGE: 'Spanish' }, { INTERVIEW_LANGUAGE: 'Klingon' }, [LANGUAGE]),
+    ).toEqual({});
+    // Saving definitions keeps a valid pick too.
+    setChosenValue('INTERVIEW_LANGUAGE', 'Hindi');
+    saveVariables([TONE]);
+    expect(getChosenValues()).toEqual({ INTERVIEW_LANGUAGE: 'Hindi' });
+  });
+
+  it('validate_allows_five_user_variables_besides_language', () => {
+    const lang = { name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] };
+    const five = Array.from({ length: 5 }, (_, i) => ({ name: `V${i}`, values: ['a'] }));
+    expect(validateVariables([lang, ...five], [])).toBeNull();
+    const msg = validateVariables([lang, ...five, { name: 'V5', values: ['a'] }], []);
+    expect(msg).not.toBeNull();
+    expect(msg).toContain('5');
+  });
+
+  it('sanitize_keeps_language_plus_five', () => {
+    const users = Array.from({ length: 7 }, (_, i) => ({ name: `V${i}`, values: ['a'] }));
+    const out = sanitizeVariables([...users.slice(0, 3), { name: 'LANGUAGE', values: ['Dart'] }, ...users.slice(3)]);
+    expect(out.map((v) => v.name)).toEqual(['V0', 'V1', 'V2', 'LANGUAGE', 'V3', 'V4']);
+    expect(out.find((v) => v.name === 'LANGUAGE')?.values).toEqual([...DEFAULT_LANGUAGES]);
+  });
+
+  it('interview_language_name_still_reserved', () => {
+    const msg = validateVariables([{ name: 'INTERVIEW_LANGUAGE', values: ['a'] }], []);
+    expect(msg).toContain('reserved');
+    expect(sanitizeVariables([{ name: 'interview language', values: ['a'] }])).toEqual([]);
+    expect(applyVariables('{INTERVIEW_LANGUAGE}', [{ name: 'INTERVIEW_LANGUAGE', values: ['x'] }], {})).toBe(
+      '{INTERVIEW_LANGUAGE}',
+    );
+    expect(namesForbiddenToDocuments([])).toContain('INTERVIEW_LANGUAGE');
   });
 });

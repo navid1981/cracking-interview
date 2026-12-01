@@ -1,18 +1,26 @@
 // Pure data rules for user-defined prompt variables ({NAME} placeholders with dropdown values).
 
+import { INTERVIEW_LANGUAGE_LABELS, INTERVIEW_LANGUAGE_NAME, interviewLanguageLabel } from './interviewLanguages';
+
 export interface PromptVariable {
   name: string;
   values: string[];
 }
 
+/** Maximum USER variables; the built-ins (LANGUAGE, INTERVIEW_LANGUAGE) never count. */
 export const MAX_VARIABLES = 5;
 export const MAX_VALUES = 10;
 export const MAX_VALUE_LENGTH = 60;
 
 /** Placeholders the app itself fills in; no variable or document may use these names. */
 export const RESERVED_NAMES: readonly string[] = ['CONTENT', 'PROBLEM', 'INTERVIEW_LANGUAGE'];
-/** The seeded, undeletable variable; documents may not use its name. */
+/** The seeded, undeletable variable with fixed values; documents may not use its name. */
 export const LANGUAGE_NAME = 'LANGUAGE';
+/**
+ * Built-in variables: fixed values, choose only. LANGUAGE is stored (values forced to DEFAULT_LANGUAGES);
+ * INTERVIEW_LANGUAGE is not a stored definition (it stays reserved), only its pick is stored.
+ */
+export const BUILT_IN_NAMES: readonly string[] = [LANGUAGE_NAME, INTERVIEW_LANGUAGE_NAME];
 
 export const DEFAULT_LANGUAGES: readonly string[] = [
   'Java',
@@ -29,6 +37,8 @@ export const DEFAULT_LANGUAGES: readonly string[] = [
 const VARIABLES_KEY = 'prompt_variables';
 const VALUES_KEY = 'prompt_variable_values';
 const OLD_LANGUAGE_KEY = 'language';
+const OLD_INTERVIEW_LANGUAGE_KEY = 'interview_language';
+const INTERVIEW_LANGUAGE_MIGRATED_KEY = 'interview_language_migrated';
 const NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 
 export function toPlaceholderKey(name: string): string {
@@ -44,12 +54,17 @@ function readJson<T>(key: string): T | null {
   }
 }
 
+/** LANGUAGE's values are fixed: whatever was stored or synced, it reads (and saves) as DEFAULT_LANGUAGES. */
+function withFixedLanguage(v: PromptVariable): PromptVariable {
+  return v.name === LANGUAGE_NAME ? { name: v.name, values: [...DEFAULT_LANGUAGES] } : v;
+}
+
 export function getVariables(): PromptVariable[] {
   const parsed = readJson<unknown>(VARIABLES_KEY);
   if (!Array.isArray(parsed)) return [];
   return parsed
     .filter((v): v is PromptVariable => !!v && typeof v.name === 'string' && Array.isArray(v.values))
-    .map((v) => ({ name: v.name, values: v.values.filter((x): x is string => typeof x === 'string') }));
+    .map((v) => withFixedLanguage({ name: v.name, values: v.values.filter((x): x is string => typeof x === 'string') }));
 }
 
 export function getChosenValues(): Record<string, string> {
@@ -76,13 +91,18 @@ function writeChosen(chosen: Record<string, string>): boolean {
   return safeSet(VALUES_KEY, JSON.stringify(chosen));
 }
 
-/** Keep only choices whose variable exists and whose value is still offered. */
+/**
+ * Keep only choices whose variable exists and whose value is still offered, plus a valid INTERVIEW_LANGUAGE
+ * pick (a built-in that is not a stored definition).
+ */
 function pruneChosen(chosen: Record<string, string>, variables: PromptVariable[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const v of variables) {
     const c = chosen[v.name];
     if (c !== undefined && v.values.includes(c)) out[v.name] = c;
   }
+  const pick = chosen[INTERVIEW_LANGUAGE_NAME];
+  if (pick !== undefined && INTERVIEW_LANGUAGE_LABELS.includes(pick)) out[INTERVIEW_LANGUAGE_NAME] = pick;
   return out;
 }
 
@@ -91,10 +111,12 @@ function pruneChosen(chosen: Record<string, string>, variables: PromptVariable[]
  * then fails, the new definitions are already stored (the caller should refresh its snapshot before retrying).
  */
 export function saveVariables(variables: PromptVariable[]): boolean {
-  const normalized = variables.map((v) => ({
-    name: toPlaceholderKey(v.name),
-    values: v.values.map((x) => x.trim()),
-  }));
+  const normalized = variables.map((v) =>
+    withFixedLanguage({
+      name: toPlaceholderKey(v.name),
+      values: v.values.map((x) => x.trim()),
+    }),
+  );
   if (!safeSet(VARIABLES_KEY, JSON.stringify(normalized))) return false;
   return writeChosen(pruneChosen(getChosenValues(), normalized));
 }
@@ -118,7 +140,13 @@ export function effectiveValues(
   return out;
 }
 
+/** Runs at app start: seeds LANGUAGE on a fresh profile and migrates the old interview-language setting. */
 export function ensureSeeded(): void {
+  seedLanguage();
+  migrateInterviewLanguage();
+}
+
+function seedLanguage(): void {
   if (Array.isArray(readJson<unknown>(VARIABLES_KEY))) return;
   // Best effort: a blocked/full storage must never crash app start (variables then read as empty).
   if (!safeSet(VARIABLES_KEY, JSON.stringify([{ name: 'LANGUAGE', values: [...DEFAULT_LANGUAGES] }]))) return;
@@ -129,6 +157,33 @@ export function ensureSeeded(): void {
     old = undefined;
   }
   if (old) writeChosen({ LANGUAGE: old });
+}
+
+/** The INTERVIEW_LANGUAGE pick as a label; an absent or unknown pick means Auto-detect. */
+export function getInterviewLanguagePick(): string {
+  const pick = getChosenValues()[INTERVIEW_LANGUAGE_NAME];
+  return pick !== undefined && INTERVIEW_LANGUAGE_LABELS.includes(pick) ? pick : INTERVIEW_LANGUAGE_LABELS[0];
+}
+
+/**
+ * Once per profile: turn the old `interview_language` code into an INTERVIEW_LANGUAGE pick, unless a pick
+ * already exists. The old key is left in place. Never throws (blocked storage just retries next start).
+ */
+export function migrateInterviewLanguage(): void {
+  let code: string | null;
+  try {
+    if (localStorage.getItem(INTERVIEW_LANGUAGE_MIGRATED_KEY) !== null) return;
+    code = localStorage.getItem(OLD_INTERVIEW_LANGUAGE_KEY);
+  } catch {
+    return;
+  }
+  const chosen = getChosenValues();
+  if (code && chosen[INTERVIEW_LANGUAGE_NAME] === undefined) {
+    const label = interviewLanguageLabel(code.trim());
+    // Unknown codes map to Auto-detect = the sparse default, so nothing is stored for them.
+    if (label !== INTERVIEW_LANGUAGE_LABELS[0] && !writeChosen({ ...chosen, [INTERVIEW_LANGUAGE_NAME]: label })) return;
+  }
+  safeSet(INTERVIEW_LANGUAGE_MIGRATED_KEY, '1');
 }
 
 /** Serialized definitions + chosen values (stable key order), to detect edits made elsewhere. */
@@ -167,15 +222,22 @@ export function applyVariables(
 /**
  * Cleans variable definitions that did not come through the Variables screen (e.g. a synced bundle): names are
  * normalized and must be valid and not reserved; values are trimmed, non-empty, ≤60 chars, free of `{TOKEN}`s
- * and unique; limits are enforced; duplicates keep the first; a variable left without values is dropped.
+ * and unique; limits are enforced (LANGUAGE + MAX_VARIABLES user variables); duplicates keep the first; a
+ * variable left without values is dropped. LANGUAGE always gets its fixed values.
  */
 export function sanitizeVariables(variables: PromptVariable[]): PromptVariable[] {
   const out: PromptVariable[] = [];
   const seen = new Set<string>();
+  let userCount = 0;
   for (const v of variables) {
-    if (out.length >= MAX_VARIABLES) break;
     const name = toPlaceholderKey(String(v?.name ?? ''));
     if (!NAME_PATTERN.test(name) || RESERVED_NAMES.includes(name) || seen.has(name)) continue;
+    if (name === LANGUAGE_NAME) {
+      seen.add(name);
+      out.push({ name, values: [...DEFAULT_LANGUAGES] });
+      continue;
+    }
+    if (userCount >= MAX_VARIABLES) continue;
     const values: string[] = [];
     for (const raw of Array.isArray(v.values) ? v.values : []) {
       const val = String(raw ?? '').trim();
@@ -184,6 +246,7 @@ export function sanitizeVariables(variables: PromptVariable[]): PromptVariable[]
     }
     if (values.length === 0) continue;
     seen.add(name);
+    userCount++;
     out.push({ name, values });
   }
   return out;
@@ -224,8 +287,9 @@ export function validateVariables(
   variables: PromptVariable[],
   forbiddenNames: string[],
 ): string | null {
-  if (variables.length > MAX_VARIABLES) {
-    return `Too many variables (${variables.length}); the maximum is ${MAX_VARIABLES}.`;
+  const userCount = variables.filter((v) => toPlaceholderKey(v.name) !== LANGUAGE_NAME).length;
+  if (userCount > MAX_VARIABLES) {
+    return `Too many variables (${userCount}); the maximum is ${MAX_VARIABLES} besides the built-in ones.`;
   }
   const forbidden = new Set(forbiddenNames.map(toPlaceholderKey));
   const seen = new Set<string>();

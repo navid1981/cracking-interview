@@ -121,9 +121,11 @@ function applyVariablesFromBundle(bundle: PromptBundle): void {
     if (!clean.some((v) => v.name === LANGUAGE_NAME)) {
       clean.unshift({ name: LANGUAGE_NAME, values: [...DEFAULT_LANGUAGES] });
     }
-    saveVariables(clean.slice(0, MAX_VARIABLES));
+    // LANGUAGE (built-in, never counted) + at most MAX_VARIABLES user variables; sanitize already caps users.
+    saveVariables(clean.slice(0, MAX_VARIABLES + 1));
   }
-  // Remote keys win; keys absent from the remote map keep the local choice.
+  // Remote keys win; keys absent from the remote map keep the local choice. A valid INTERVIEW_LANGUAGE pick
+  // (built-in, not a stored definition) is kept too.
   const merged = mergeChosenValues(localChosen, bundle.variableValues, getVariables());
   for (const [name, value] of Object.entries(merged)) {
     setChosenValue(name, value);

@@ -92,7 +92,8 @@ describe('applySharedPromptBundle', () => {
       }),
     );
     expect(getVariables().map((v) => v.name)).toEqual(['LANGUAGE', 'TONE', 'LEVEL']);
-    expect(getVariables()[0].values).toEqual(['Java', 'Python', 'Go']);
+    // LANGUAGE's values are fixed: a synced edited list reads back as the defaults.
+    expect(getVariables()[0].values).toEqual([...DEFAULT_LANGUAGES]);
     // remote adds LEVEL; local LANGUAGE/TONE choices survive (absent keys never wipe)
     expect(getChosenValues()).toEqual({ LANGUAGE: 'Python', TONE: 'Casual', LEVEL: 'Junior' });
 
@@ -298,6 +299,35 @@ describe('apply pruning', () => {
     applySharedPromptBundle(
       bundle({ variables: [{ name: 'LANGUAGE', values: ['Java'] }] }),
     );
-    expect(getChosenValues()).toEqual({});
+    // TONE is gone → its choice is dropped; LANGUAGE's values are fixed, so Python is still offered.
+    expect(getChosenValues()).toEqual({ LANGUAGE: 'Python' });
+  });
+});
+
+describe('built-in variables over sync', () => {
+  it('apply_keeps_interview_language_pick', () => {
+    ensureSeeded();
+    setChosenValue('INTERVIEW_LANGUAGE', 'Spanish');
+    applySharedPromptBundle(bundle({ variables: [...seeded(), { name: 'TONE', values: ['a'] }] }));
+    expect(getChosenValues()).toEqual({ INTERVIEW_LANGUAGE: 'Spanish' });
+    applySharedPromptBundle(bundle({ variables: seeded(), variableValues: { INTERVIEW_LANGUAGE: 'German' } }));
+    expect(getChosenValues().INTERVIEW_LANGUAGE).toBe('German');
+    applySharedPromptBundle(bundle({ variables: seeded(), variableValues: { INTERVIEW_LANGUAGE: 'Klingon' } }));
+    expect(getChosenValues().INTERVIEW_LANGUAGE).toBe('German');
+  });
+
+  it('apply_keeps_language_plus_five_user_variables', () => {
+    ensureSeeded();
+    const users = Array.from({ length: 6 }, (_, i) => ({ name: `V${i}`, values: ['a'] }));
+    applySharedPromptBundle(bundle({ variables: users }));
+    expect(getVariables().map((v) => v.name)).toEqual(['LANGUAGE', 'V0', 'V1', 'V2', 'V3', 'V4']);
+    applySharedPromptBundle(bundle({ variables: [...seeded(), ...users] }));
+    expect(getVariables().map((v) => v.name)).toEqual(['LANGUAGE', 'V0', 'V1', 'V2', 'V3', 'V4']);
+  });
+
+  it('collected_bundle_of_seeded_profile_is_still_empty', () => {
+    ensureSeeded();
+    localStorage.setItem('prompt_variables', JSON.stringify([{ name: 'LANGUAGE', values: ['Dart'] }]));
+    expect(isEmptyBundle(collectLocalPromptBundle())).toBe(true);
   });
 });
