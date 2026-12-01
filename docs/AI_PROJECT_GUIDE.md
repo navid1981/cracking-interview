@@ -1383,6 +1383,19 @@ In `src/App.tsx`:
 - **Link handling**: Click handler on announcement div intercepts `<a>` clicks → `invoke('open_external_url', { url })` to open in system browser (Tauri webview doesn't handle `target="_blank"`)
 - **Styling**: `.info-banner.announcement` in `src/App.css` (blue-green gradient, rounded corners)
 
+#### Check for Updates, `update` block and `platform` (v2)
+
+- **Request**: `notification` takes required `email`, `user_type`, `app_version` plus optional `platform` (`macos` | `windows` | `linux`). `fetchAnnouncement` and `checkForUpdates` in `src/App.tsx` both send `platform: runtimePlatform`.
+- **Response**: every success is `{ announcement, update: { latest_version, update_available, download_url } }`. `download_url` is the per-OS installer link (see `_shared/appVersion.ts`).
+- **Frontend**: `src/services/updateCheck.ts` maps the response to `UpdateState` (missing/malformed `update` becomes the error "Couldn't check for updates. Try again later."); `src/components/UpdateDialog.tsx` is rendered at the App root. **Check for Updates needs sign-in** (signed out shows "Sign in to check for updates.").
+- **Release checklist**: edit `supabase/functions/_shared/appVersion.ts` (version + both installer links) and redeploy `notification`.
+- **Release note: do not deploy `notification` before the v2 release.** v1 users would get the "Update Available" banner (and v2 welcome text) while the download page still serves v1. On release day fill in the installer URLs, publish the installers, then deploy.
+
+#### macOS app menu and Settings → App "About & Help"
+
+- **Menu** (`src-tauri/src/menu.rs`, macOS only): app menu with About, Check for Updates, Settings (Models / Hotkeys), Guide, Support and a safe Quit. Events emitted to the frontend: `menu-check-updates` (no payload) and `menu-open-settings` (payload `"models"` or `"hotkeys"`). `App.tsx` listens once (cancellation-safe) and calls the latest handlers through refs (`checkForUpdatesRef`, `openSettingsAtRef`).
+- **About & Help**: `src/components/settings/AboutHelpSection.tsx`, at the bottom of Settings → App. Shows the version (`package.json`), support email, and buttons Check for Updates, Guide, Contact Support. Links live in `src/services/appLinks.ts` (`GUIDE_URL`, `SUPPORT_EMAIL`).
+
 #### Key Files
 
 - `supabase/functions/notification/index.ts`: Edge function with announcements data + matching logic

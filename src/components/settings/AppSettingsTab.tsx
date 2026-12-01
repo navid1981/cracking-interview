@@ -1,4 +1,5 @@
 import SetupChecklist from '../SetupChecklist';
+import AboutHelpSection from './AboutHelpSection';
 import type { ComponentProps } from 'react';
 
 type Theme = 'light' | 'dark';
@@ -23,6 +24,7 @@ interface Props {
   onRequestAccessibility: () => void;
   onRefreshStealthStatus: () => void;
   setupChecklist: Omit<ComponentProps<typeof SetupChecklist>, 'variant'>;
+  about: ComponentProps<typeof AboutHelpSection>;
 }
 
 const STEALTH_FEATURES = (
@@ -36,7 +38,7 @@ export default function AppSettingsTab({
   windowOpacity, onOpacityChange, theme, onThemeChange,
   isPro, stealthMode, onStealthModeChange, hotkeySwallowingActive, isMac,
   isWindows, runAsAdmin, isElevated, adminRestartStatus, onRunAsAdminChange, onRestartNow,
-  onRequestAccessibility, onRefreshStealthStatus, setupChecklist,
+  onRequestAccessibility, onRefreshStealthStatus, setupChecklist, about,
 }: Props) {
   const restartNote = isMac && (
     <div className="stealth-note">* Restart the app for changes to take effect.</div>
@@ -179,6 +181,8 @@ export default function AppSettingsTab({
       <div className="app-settings-group">
         <SetupChecklist variant="panel" {...setupChecklist} />
       </div>
+
+      <AboutHelpSection {...about} />
     </>
   );
 }

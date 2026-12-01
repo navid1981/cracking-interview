@@ -29,6 +29,9 @@ import StatusMessage from './components/main/StatusMessage';
 import ResponseArea from './components/main/ResponseArea';
 import SettingsModal, { type SettingsTab } from './components/main/SettingsModal';
 import AudioPromptWarningDialog from './components/main/AudioPromptWarningDialog';
+import UpdateDialog from './components/UpdateDialog';
+import { CHECK_FAILED, SIGN_IN_TO_CHECK, updateStateFromResponse, type UpdateState } from './services/updateCheck';
+import { GUIDE_URL, SUPPORT_EMAIL } from './services/appLinks';
 import { getMessageActions, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
@@ -348,6 +351,9 @@ function App() {
   // Bumped whenever the shared prompt state changes in the OTHER process
   // (main GUI <-> desktop worker) so the prompt list remounts with fresh data.
   const [promptSyncVersion, setPromptSyncVersion] = useState(0);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const checkForUpdatesRef = useRef<(() => void) | null>(null);
+  const openSettingsAtRef = useRef<((tab: 'models' | 'hotkeys') => void) | null>(null);
   const solveWithAIRef = useRef<((mode?: 'auto' | 'text' | 'screenshot') => Promise<void>) | null>(null);
   const solveSelectionWithAIRef = useRef<((capturedText: string, reason?: string | null) => Promise<void>) | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1111,6 +1117,32 @@ function App() {
       }
     };
   }, []);
+
+  // macOS app menu events. Handlers go through refs so they always call the latest functions.
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    let cancelled = false;
+    (async () => {
+      try {
+        const uCheck = await listen('menu-check-updates', () => { checkForUpdatesRef.current?.(); });
+        if (cancelled) { uCheck(); return; }
+        unsubs.push(uCheck);
+        const uSettings = await listen<string>('menu-open-settings', (event) => {
+          if (event.payload === 'models' || event.payload === 'hotkeys') openSettingsAtRef.current?.(event.payload);
+        });
+        if (cancelled) { uSettings(); return; }
+        unsubs.push(uSettings);
+      } catch {
+        // Not running inside Tauri
+      }
+    })();
+    return () => {
+      cancelled = true;
+      for (const u of unsubs) {
+        try { u(); } catch {}
+      }
+    };
+  }, []);
   
   // Keep templates registry initialized once (used by PromptEditor / PromptListView).
   // PromptListView reads templates internally on mount; no extra state needed here.
@@ -1349,6 +1381,37 @@ function App() {
   };
 
 
+  const checkForUpdates = async () => {
+    if (!authUser?.email) {
+      setUpdateState({ status: 'error', message: SIGN_IN_TO_CHECK });
+      return;
+    }
+    setUpdateState({ status: 'checking' });
+    try {
+      const response = await fetch(`${EDGE_FUNCTION_URL}/notification`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getStoredAccessToken() || ''}`,
+          'apikey': SUPABASE_API_KEY,
+        },
+        body: JSON.stringify({
+          email: authUser.email,
+          user_type: isProStatus(subscription) ? 'pro' : 'free',
+          app_version: packageJson.version,
+          platform: runtimePlatform,
+        }),
+      });
+      if (!response.ok) {
+        setUpdateState({ status: 'error', message: CHECK_FAILED });
+        return;
+      }
+      setUpdateState(updateStateFromResponse(packageJson.version, await response.json()));
+    } catch {
+      setUpdateState({ status: 'error', message: CHECK_FAILED });
+    }
+  };
+
   // ========== SUPABASE AUTH HANDLERS ==========
   const fetchAnnouncement = async (email: string | undefined, sub: UserSubscription | null) => {
     if (!email) return;
@@ -1384,6 +1447,7 @@ function App() {
           email,
           user_type: userType,
           app_version: appVersion,
+          platform: runtimePlatform,
         }),
       });
       
@@ -2065,6 +2129,8 @@ function App() {
   useEffect(() => {
     solveWithAIRef.current = solveWithAI;
     solveSelectionWithAIRef.current = solveSelectionWithAI;
+    checkForUpdatesRef.current = checkForUpdates;
+    openSettingsAtRef.current = openSettingsAt;
   });
 
   const runMessageAction = (kind: MessageActionKind) => {
@@ -2426,6 +2492,12 @@ function App() {
               onRequestAccessibility={handleRequestAccessibility}
               onRefreshStealthStatus={handleRefreshStealthStatus}
               setupChecklist={setupChecklistProps}
+              about={{
+                version: packageJson.version,
+                onCheckUpdates: () => { void checkForUpdates(); },
+                onOpenGuide: () => { invoke('open_url', { url: GUIDE_URL }); },
+                onContactSupport: () => { invoke('open_external_url', { url: 'mailto:' + SUPPORT_EMAIL }); },
+              }}
             />
           )}
         </SettingsModal>
@@ -2486,6 +2558,14 @@ function App() {
 
       {showAudioPromptWarning && (
         <AudioPromptWarningDialog onClose={() => setShowAudioPromptWarning(false)} />
+      )}
+
+      {updateState && (
+        <UpdateDialog
+          state={updateState}
+          onDownload={(url) => { invoke('open_external_url', { url }); setUpdateState(null); }}
+          onClose={() => setUpdateState(null)}
+        />
       )}
     </div>
   );
