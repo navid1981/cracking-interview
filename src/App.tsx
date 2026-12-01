@@ -1339,7 +1339,6 @@ function App() {
           console.error('❌ Restore error:', error);
           setPreviousWindowSize(null);
         }
-      } else {
       }
     }, 100);
   };
