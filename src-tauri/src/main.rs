@@ -8,6 +8,7 @@ pub(crate) mod audio;
 mod transcription;
 mod documents;
 mod prompt_builder;
+mod ai_stream;
 mod stealth_hotkey;
 // The menu is only installed on macOS; elsewhere its runtime helpers are unused.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -1517,6 +1518,26 @@ async fn query_ai_via_proxy_conversation(
     })
 }
 
+/// Live Audio: same request as `query_ai_via_proxy_conversation` but with
+/// `stream: true`. Emits `ai_stream_delta` `{ request_id, text }` per content
+/// delta and returns the full answer when the stream ends.
+#[tauri::command]
+async fn query_ai_via_proxy_conversation_stream(
+    app: tauri::AppHandle,
+    request_id: String,
+    messages_json: String,
+    model: String,
+    access_token: String,
+) -> Result<String, String> {
+    ai_stream::stream_conversation(app, request_id, messages_json, model, access_token).await
+}
+
+/// Stops the stream with that id; it then returns `Err("cancelled")`.
+#[tauri::command]
+fn cancel_ai_stream(request_id: String) {
+    ai_stream::cancel_stream(&request_id);
+}
+
 /// AI Prompt Builder: POSTs the body to the prompt-builder edge function.
 /// Never logs bodies (user text / AI output); only status and elapsed time.
 #[tauri::command]
@@ -2073,6 +2094,8 @@ fn main() {
             query_ai_via_proxy,
             query_ai_via_proxy_with_image,
             query_ai_via_proxy_conversation,
+            query_ai_via_proxy_conversation_stream,
+            cancel_ai_stream,
             prompt_builder_request,
             query_ai_direct,
             flatten_builder_messages,
