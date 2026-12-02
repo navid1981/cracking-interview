@@ -59,7 +59,7 @@ The primary source code is:
   - `src/services/conversationHistory.ts`: `trimConversationHistory` (keeps system + first user message, summarizes older turns once more than 20 recent messages, 500-char cut, drops the summary when still over 100,000 estimated tokens), `estimateTokens`
   - `src/services/proxyQuota.ts`: `checkProxyQuota({ subscription, usageStats, geminiApiKey, freeCallLimit })` — the pre-solve quota check (App's `canUseAIProxy` wraps it)
   - `src/services/sessionToken.ts`: `getStoredAccessToken()` (App's `getAccessToken`)
-  - `src/components/main/`: presentational pieces of the main screen — `AppHeader` (mode segment, quota badge, setup badge, Chrome status, settings button), `SourceBar` (input source dropdown, refresh, Solve button; App's `handleSelectSource` handles a selection), `ListeningStrip` (listening message, live transcript, conversation controls), `AnnouncementCard`, `SolveProgress` (stepper), `StatusMessage` (message + next-step buttons), `ResponseArea` (conversation view or `AIResponseDisplay`), `SettingsModal` (overlay + tab buttons; App passes the active tab as children), `AudioPromptWarningDialog`. App keeps all state, refs, effects and handlers; the scroll container (`contentScrollRef`) stays in App
+  - `src/components/main/`: presentational pieces of the main screen — `AppHeader` (mode segment, quota badge, setup badge, Chrome status, settings button), `SourceBar` (input source dropdown, refresh, Solve button; App's `handleSelectSource` handles a selection), `ListeningStrip` (listening message, live transcript, conversation controls), `AnnouncementCard`, `SolveProgress` (stepper), `StatusMessage` (message + next-step buttons), `ResponseArea` (conversation view or `AIResponseDisplay`), `SettingsModal` (overlay + tab buttons; App passes the active tab as children). App keeps all state, refs, effects and handlers; the scroll container (`contentScrollRef`) stays in App
   - The settings tab components are tested with `renderToStaticMarkup` (`*.test.tsx`; `vitest.config.ts` includes `.test.ts` and `.test.tsx`)
   - `src/hooks/useSetupStatus.ts`: setup status state, focus re-check, grant/hide/show, "all set" flash
   - `src/services/hotkeys.ts`: `HotkeysConfig` type + `formatHotkey` ("Cmd+Shift+1" → "⌘⇧1" on macOS). Solve button and Text/Screenshot segment tooltips show the saved hotkeys (`activeHotkeys`, loaded at startup)
@@ -1202,19 +1202,14 @@ Live transcription uses two separate models:
 - **Answering the transcript:** `sendTranscriptToAI()` in `src/App.tsx` sends `aiConfig.selected_model` (or `default_pro_model` if empty) via `query_ai_via_proxy_conversation`. The user's model selection is respected — any Pro model (GPT-5.2 Codex, Claude Sonnet 5, Gemini 3 Flash, Grok 4.3) works, since it only receives text.
 - `ai-proxy` applies the usual tier rules: free users → `FREE_MODEL`; unknown/empty Pro model → `DEFAULT_PRO_MODEL`.
 
-#### Audio Prompt Auto-Selection
+#### Prompts for Live Audio
 
-The "Verbal Interview (Audio)" prompt is applied **only when a Pro user actually starts listening** (Listen button or `Cmd+3` / `Alt+3`) — **not** when Audio is selected in the dropdown, and never for free users.
+Live Audio uses **whatever prompt is selected** — there is no automatic switch to "Verbal Interview" and no "audio prompt on a non-audio source" warning any more (both removed once the interview language moved to Settings → Variables). Every prompt can be selected by every user; Live Audio itself stays Pro-only.
 
-1. **Auto-select audio prompt**: in `toggleAudioRecording()`, after the Pro check, on the start branch: if the current prompt isn't the audio prompt, save it in `previousTemplateRef` and switch.
-2. **Restore on switch**: when the user switches away from the Audio source, the saved prompt is restored (only if one was saved).
-3. **Warning dialog**: if the audio prompt is active on a non-audio source (manual select, Solve, or `Cmd+1`/`Cmd+2`), a warning popup appears — prevents mismatched requests.
-
-Implementation in `src/App.tsx`:
-- `previousTemplateRef` stores the prompt before the auto-switch.
-- `selectedTemplateRef` mirrors `selectedTemplate` every render. The `hotkey-audio-toggle` listener is registered once, so reading `selectedTemplate` there was stale — that caused "sometimes switches" bugs.
-- Selecting Audio only warms audio capture (`warm_audio_capture`) for Pro users; free users get no permission prompt.
-- `showAudioPromptWarning` controls the warning dialog.
+- Transcription always uses the `{INTERVIEW_LANGUAGE}` choice from Variables (default Auto-detect → `multi`).
+- The AI is only told the language when the selected prompt contains `{INTERVIEW_LANGUAGE}` (no hidden instructions). When it doesn't, a tip is shown under the live transcript while listening: "Tip: add {INTERVIEW_LANGUAGE} to this prompt so the AI answers in <language>." (`interviewLanguageTip` in `src/services/liveAudio.ts`, `promptMentionsInterviewLanguage` in `src/services/prompts.ts`, shown by `ListeningStrip`; set when listening starts, cleared when it stops).
+- Selecting Audio only warms audio capture (`warm_audio_capture`) for Pro users; switching away cools it down.
+- `selectedTemplateRef` mirrors `selectedTemplate` every render so the once-registered `hotkey-audio-toggle` listener reads the current prompt.
 
 ### Stealth Mode & Anti-Detection Architecture
 
@@ -1736,7 +1731,7 @@ User-defined placeholders (e.g. `{LANGUAGE}`, `{TONE}`) with a dropdown of value
 - `LANGUAGE`: values are always Java, Python, JavaScript, C++, Swift, Go, PHP, Ruby, SQL (`DEFAULT_LANGUAGES`). It is stored in `prompt_variables` (seeded), but `getVariables()` and `saveVariables()` force its values to `DEFAULT_LANGUAGES` whatever was stored or synced, so older edited value lists (also from the desktop worker) read back as the fixed list; a pick not in the list falls back to Java.
 - `INTERVIEW_LANGUAGE`: values are the labels of `DEEPGRAM_LANGUAGES` in order (first = `Auto-detect (Multilingual)`). It is **not** a stored definition and stays in `RESERVED_NAMES`: users can't create it, documents can't use it, and `applyVariables` never substitutes it. Its pick (a **label**) lives in the chosen-values map under `INTERVIEW_LANGUAGE`; `pruneChosen` / `mergeChosenValues` keep it when it is a valid label, so it syncs with the desktop worker. Sparse rule: Save stores it only when the user picked one; untouched means Auto-detect. `getInterviewLanguagePick()` reads it (unknown → Auto-detect). Live Audio sends the **code** (`interviewLanguageCode(label)`) to transcription; prompts get the **sentence** built from the label (see "Interview Language").
 - Migration (once, `migrateInterviewLanguage()` from `ensureSeeded`): an old `localStorage['interview_language']` code becomes the matching label as the pick when no pick exists (Auto-detect/unknown codes store nothing). The old key is left in place (an older desktop worker may still read it).
-- Duplicate: the built-in Verbal Interview prompt has the same `📋 Duplicate` button as the other built-ins. A duplicate is a normal custom prompt: Live Audio always uses the built-in Verbal Interview prompt, so in a copy `{INTERVIEW_LANGUAGE}` is sent as literal text.
+- Duplicate: the built-in Verbal Interview prompt has the same `📋 Duplicate` button as the other built-ins. A duplicate is a normal custom prompt and can be used for Live Audio like any other prompt.
 
 #### Storage and chosen values
 
@@ -1996,7 +1991,7 @@ The Capture Mode section was **removed from Settings → AI Models** (it duplica
 
 #### Verbal Interview Prompt (Prompts Tab)
 
-The "Verbal Interview (Audio)" prompt has the same `📋 Duplicate` button as the other built-ins (the old `🎙️ Audio` badge and its language dialog were removed; the interview language is chosen on the Variables screen). A duplicate is a normal prompt: Live Audio always uses the built-in Verbal Interview prompt, and in a copy `{INTERVIEW_LANGUAGE}` is sent as literal text.
+The "Verbal Interview (Audio)" prompt has the same `📋 Duplicate` button as the other built-ins (the old `🎙️ Audio` badge and its language dialog were removed; the interview language is chosen on the Variables screen). A duplicate is a normal prompt and can be used for Live Audio like any other prompt.
 
 #### HTML Entity Decoding
 

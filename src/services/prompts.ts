@@ -349,26 +349,34 @@ export function buildPrompt(
   return finalPrompt;
 }
 
+/** The prompt's raw system + user text (custom prompt, edited built-in, or built-in default). */
+function resolveConversationTemplates(template: PromptTemplate | string): { systemPrompt: string; userTemplate: string } {
+  if (!Object.values(PromptTemplate).includes(template as PromptTemplate)) {
+    const customPrompt = CustomPromptsManager.getById(template);
+    return customPrompt
+      ? { systemPrompt: customPrompt.systemPrompt, userTemplate: customPrompt.userPrompt }
+      : { systemPrompt: GENERAL_SYSTEM_PROMPT, userTemplate: '' };
+  }
+  const builtInId = template as PromptTemplate;
+  const overriddenSystem = localStorage.getItem(`custom_${builtInId}_system`);
+  const overriddenUser = localStorage.getItem(`custom_${builtInId}_user`);
+  return {
+    systemPrompt: overriddenSystem || DEFAULT_SYSTEM_PROMPTS[builtInId] || GENERAL_SYSTEM_PROMPT,
+    userTemplate: overriddenUser || DEFAULT_USER_TEMPLATES[builtInId],
+  };
+}
+
+/** Whether the prompt tells the AI the interview language (contains {INTERVIEW_LANGUAGE}). */
+export function promptMentionsInterviewLanguage(template: PromptTemplate | string): boolean {
+  const { systemPrompt, userTemplate } = resolveConversationTemplates(template);
+  return `${systemPrompt}\n${userTemplate}`.includes('{INTERVIEW_LANGUAGE}');
+}
+
 export function getConversationPrompts(
   template: PromptTemplate | string,
   content: string,
 ): { systemPrompt: string; userMessage: string } {
-  let systemPrompt = GENERAL_SYSTEM_PROMPT;
-  let userTemplate = '';
-
-  if (!Object.values(PromptTemplate).includes(template as PromptTemplate)) {
-    const customPrompt = CustomPromptsManager.getById(template);
-    if (customPrompt) {
-      systemPrompt = customPrompt.systemPrompt;
-      userTemplate = customPrompt.userPrompt;
-    }
-  } else {
-    const builtInId = template as PromptTemplate;
-    const overriddenSystem = localStorage.getItem(`custom_${builtInId}_system`);
-    const overriddenUser = localStorage.getItem(`custom_${builtInId}_user`);
-    systemPrompt = overriddenSystem || DEFAULT_SYSTEM_PROMPTS[builtInId] || GENERAL_SYSTEM_PROMPT;
-    userTemplate = overriddenUser || DEFAULT_USER_TEMPLATES[builtInId];
-  }
+  let { systemPrompt, userTemplate } = resolveConversationTemplates(template);
 
   // Same pick as the code sent to start_live_transcription (interviewLanguageCode(getInterviewLanguagePick())).
   const langLabel = getInterviewLanguagePick();

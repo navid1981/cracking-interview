@@ -9,12 +9,14 @@ interface Props {
   silenceCountdown: number | null;
   conversationHistory: Array<{ role: string; content: string }>;
   onClearConversation: () => void;
+  /** Shown under the live transcript, e.g. when the prompt lacks {INTERVIEW_LANGUAGE}. */
+  languageTip?: string | null;
 }
 
 /** Listening status, live transcript and the conversation controls above the main content. */
 export default function ListeningStrip({
   isRecordingAudio, isLiveTranscribing, audioSeconds, liveTranscriptInterim, liveTranscriptFinal,
-  silenceCountdown, conversationHistory, onClearConversation,
+  silenceCountdown, conversationHistory, onClearConversation, languageTip,
 }: Props) {
   return (
     <>
@@ -32,6 +34,7 @@ export default function ListeningStrip({
           isTranscribing={isLiveTranscribing}
           silenceCountdown={silenceCountdown}
         />
+        {languageTip && <div className="listening-tip">{languageTip}</div>}
       </div>
     )}
 

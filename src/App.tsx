@@ -29,7 +29,6 @@ import SolveProgress from './components/main/SolveProgress';
 import StatusMessage from './components/main/StatusMessage';
 import ResponseArea from './components/main/ResponseArea';
 import SettingsModal, { type SettingsTab } from './components/main/SettingsModal';
-import AudioPromptWarningDialog from './components/main/AudioPromptWarningDialog';
 import UpdateDialog from './components/UpdateDialog';
 import { CHECK_FAILED, SIGN_IN_TO_CHECK, updateStateFromResponse, isCurrentCheck, type UpdateState } from './services/updateCheck';
 import { GUIDE_URL, SUPPORT_EMAIL, WEBSITE_URL } from './services/appLinks';
@@ -37,7 +36,7 @@ import AboutDialog from './components/AboutDialog';
 import { getMessageActions, MessageActionKind } from './services/messageActions';
 import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
-import { buildPrompt, PromptTemplate, getAllTemplates, getConversationPrompts, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
+import { buildPrompt, getAllTemplates, getConversationPrompts, promptMentionsInterviewLanguage, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
 import { 
   createCheckoutSession,
   logAudioUsage,
@@ -55,7 +54,7 @@ import { getStoredAccessToken } from './services/sessionToken';
 import { trimConversationHistory } from './services/conversationHistory';
 import { checkProxyQuota } from './services/proxyQuota';
 import { stealthSyncAction } from './services/stealthPolicy';
-import { claimFinish, maxSessionSecsArg } from './services/liveAudio';
+import { claimFinish, interviewLanguageTip, maxSessionSecsArg } from './services/liveAudio';
 import './App.css';
 
 // Matches the "requires pro subscription" rule in messageActions, which adds the Upgrade button.
@@ -78,7 +77,8 @@ function App() {
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const announcementDismissedRef = useRef(false);
-  const [showAudioPromptWarning, setShowAudioPromptWarning] = useState(false);
+  // Live Audio: hint shown under the transcript when the prompt lacks {INTERVIEW_LANGUAGE}.
+  const [languageTip, setLanguageTip] = useState<string | null>(null);
   const [modelConfig, setModelConfig] = useState<ModelConfig | null>(loadCachedModels);
   const modelConfigRef = useRef<ModelConfig | null>(modelConfig);
   useEffect(() => { modelConfigRef.current = modelConfig; }, [modelConfig]);
@@ -381,7 +381,6 @@ function App() {
   const solveWithAIRef = useRef<((mode?: 'auto' | 'text' | 'screenshot') => Promise<void>) | null>(null);
   const solveSelectionWithAIRef = useRef<((capturedText: string, reason?: string | null) => Promise<void>) | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
-  const previousTemplateRef = useRef<string | null>(null); // Stores template before auto-switching to Audio
   const selectedTemplateRef = useRef(selectedTemplate); // Current prompt for hotkey listeners (avoids stale closures)
   selectedTemplateRef.current = selectedTemplate;
 
@@ -587,12 +586,7 @@ function App() {
 
     // Start live transcription
     if (!isRecordingAudioRef.current && !isLiveTranscribingRef.current) {
-      // Pro only: switch to the Audio prompt when listening actually starts (not on source select)
-      if (selectedTemplateRef.current !== PromptTemplate.VerbalInterviewAudio) {
-        previousTemplateRef.current = selectedTemplateRef.current;
-        setSelectedTemplate(PromptTemplate.VerbalInterviewAudio);
-        localStorage.setItem('prompt_template', PromptTemplate.VerbalInterviewAudio);
-      }
+      // Any prompt can be used for Live Audio (the interview language comes from Variables).
       try {
         await startLiveTranscription();
         setTimeout(() => { audioToggleInFlightRef.current = false; }, 500);
@@ -776,6 +770,7 @@ function App() {
       });
 
       setIsLiveTranscribing(true);
+      setLanguageTip(interviewLanguageTip(getInterviewLanguagePick(), promptMentionsInterviewLanguage(selectedTemplateRef.current)));
       setIsRecordingAudio(true);
       setAudioSeconds(0);
       audioSecondsRef.current = 0;
@@ -801,6 +796,7 @@ function App() {
   // `nativeAlreadyStopped`: the native session ended on its own (reported via live_transcript_error).
   const stopLiveTranscription = async (opts: { nativeAlreadyStopped?: boolean } = {}) => {
     if (!claimFinish(finishStateRef.current)) return;
+    setLanguageTip(null);
     if (silenceTimerRef.current) {
       window.clearInterval(silenceTimerRef.current);
       silenceTimerRef.current = null;
@@ -1801,12 +1797,6 @@ function App() {
       return;
     }
 
-    // WARNING: If audio prompt is selected but source is not audio, show warning
-    if (selectedTemplate === PromptTemplate.VerbalInterviewAudio && !isAudio(sourceToUse)) {
-      setShowAudioPromptWarning(true);
-      return;
-    }
-
     // Check if user is authenticated
     if (!authUser) {
       setMessage('❌ Please sign in first');
@@ -2289,25 +2279,13 @@ function App() {
     // Free users: tell them up front instead of waiting for them to press Record
     setMessage(nowAudio && !isPaidUser ? AUDIO_PRO_MESSAGE : `Selected: ${title}`);
 
-    // The Audio prompt is applied when a Pro user starts listening (toggleAudioRecording),
-    // not on select. Pro users get audio capture warmed up so the start is instant.
+    // Pro users get audio capture warmed up so the start is instant; any prompt can be used.
     if (nowAudio && !wasAudio) {
       if (isPaidUser) {
         invoke('warm_audio_capture').catch(() => {});
       }
-    }
-    // Restore previous prompt when switching away from Audio
-    else if (wasAudio && !nowAudio) {
-      if (previousTemplateRef.current && previousTemplateRef.current !== PromptTemplate.VerbalInterviewAudio) {
-        setSelectedTemplate(previousTemplateRef.current);
-        localStorage.setItem('prompt_template', previousTemplateRef.current);
-      }
-      previousTemplateRef.current = null;
+    } else if (wasAudio && !nowAudio) {
       invoke('cooldown_audio_capture').catch(() => {});
-    }
-    // Warning: if selecting non-audio source while Audio prompt is active
-    else if (!nowAudio && selectedTemplate === PromptTemplate.VerbalInterviewAudio) {
-      setShowAudioPromptWarning(true);
     }
   };
 
@@ -2368,6 +2346,7 @@ function App() {
         silenceCountdown={silenceCountdown}
         conversationHistory={conversationHistory}
         onClearConversation={clearConversationHistory}
+        languageTip={languageTip}
       />
 
       <div className="content" ref={contentScrollRef}>
@@ -2489,7 +2468,6 @@ function App() {
                   setEditingPromptId(id);
                   setPromptEditMode('edit');
                 },
-                isPro: isProStatus(subscription),
                 onOpenDocuments: async () => { await refreshDocumentPlaceholders(); setShowDocumentManager(true); },
                 onOpenVariables: async () => { await refreshDocumentPlaceholders(); setShowVariablesManager(true); },
                 documents: documentPlaceholders,
@@ -2610,9 +2588,6 @@ function App() {
         />
       )}
 
-      {showAudioPromptWarning && (
-        <AudioPromptWarningDialog onClose={() => setShowAudioPromptWarning(false)} />
-      )}
 
       {updateState && (
         <UpdateDialog

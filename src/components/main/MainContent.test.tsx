@@ -34,6 +34,11 @@ describe('ListeningStrip', () => {
   it('idle_renders_nothing', () => {
     expect(r()).toBe('');
   });
+  it('live_shows_the_language_tip', () => {
+    const html = r({ isRecordingAudio: true, isLiveTranscribing: true, languageTip: 'Tip: add {INTERVIEW_LANGUAGE}' });
+    expect(html).toContain('Tip: add {INTERVIEW_LANGUAGE}');
+    expect(r({ isRecordingAudio: true, isLiveTranscribing: true, languageTip: null })).not.toContain('Tip:');
+  });
   it('recording_without_transcription_shows_seconds', () => {
     expect(r({ isRecordingAudio: true, audioSeconds: 7 })).toContain('🎧 Listening to system audio… <strong>7s</strong>');
   });

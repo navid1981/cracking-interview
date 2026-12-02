@@ -1858,3 +1858,5 @@ button.chrome-status:hover:not(:disabled) {
 [data-theme="dark"] .mermaid-diagram {
   background: #ffffff;
 }
+/* Live Audio: tip shown under the live transcript (e.g. prompt lacks {INTERVIEW_LANGUAGE}) */
+.listening-tip { margin-top: 6px; font-size: 12px; color: var(--text-secondary); }

@@ -25,3 +25,18 @@ describe('claimFinish', () => {
     expect(claimFinish(state)).toBe(true);
   });
 });
+
+import { interviewLanguageTip } from './liveAudio';
+
+describe('interviewLanguageTip', () => {
+  it('no_tip_when_the_prompt_has_the_placeholder', () => {
+    expect(interviewLanguageTip('Spanish', true)).toBeNull();
+  });
+  it('tip_names_the_chosen_language', () => {
+    expect(interviewLanguageTip('Spanish', false)).toBe('Tip: add {INTERVIEW_LANGUAGE} to this prompt so the AI answers in Spanish.');
+  });
+  it('auto_detect_tip_mentions_the_interviewers_language', () => {
+    expect(interviewLanguageTip('Auto-detect (Multilingual)', false))
+      .toBe("Tip: add {INTERVIEW_LANGUAGE} to this prompt so the AI answers in the interviewer's language.");
+  });
+});

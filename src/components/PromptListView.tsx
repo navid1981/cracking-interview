@@ -8,7 +8,6 @@ interface PromptListViewProps {
   selectedTemplate: string;
   onSelectTemplate: (templateId: string) => void;
   onEditPrompt: (templateId: string) => void;
-  isPro: boolean;
   onOpenDocuments: () => void;
   onOpenVariables: () => void;
   /** Uploaded documents (placeholder name + file name) for the summary rows. */
@@ -26,7 +25,6 @@ export default function PromptListView({
   selectedTemplate,
   onSelectTemplate,
   onEditPrompt,
-  isPro,
   onOpenDocuments,
   onOpenVariables,
   documents,
@@ -304,24 +302,20 @@ export default function PromptListView({
 
       <div className="prompts-list">
         {templates.map(template => {
-          const isAudioPrompt = template.id === PromptTemplate.VerbalInterviewAudio;
-          const isDisabled = isAudioPrompt && !isPro;
           
           return (
-          <div key={template.id} className={`prompt-item ${isDisabled ? 'disabled' : ''}`}>
+          <div key={template.id} className="prompt-item">
             <input
               type="radio"
               name="active-prompt"
               checked={selectedTemplate === template.id}
-              onChange={() => !isDisabled && onSelectTemplate(template.id)}
+              onChange={() => onSelectTemplate(template.id)}
               className="prompt-radio"
-              disabled={isDisabled}
             />
 
             <div className="prompt-info">
               <span className="prompt-name">
                 {template.label}
-                {isDisabled && <span className="pro-badge">PRO</span>}
               </span>
               {selectedTemplate === template.id && (
                 <span className="active-badge">Active</span>

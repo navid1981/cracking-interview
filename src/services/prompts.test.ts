@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  promptMentionsInterviewLanguage,
   PromptTemplate,
   buildPrompt,
   getAllTemplates,
@@ -308,5 +309,23 @@ describe('interview language from Variables', () => {
     const none = getConversationPrompts('custom_9', 'hi');
     expect(none.systemPrompt).toContain(auto);
     expect(none.userMessage).toContain(auto);
+  });
+});
+
+describe('promptMentionsInterviewLanguage', () => {
+  beforeEach(() => localStorage.clear());
+  it('verbal_interview_prompt_mentions_it', () => {
+    expect(promptMentionsInterviewLanguage(PromptTemplate.VerbalInterviewAudio)).toBe(true);
+  });
+  it('algorithm_prompt_does_not', () => {
+    expect(promptMentionsInterviewLanguage(PromptTemplate.AlgorithmOptimal)).toBe(false);
+  });
+  it('edited_built_in_and_custom_prompts_are_checked', () => {
+    localStorage.setItem(`custom_${PromptTemplate.AlgorithmOptimal}_user`, 'Answer in {INTERVIEW_LANGUAGE}: {CONTENT}');
+    expect(promptMentionsInterviewLanguage(PromptTemplate.AlgorithmOptimal)).toBe(true);
+    CustomPromptsManager.save({ id: 'custom_x', name: 'X', systemPrompt: 'sys {INTERVIEW_LANGUAGE}', userPrompt: '{CONTENT}', supportsLanguage: false });
+    expect(promptMentionsInterviewLanguage('custom_x')).toBe(true);
+    CustomPromptsManager.save({ id: 'custom_y', name: 'Y', systemPrompt: 'sys', userPrompt: '{CONTENT}', supportsLanguage: false });
+    expect(promptMentionsInterviewLanguage('custom_y')).toBe(false);
   });
 });

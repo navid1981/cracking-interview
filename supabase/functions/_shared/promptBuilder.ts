@@ -6,7 +6,7 @@ import {
   PROMPT_BUILDER_MAX_CALLS,
 } from "./limits.ts";
 
-export const BUILDER_CAPABILITIES_VERSION = "2026-12-01.1";
+export const BUILDER_CAPABILITIES_VERSION = "2026-12-01.2";
 
 // max_tokens per step. Reasoning tokens of the default Pro model count against max_tokens, so these
 // are generous. Both must stay <= MAX_OUTPUT_TOKENS (limits.ts).
@@ -63,7 +63,7 @@ SOLUTION_END
 
 PLACEHOLDERS (written in curly braces inside the system or user prompt)
 - {CONTENT} and {PROBLEM} work ONLY in the user prompt (never in the system prompt): they are replaced by the captured page text / transcription / problem. The user prompt MUST contain {CONTENT} or {PROBLEM}; do not put them in the system prompt.
-- {INTERVIEW_LANGUAGE}: works in both the system prompt and the user prompt, but ONLY during live transcription (verbal interview); it is replaced by an instruction sentence such as "The interview is conducted in X. You MUST respond entirely in X." (or "Respond in the same language the interviewer is using." for auto-detect), not by a bare language name. Outside live transcription it stays literal text, so use it only in prompts meant for live verbal interviews (for example "LANGUAGE: {INTERVIEW_LANGUAGE}" in the system prompt).
+- {INTERVIEW_LANGUAGE}: works in both the system prompt and the user prompt, but ONLY during live transcription (any prompt can be used for it; the language is chosen in Settings → Variables); it is replaced by an instruction sentence such as "The interview is conducted in X. You MUST respond entirely in X." (or "Respond in the same language the interviewer is using." for auto-detect), not by a bare language name. Outside live transcription it stays literal text, so use it only in prompts meant for live verbal interviews (for example "LANGUAGE: {INTERVIEW_LANGUAGE}" in the system prompt).
 - {LANGUAGE}: a default user variable (a dropdown of programming languages the user picks in the app); the user may edit its values. Use it only for coding-related prompts, and mention in "notes" that it is a variable.
 - User variables {NAME}: the user creates a variable in the Variables screen with a name and a list of values (a dropdown); the chosen value replaces {NAME} in the prompt. Examples: {TONE}, {ROLE}. You never know which variables exist.
 - Document placeholders: the user uploads a document in Upload Docs and gives it a name; {THAT_NAME} (for example {MY_RESUME}) is replaced by the document's text. You never know which documents exist.
@@ -73,7 +73,7 @@ PLACEHOLDERS (written in curly braces inside the system or user prompt)
 
 INPUT KINDS
 - Quiz / exam pages: the captured text marks controls as "( ) option" (single choice), "[ ] option" (multi-select), "[choose: a | b | c]" (dropdown), "[blank]" (fill-in). A quiz prompt should tell the model how to answer each kind and usually put the answers in EXPLANATION with an empty SOLUTION.
-- Live transcription (verbal interview): the captured text is the interviewer's spoken question, possibly with earlier exchanges. Prompts for it should be concise and conversational and use {INTERVIEW_LANGUAGE}.
+- Live transcription: works with any prompt (the selected prompt is used). The captured text is the interviewer's spoken question, possibly with earlier exchanges. Prompts meant for it should be concise and conversational and use {INTERVIEW_LANGUAGE} so the AI answers in the interview language (without it, transcription still uses the chosen language but the AI is not told).
 - Screenshot mode: the app sends an image instead of text; the prompt should then describe how to read the image. The user prompt must still contain {CONTENT} (or {PROBLEM}).
 
 LIMITS
