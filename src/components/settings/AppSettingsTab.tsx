@@ -23,6 +23,9 @@ interface Props {
   onRestartNow: () => void;
   onRequestAccessibility: () => void;
   onRefreshStealthStatus: () => void;
+  /** "Stream Live Audio answers" (per machine, default on). */
+  streamLiveAnswers: boolean;
+  onStreamLiveAnswersChange: (enabled: boolean) => void;
   setupChecklist: Omit<ComponentProps<typeof SetupChecklist>, 'variant'>;
   about: ComponentProps<typeof AboutHelpSection>;
 }
@@ -38,7 +41,8 @@ export default function AppSettingsTab({
   windowOpacity, onOpacityChange, theme, onThemeChange,
   isPro, stealthMode, onStealthModeChange, hotkeySwallowingActive, isMac,
   isWindows, runAsAdmin, isElevated, adminRestartStatus, onRunAsAdminChange, onRestartNow,
-  onRequestAccessibility, onRefreshStealthStatus, setupChecklist, about,
+  onRequestAccessibility, onRefreshStealthStatus, streamLiveAnswers, onStreamLiveAnswersChange,
+  setupChecklist, about,
 }: Props) {
   const restartNote = isMac && (
     <div className="stealth-note">* Restart the app for changes to take effect.</div>
@@ -72,6 +76,24 @@ export default function AppSettingsTab({
           <button className={`theme-toggle-btn ${theme === 'dark' ? 'active' : ''}`} onClick={() => onThemeChange('dark')}>
             🌙 Dark
           </button>
+        </div>
+      </div>
+
+      <div className="app-settings-group">
+        <div className="app-settings-label">Stream Live Audio answers</div>
+        <div className="app-settings-desc">
+          Show the Live Audio answer as it is written. Turn off if your network or corporate proxy breaks streaming.
+        </div>
+        <div className="stealth-toggle-row">
+          <label className="toggle-switch">
+            <input
+              type="checkbox"
+              checked={streamLiveAnswers}
+              onChange={(e) => onStreamLiveAnswersChange(e.target.checked)}
+            />
+            <span className="toggle-switch-slider" />
+          </label>
+          <span className="stealth-label">{streamLiveAnswers ? 'Enabled' : 'Disabled'}</span>
         </div>
       </div>
 

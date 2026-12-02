@@ -55,6 +55,15 @@ import { trimConversationHistory, withCurrentSystemPrompt } from './services/con
 import { checkProxyQuota } from './services/proxyQuota';
 import { stealthSyncAction } from './services/stealthPolicy';
 import { claimFinish, interviewLanguageTip, maxSessionSecsArg } from './services/liveAudio';
+import {
+  appendToQueue,
+  cancelConversationStream,
+  historyAfterAnswer,
+  newRequestId,
+  setStreamingEnabled,
+  streamConversation,
+  streamingEnabled,
+} from './services/liveAnswerStream';
 import './App.css';
 
 // Matches the "requires pro subscription" rule in messageActions, which adds the Upgrade button.
@@ -336,6 +345,17 @@ function App() {
   const [conversationHistory, setConversationHistory] = useState<Array<{role: string; content: string}>>([]);
   const conversationHistoryRef = useRef<Array<{role: string; content: string}>>([]);
   const [displayTranscripts, setDisplayTranscripts] = useState<string[]>([]);
+  // Streamed Live Audio answer in progress: question + growing text (the final text goes to aiResponse).
+  const [streamingAnswer, setStreamingAnswer] = useState('');
+  const [streamingQuestion, setStreamingQuestion] = useState('');
+  const [isStreamingAnswer, setIsStreamingAnswer] = useState(false);
+  void streamingAnswer; void streamingQuestion; void isStreamingAnswer; // rendered by the response view (Task 3)
+  // Request id of the answer that is arriving; results/deltas for any other id are ignored.
+  const currentStreamIdRef = useRef<string | null>(null);
+  // At most one transcript waiting while an answer streams.
+  const queuedTranscriptRef = useRef<string | null>(null);
+  const sendTranscriptToAIRef = useRef<((transcript: string) => Promise<void>) | null>(null);
+  const [streamLiveAnswers, setStreamLiveAnswers] = useState(() => streamingEnabled());
   const [silenceCountdown, setSilenceCountdown] = useState<number | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
   const lastTranscriptTimeRef = useRef<number>(0);
@@ -939,7 +959,138 @@ function App() {
     }, 500);
   };
 
+  /** Messages for a Live Audio send: first turn from the selected prompt; follow-ups reuse the history. */
+  const buildLiveAudioMessages = (transcript: string): Array<{role: string; content: string}> => {
+    // Build messages array with conversation history (use ref to avoid stale closure)
+    const currentHistory = conversationHistoryRef.current;
+    let messages: Array<{role: string; content: string}> = [];
+
+    if (currentHistory.length === 0) {
+      // First turn — the selected prompt's system + user prompts (any prompt can be used for Live Audio)
+      const { systemPrompt, userMessage } = getConversationPrompts(
+        selectedTemplateRef.current,
+        transcript,
+      );
+      messages.push({ role: 'system', content: systemPrompt });
+      messages.push({ role: 'user', content: userMessage });
+    } else {
+      // Follow-up turns — reuse history (earlier Q&A kept), but with the CURRENT prompt's system message,
+      // so changing the prompt mid-conversation applies to the next answer without "New Session".
+      const { systemPrompt: currentSystemPrompt } = getConversationPrompts(selectedTemplateRef.current, '');
+      messages = [...withCurrentSystemPrompt(currentHistory, currentSystemPrompt)];
+      messages.push({ role: 'user', content: transcript });
+    }
+
+    // Trim if approaching token limit
+    return trimConversationHistory(messages);
+  };
+
+  /** Streamed Live Audio send (setting "Stream Live Audio answers" on). One answer at a time. */
+  const sendTranscriptStreaming = async (transcript: string) => {
+    const requestId = newRequestId();
+    currentStreamIdRef.current = requestId;
+    const isCurrent = () => currentStreamIdRef.current === requestId;
+
+    setIsLoading(true);
+    setAiResponse('');
+    setStreamingAnswer('');
+    setStreamingQuestion(transcript);
+    setIsStreamingAnswer(true);
+    setSolveFlowType('audio');
+    setSolvePhase('asking');
+    setMessage('🤖 Sending to AI…');
+
+    let partial = '';
+    try {
+      const accessToken = getAccessToken();
+      if (!accessToken) {
+        setMessage('❌ Session error. Please sign in again.');
+        setSolvePhase('error');
+        return;
+      }
+      // Refs, not state: this can run from the once-registered audio hotkey listener (stale closure).
+      const model = aiConfigRef.current.selected_model || modelConfigRef.current?.default_pro_model || '';
+      const messages = buildLiveAudioMessages(transcript);
+
+      const finalText = await streamConversation({
+        requestId,
+        messagesJson: JSON.stringify(messages),
+        model,
+        accessToken,
+        onDelta: (piece) => {
+          if (!isCurrent()) return;
+          partial += piece;
+          setStreamingAnswer(partial);
+        },
+      });
+      // New Session / sign-out while it was arriving: the late result is ignored, nothing saved.
+      if (!isCurrent()) return;
+
+      const newHistory = historyAfterAnswer(messages, finalText);
+      if (newHistory) {
+        setConversationHistory(newHistory);
+        conversationHistoryRef.current = newHistory;
+        setDisplayTranscripts(prev => [...prev, transcript]);
+      }
+      // The final text replaces the growing one.
+      setAiResponse(finalText);
+      setStreamingAnswer('');
+      setStreamingQuestion('');
+      setSolvePhase('idle');
+      setMessage('');
+    } catch (e) {
+      if (!isCurrent()) return;
+      // Error mid-stream: show it; the partial text stays visible; nothing goes into the history.
+      setAiResponse(partial);
+      setStreamingAnswer('');
+      setSolvePhase('error');
+      const err = String(e);
+      setMessage(err.startsWith('❌') ? err : `❌ Error: ${err}`);
+    } finally {
+      // Streaming responses carry no usage block.
+      void subs.refreshUsageCounts();
+      if (isCurrent()) {
+        currentStreamIdRef.current = null;
+        setIsStreamingAnswer(false);
+        setIsLoading(false);
+        const queued = queuedTranscriptRef.current;
+        queuedTranscriptRef.current = null;
+        if (queued) await sendTranscriptToAIRef.current?.(queued);
+      }
+    }
+  };
+
+  /** New Session / sign-out while an answer is arriving: cancel it, drop the partial, save nothing. */
+  const abandonLiveStream = () => {
+    const activeId = currentStreamIdRef.current;
+    queuedTranscriptRef.current = null;
+    setStreamingAnswer('');
+    setStreamingQuestion('');
+    setIsStreamingAnswer(false);
+    if (!activeId) return;
+    currentStreamIdRef.current = null;
+    void cancelConversationStream(activeId);
+    setIsLoading(false);
+    setSolvePhase('idle');
+  };
+
+  const handleStreamLiveAnswersChange = (on: boolean) => {
+    setStreamingEnabled(on);
+    setStreamLiveAnswers(on);
+  };
+
   const sendTranscriptToAI = async (transcript: string) => {
+    // No overlap: while an answer streams, a new send waits (queue of one) and goes out when it finishes.
+    if (currentStreamIdRef.current) {
+      queuedTranscriptRef.current = appendToQueue(queuedTranscriptRef.current, transcript);
+      setMessage('⏳ Waiting for the current answer — your next question will be sent right after.');
+      return;
+    }
+    if (streamingEnabled()) {
+      await sendTranscriptStreaming(transcript);
+      return;
+    }
+
     setIsLoading(true);
     setAiResponse('');
     setSolveFlowType('audio');
@@ -958,28 +1109,7 @@ function App() {
       // Refs, not state: this can run from the once-registered audio hotkey listener (stale closure).
       const model = aiConfigRef.current.selected_model || modelConfigRef.current?.default_pro_model || '';
 
-      // Build messages array with conversation history (use ref to avoid stale closure)
-      const currentHistory = conversationHistoryRef.current;
-      let messages: Array<{role: string; content: string}> = [];
-
-      if (currentHistory.length === 0) {
-        // First turn — the selected prompt's system + user prompts (any prompt can be used for Live Audio)
-        const { systemPrompt, userMessage } = getConversationPrompts(
-          selectedTemplateRef.current,
-          transcript,
-        );
-        messages.push({ role: 'system', content: systemPrompt });
-        messages.push({ role: 'user', content: userMessage });
-      } else {
-        // Follow-up turns — reuse history (earlier Q&A kept), but with the CURRENT prompt's system message,
-        // so changing the prompt mid-conversation applies to the next answer without "New Session".
-        const { systemPrompt: currentSystemPrompt } = getConversationPrompts(selectedTemplateRef.current, '');
-        messages = [...withCurrentSystemPrompt(currentHistory, currentSystemPrompt)];
-        messages.push({ role: 'user', content: transcript });
-      }
-
-      // Trim if approaching token limit
-      messages = trimConversationHistory(messages);
+      const messages = buildLiveAudioMessages(transcript);
 
       const messagesJson = JSON.stringify(messages);
 
@@ -1017,8 +1147,10 @@ function App() {
       setIsLoading(false);
     }
   };
+  sendTranscriptToAIRef.current = sendTranscriptToAI;
 
   const clearConversationHistory = () => {
+    abandonLiveStream();
     setConversationHistory([]);
     conversationHistoryRef.current = [];
     setDisplayTranscripts([]);
@@ -1557,6 +1689,7 @@ function App() {
 
   /** Listener "no session" and Sign Out both end here. */
   const handleSignedOut = () => {
+    abandonLiveStream();
     setBuilderPromptName(null);
     subs.clear();
   };
@@ -2530,6 +2663,8 @@ function App() {
               onRestartNow={handleRestartNow}
               onRequestAccessibility={handleRequestAccessibility}
               onRefreshStealthStatus={handleRefreshStealthStatus}
+              streamLiveAnswers={streamLiveAnswers}
+              onStreamLiveAnswersChange={handleStreamLiveAnswersChange}
               setupChecklist={setupChecklistProps}
               about={{
                 version: packageJson.version,
