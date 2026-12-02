@@ -349,7 +349,7 @@ function App() {
   const [streamingAnswer, setStreamingAnswer] = useState('');
   const [streamingQuestion, setStreamingQuestion] = useState('');
   const [isStreamingAnswer, setIsStreamingAnswer] = useState(false);
-  void streamingAnswer; void streamingQuestion; void isStreamingAnswer; // rendered by the response view (Task 3)
+  const streamingFrameRef = useRef<number | null>(null); // requestAnimationFrame batching of streamingAnswer
   // Request id of the answer that is arriving; results/deltas for any other id are ignored.
   const currentStreamIdRef = useRef<string | null>(null);
   // At most one transcript waiting while an answer streams.
@@ -1001,6 +1001,12 @@ function App() {
     setMessage('🤖 Sending to AI…');
 
     let partial = '';
+    // Deltas can arrive faster than the screen refreshes: show the growing text at most once per frame.
+    const flushPartial = () => {
+      if (!isCurrent()) return;
+      streamingFrameRef.current = null;
+      setStreamingAnswer(partial);
+    };
     try {
       const accessToken = getAccessToken();
       if (!accessToken) {
@@ -1020,7 +1026,9 @@ function App() {
         onDelta: (piece) => {
           if (!isCurrent()) return;
           partial += piece;
-          setStreamingAnswer(partial);
+          if (streamingFrameRef.current === null) {
+            streamingFrameRef.current = requestAnimationFrame(flushPartial);
+          }
         },
       });
       // New Session / sign-out while it was arriving: the late result is ignored, nothing saved.
@@ -1043,10 +1051,12 @@ function App() {
       // Error mid-stream: show it; the partial text stays visible; nothing goes into the history.
       setAiResponse(partial);
       setStreamingAnswer('');
+      setStreamingQuestion('');
       setSolvePhase('error');
       const err = String(e);
       setMessage(err.startsWith('❌') ? err : `❌ Error: ${err}`);
     } finally {
+      if (isCurrent()) cancelStreamingFrame();
       // Streaming responses carry no usage block.
       void subs.refreshUsageCounts();
       if (isCurrent()) {
@@ -1060,9 +1070,17 @@ function App() {
     }
   };
 
+  const cancelStreamingFrame = () => {
+    if (streamingFrameRef.current !== null) {
+      cancelAnimationFrame(streamingFrameRef.current);
+      streamingFrameRef.current = null;
+    }
+  };
+
   /** New Session / sign-out while an answer is arriving: cancel it, drop the partial, save nothing. */
   const abandonLiveStream = () => {
     const activeId = currentStreamIdRef.current;
+    cancelStreamingFrame();
     queuedTranscriptRef.current = null;
     setStreamingAnswer('');
     setStreamingQuestion('');
@@ -2534,6 +2552,9 @@ function App() {
             displayTranscripts={displayTranscripts}
             codeLanguage={codeLanguage}
             aiResponse={aiResponse}
+            streamingQuestion={streamingQuestion}
+            streamingAnswer={streamingAnswer}
+            isStreamingAnswer={isStreamingAnswer}
           />
         </div>
       </div>

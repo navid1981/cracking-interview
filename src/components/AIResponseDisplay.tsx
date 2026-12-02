@@ -1,6 +1,6 @@
 // AI Response Display with syntax highlighting and Mermaid diagram rendering
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import mermaid from 'mermaid';
@@ -241,16 +241,23 @@ function MermaidDiagram({ chart }: { chart: string }) {
 interface Props {
   response: string;
   language?: string;
+  /** The answer is still arriving: mermaid blocks are shown as plain code (no diagram, no auto-fix). */
+  streaming?: boolean;
 }
 
-export default function AIResponseDisplay({ response, language = 'java' }: Props) {
+function AIResponseDisplay({ response, language = 'java', streaming = false }: Props) {
   const [showExplanation, setShowExplanation] = useState(true);
   const [explanationVisible, setExplanationVisible] = useState(true);
   const [showSolution, setShowSolution] = useState(true);
   const [copied, setCopied] = useState(false);
+  const prevResponseRef = useRef('');
 
-  // Reset visibility whenever a new response arrives
+  // Reset visibility whenever a new response arrives (not when a streaming answer just grows,
+  // so a section the user closed stays closed while the rest arrives).
   useEffect(() => {
+    const prev = prevResponseRef.current;
+    prevResponseRef.current = response;
+    if (prev && response.startsWith(prev)) return;
     setShowExplanation(true);
     setShowSolution(true);
     setExplanationVisible(true);
@@ -328,7 +335,10 @@ export default function AIResponseDisplay({ response, language = 'java' }: Props
             <div className="solution-content-mixed">
               {solutionBlocks.map((block, i) => {
                 if (block.type === 'mermaid') {
-                  return <MermaidDiagram key={i} chart={block.content} />;
+                  // While streaming the diagram source is shown as text; it renders once the answer is complete.
+                  return streaming
+                    ? <pre key={i} className="mermaid-streaming solution-code-block">{block.content}</pre>
+                    : <MermaidDiagram key={i} chart={block.content} />;
                 }
                 if (block.type === 'code') {
                   return (
@@ -397,3 +407,6 @@ export default function AIResponseDisplay({ response, language = 'java' }: Props
     </div>
   );
 }
+
+// Memoized: while a Live Audio answer streams, the completed answers above/below it don't re-render per delta.
+export default memo(AIResponseDisplay);

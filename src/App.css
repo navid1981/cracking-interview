@@ -898,6 +898,18 @@ button.chrome-status:hover:not(:disabled) {
   overflow: hidden;
 }
 
+/* Mermaid source shown as text while a Live Audio answer is still arriving (same look as code blocks). */
+.mermaid-streaming {
+  margin: 0;
+  padding: 12px;
+  background: #1e1e1e;
+  color: #d4d4d4;
+  font-family: monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;

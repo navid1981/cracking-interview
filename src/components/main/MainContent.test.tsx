@@ -7,7 +7,8 @@ vi.mock('../LiveTranscript', () => ({
     <div data-stub="live">{p.finalText}|{p.interimText}|{String(p.silenceCountdown)}</div>,
 }));
 vi.mock('../AIResponseDisplay', () => ({
-  default: (p: { response: string; language: string }) => <div data-stub="answer">{p.response}|{p.language}</div>,
+  default: (p: { response: string; language: string; streaming?: boolean }) =>
+    <div data-stub="answer">{p.response}|{p.language}{p.streaming ? '|streaming' : ''}</div>,
 }));
 vi.mock('../../services/prompts', () => ({ getTemplateLabel: (id: string) => `label:${id}` }));
 
@@ -155,5 +156,51 @@ describe('ResponseArea', () => {
   it('conversation_view_needs_audio_and_more_than_one_message', () => {
     expect(r({ conversationHistory: [user('q'), ai('a')] })).toBe('<div data-stub="answer">ANSWER|java</div>');
     expect(r({ selectedTab: audio, conversationHistory: [user('q')] })).toBe('<div data-stub="answer">ANSWER|java</div>');
+  });
+  it('response_area_shows_in_progress_exchange_first', () => {
+    const html = r({
+      selectedTab: audio,
+      conversationHistory: [{ role: 'system', content: 'SYS' }, user('q1'), ai('a1')],
+      displayTranscripts: ['spoken1'],
+      streamingQuestion: 'pending question',
+      streamingAnswer: 'partial ans',
+      isStreamingAnswer: true,
+    });
+    // The in-progress exchange is the top entry, above the completed pair.
+    expect(html.indexOf('pending question')).toBeLessThan(html.indexOf('spoken1'));
+    expect(html.indexOf('partial ans')).toBeLessThan(html.indexOf('a1'));
+    expect(html).toContain('<div data-stub="answer">partial ans|java|streaming</div>');
+    expect(html).toContain('<div data-stub="answer">a1|java</div>');
+    // Only one "Latest" badge, on the in-progress entry.
+    expect(html.match(/conversation-latest-badge/g)).toHaveLength(1);
+    expect(html.indexOf('Latest')).toBeLessThan(html.indexOf('pending question'));
+    expect(html.indexOf('Latest')).toBeGreaterThan(-1);
+  });
+  it('in_progress_before_first_delta_shows_question_only', () => {
+    const html = r({
+      selectedTab: audio,
+      conversationHistory: [user('q1'), ai('a1')],
+      streamingQuestion: 'pending question',
+      streamingAnswer: '',
+      isStreamingAnswer: true,
+    });
+    expect(html.indexOf('pending question')).toBeLessThan(html.indexOf('a1'));
+    expect(html).not.toContain('|streaming');
+  });
+  it('single_answer_view_shows_growing_answer_while_streaming', () => {
+    expect(r({ selectedTab: audio, streamingQuestion: 'q', streamingAnswer: 'grow', isStreamingAnswer: true, aiResponse: '' }))
+      .toBe('<div data-stub="answer">grow|java|streaming</div>');
+  });
+  it('finished_stream_is_not_shown_twice', () => {
+    // At the end the question is cleared with the history update; even if isStreaming lags, no duplicate.
+    const html = r({
+      selectedTab: audio,
+      conversationHistory: [user('q1'), ai('a1'), user('q2'), ai('FINAL')],
+      streamingQuestion: '',
+      streamingAnswer: '',
+      isStreamingAnswer: true,
+    });
+    expect(html.match(/FINAL/g)).toHaveLength(1);
+    expect(html.match(/conversation-latest-badge/g)).toHaveLength(1);
   });
 });

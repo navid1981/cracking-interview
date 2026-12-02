@@ -452,9 +452,10 @@ Frontend:
   2. `sendTranscriptToAI(transcript)`:
      - Builds `messages[]` array with the system prompt from `getConversationPrompts()` (first turn) or conversation history (subsequent turns)
      - `trimConversationHistory()` (keeps last 20 messages in full, summarizes older ones, 100K-token cap)
-     - `invoke('query_ai_via_proxy_conversation', { messagesJson, model, accessToken })`
-     - Appends AI response to `conversationHistory`
-- Conversation view shows full multi-turn Q&A history
+     - Setting **"Stream Live Audio answers"** on (default): `streamConversation()` → `invoke('query_ai_via_proxy_conversation_stream', { requestId, messagesJson, model, accessToken })`; the answer appears as it arrives (see "Streaming Live Audio answers" below)
+     - Setting off: `invoke('query_ai_via_proxy_conversation', { messagesJson, model, accessToken })` (the old non-streaming call)
+     - Appends the final AI response to `conversationHistory`
+- Conversation view shows full multi-turn Q&A history (an answer still arriving is the top "Latest" entry)
 
 Backend:
 
@@ -517,6 +518,8 @@ Live Transcription (Deepgram):
 - `start_live_transcription(deepgramKey: String, model: String, language: String, maxSessionSecs: Option<u64>) -> ()` - `model` comes from the `deepgram-key` response; `maxSessionSecs` = the session length the app computed (`min(audio_session_max_seconds, remaining)`, `maxSessionSecsArg` in `src/services/liveAudio.ts`); starts streaming system audio to Deepgram via WebSocket
 - `stop_live_transcription() -> String` - stops transcription, returns accumulated final transcript
 - `query_ai_via_proxy_conversation(messagesJson: String, model: String, accessToken: String) -> AIProxyResponse` - sends multi-turn conversation messages array to AI via proxy
+- `query_ai_via_proxy_conversation_stream(requestId: String, messagesJson: String, model: String, accessToken: String) -> String` - same, with `stream: true`; emits `ai_stream_delta` `{ request_id, text }` per content delta and returns the full text (`src-tauri/src/ai_stream.rs`)
+- `cancel_ai_stream(requestId: String) -> ()` - stops that stream (it returns `Err("cancelled")`); used internally by New Session / sign-out only
 
 Document Placeholders:
 
@@ -1057,8 +1060,8 @@ supabase functions deploy deepgram-key
   - First turn: `[{system: systemPrompt}, {user: userMessage}]` from `getConversationPrompts(template, interviewLanguage, transcript)`
   - Subsequent turns: `[...conversationHistory, {user: transcript}]`
   - Calls `trimConversationHistory()` to keep within token limits
-  - Invokes `query_ai_via_proxy_conversation` with the JSON-serialized messages
-  - Appends the AI response to `conversationHistory`
+  - Streaming on (default): `sendTranscriptStreaming` → `query_ai_via_proxy_conversation_stream`; off: invokes `query_ai_via_proxy_conversation` with the JSON-serialized messages
+  - Appends the final AI response to `conversationHistory`
 - **`autoSendTranscript()`**: Called by silence detection — snapshots and clears the current transcript, sends it to AI, but keeps the WebSocket and recording active for the next question. Guarded by `isSendingRef` to prevent overlapping sends.
 - **`startSilenceDetection()`**: Polls every 500ms. If no transcript event for 3s (`SILENCE_THRESHOLD_MS`), starts a 2s countdown. At 5s total, calls `autoSendTranscript()` (recording continues). Skips polling while a send is in progress.
 - **`estimateTokens(text)`**: Approximates token count as `text.length / 4`.
@@ -1102,6 +1105,25 @@ When `conversationHistory.length > 1` and the selected source is audio:
 
 When not in conversation mode (single response):
 - Falls back to standard `AIResponseDisplay` rendering
+
+While a Live Audio answer streams (`ResponseArea` props `streamingQuestion` / `streamingAnswer` / `isStreamingAnswer`):
+- Conversation view: the in-progress exchange (question + growing answer) is the top entry and carries the "Latest" badge, above the completed pairs. It is shown only while `isStreamingAnswer` and `streamingQuestion` is set; App clears the question in the same update that puts the final answer into the history, so the finished answer never appears twice.
+- Single-answer view (first answer of a session): the growing answer is shown in `AIResponseDisplay` with `streaming`.
+- `AIResponseDisplay` `streaming={true}`: closed ```mermaid blocks are shown as plain source text (`.mermaid-streaming`, no diagram render, no auto-fix); the diagram renders normally when the answer is complete. A missing `SOLUTION_END` is handled by `parseResponse`. `AIResponseDisplay` is memoized, so completed answers don't re-render per delta, and App batches delta updates with `requestAnimationFrame`.
+
+#### Streaming Live Audio answers
+
+Scope: only `sendTranscriptToAI` (Live Audio conversation through the proxy). Screenshot/text solves, the non-streaming conversation command, direct Gemini and the prompt builder are unchanged.
+
+- **Setting:** Settings → App → **"Stream Live Audio answers"** (default **on**, stored per machine in `localStorage` key `stream_live_answers`, helpers in `src/services/liveAnswerStream.ts`). Off = the old non-streaming `query_ai_via_proxy_conversation` (usage from the response), for networks/corporate proxies that break streaming. There is no automatic fallback from streaming to non-streaming (it would charge twice).
+- **Rust (`src-tauri/src/ai_stream.rs`):** `query_ai_via_proxy_conversation_stream` POSTs to `{SUPABASE_URL}/functions/v1/ai-proxy` with `stream: true` on a dedicated client (same TLS settings as `AI_PROXY_CLIENT`). A pure `SseParser` handles lines split across chunks, `\r\n`/`\n`, blank and `:` comment lines (OpenRouter's `: OPENROUTER PROCESSING`), `data: [DONE]`, `choices[0].delta.content`, `data: {"error": …}` and skips invalid JSON; UTF-8 is decoded safely across chunk boundaries. Each delta is emitted as `ai_stream_delta` `{ request_id, text }`. A cancel registry (`register_stream` / `cancel_stream` / `unregister_stream`) backs `cancel_ai_stream`. No user text is logged (lengths/timings only).
+- **Timeouts:** connect 15 s; response headers 50 s (`❌ AI request timed out after 50 seconds…`); idle between chunks 30 s (`❌ The answer stopped arriving. Please try again.`); whole stream capped at 180 s (`❌ The answer took longer than 3 minutes and was stopped…`).
+- **Errors:** non-2xx → `❌ AI Proxy Error (<status>): <error>` (same format as the non-streaming command); an SSE error event → `❌ AI Proxy Error: <message>`; HTTP 200 that isn't `text/event-stream` (non-stream) → the JSON error if present, else `❌ AI Proxy returned an unexpected response`; a stream with no content delta (empty) → `❌ AI Proxy returned no answer…`; a stream that ends without `[DONE]` or a `finish_reason` (cut-off) → `❌ The answer was cut off…`. In the app an error shows the message, keeps the partial text visible (in `aiResponse`) and adds nothing to the history.
+- **App (`sendTranscriptStreaming` in `src/App.tsx`):** each send gets a `newRequestId()`; deltas for other ids are ignored. The growing text is shown live; when the stream ends the **final** text replaces it and goes into the conversation history (`historyAfterAnswer`) — the history only ever gets the final answer, never a partial or failed one.
+- **No cancel button:** every answer that starts runs to the end and is saved. Only **New Session** or **sign-out** while an answer is arriving cancels it (`cancel_ai_stream`), drops the partial and saves nothing; a late result is ignored, so the new session starts empty.
+- **Queue of one:** while an answer streams, a new send (silence auto-send or Stop & Solve) waits and goes out when the current one finishes; a second waiting transcript is appended to the first with a space (`appendToQueue`).
+- **Counts:** streaming responses carry no usage block, so `subs.refreshUsageCounts()` runs after every streamed send (success or error).
+- **Server:** no server change — `ai-proxy` already has the `stream: true` branch (make sure the deployed function is the current repo version). It logs/counts the request when the stream starts (before any text arrives), so a failed or cancelled stream still counts as a request.
 
 #### Live Conversation System Prompt and Interview Language
 
