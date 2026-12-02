@@ -122,6 +122,10 @@ function App() {
     };
   });
 
+  // Latest aiConfig for handlers reached through once-registered listeners (e.g. the audio hotkey).
+  const aiConfigRef = useRef(aiConfig);
+  aiConfigRef.current = aiConfig;
+
   // Persist AI config so it survives app restarts.
   useEffect(() => {
     try {
@@ -951,16 +955,17 @@ function App() {
       }
 
       // An empty/unknown model is replaced server-side by DEFAULT_PRO_MODEL.
-      const model = aiConfig.selected_model || modelConfigRef.current?.default_pro_model || '';
+      // Refs, not state: this can run from the once-registered audio hotkey listener (stale closure).
+      const model = aiConfigRef.current.selected_model || modelConfigRef.current?.default_pro_model || '';
 
       // Build messages array with conversation history (use ref to avoid stale closure)
       const currentHistory = conversationHistoryRef.current;
       let messages: Array<{role: string; content: string}> = [];
 
       if (currentHistory.length === 0) {
-        // First turn — use the editable Verbal Interview system + user prompts
+        // First turn — the selected prompt's system + user prompts (any prompt can be used for Live Audio)
         const { systemPrompt, userMessage } = getConversationPrompts(
-          selectedTemplate,
+          selectedTemplateRef.current,
           transcript,
         );
         messages.push({ role: 'system', content: systemPrompt });
@@ -1091,7 +1096,7 @@ function App() {
           setShowAnnouncement(false);
           const audio = (allSourcesRef.current || []).find((s) => isAudio(s) && s.id === 'audio') as any;
           setSelectedTab(audio || ({ id: 'audio', name: 'Audio (System)', source_type: 'audio' } as any));
-          // toggleAudioRecording switches to the Audio prompt, for Pro users only
+          // Pro check happens inside; the selected prompt is used as is
           await toggleAudioRecording();
         });
         if (cancelled) { uAudio(); return; }

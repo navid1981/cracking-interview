@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maxSessionSecsArg } from './liveAudio';
+import { claimFinish, interviewLanguageTip, maxSessionSecsArg } from './liveAudio';
 
 describe('maxSessionSecsArg', () => {
   it('rounds_up_a_finite_limit', () => {
@@ -14,7 +14,6 @@ describe('maxSessionSecsArg', () => {
   });
 });
 
-import { claimFinish } from './liveAudio';
 
 describe('claimFinish', () => {
   it('only_the_first_finish_of_a_session_runs', () => {
@@ -26,7 +25,6 @@ describe('claimFinish', () => {
   });
 });
 
-import { interviewLanguageTip } from './liveAudio';
 
 describe('interviewLanguageTip', () => {
   it('no_tip_when_the_prompt_has_the_placeholder', () => {
