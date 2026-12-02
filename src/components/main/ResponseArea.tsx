@@ -12,19 +12,23 @@ interface Props {
   /** The answer text received so far. */
   streamingAnswer?: string;
   isStreamingAnswer?: boolean;
+  /** The streamed answer failed: question + partial stay on screen (not in the history) until the next send / New Session. */
+  streamingFailed?: boolean;
 }
 
 /** Live-interview conversation (audio source) or the single AI answer. */
 export default function ResponseArea({
   conversationHistory, selectedTab, displayTranscripts, codeLanguage, aiResponse,
-  streamingQuestion = '', streamingAnswer = '', isStreamingAnswer = false,
+  streamingQuestion = '', streamingAnswer = '', isStreamingAnswer = false, streamingFailed = false,
 }: Props) {
   // In progress only while streaming AND the question is set: App clears the question in the same
   // update that adds the final answer to the history, so the finished answer is never shown twice.
   const inProgress = isStreamingAnswer && streamingQuestion !== '';
+  const failed = !inProgress && streamingFailed && streamingQuestion !== '';
 
   if (!(conversationHistory.length > 1 && selectedTab && isAudio(selectedTab))) {
-    // Single-answer view (also the first answer of a Live Audio session while it streams).
+    // Single-answer view (also the first answer of a Live Audio session while it streams;
+    // after a failure aiResponse holds the partial).
     return inProgress
       ? <AIResponseDisplay response={streamingAnswer} language={codeLanguage} streaming />
       : <AIResponseDisplay response={aiResponse} language={codeLanguage} />;
@@ -54,6 +58,21 @@ export default function ResponseArea({
             <div className="conversation-msg conversation-msg-assistant">
               <div className="conversation-msg-label">🤖 AI</div>
               <AIResponseDisplay response={streamingAnswer} language={codeLanguage} streaming />
+            </div>
+          )}
+        </div>
+      )}
+      {failed && (
+        <div key="failed" className="conversation-pair conversation-pair-failed">
+          <div className="conversation-failed-note">Answer failed</div>
+          <div className="conversation-msg conversation-msg-user">
+            <div className="conversation-msg-label">🎤 Interviewer</div>
+            <div className="conversation-msg-text">{streamingQuestion}</div>
+          </div>
+          {streamingAnswer && (
+            <div className="conversation-msg conversation-msg-assistant">
+              <div className="conversation-msg-label">🤖 AI</div>
+              <AIResponseDisplay response={streamingAnswer} language={codeLanguage} />
             </div>
           )}
         </div>

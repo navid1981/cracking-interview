@@ -191,6 +191,30 @@ describe('ResponseArea', () => {
     expect(r({ selectedTab: audio, streamingQuestion: 'q', streamingAnswer: 'grow', isStreamingAnswer: true, aiResponse: '' }))
       .toBe('<div data-stub="answer">grow|java|streaming</div>');
   });
+  it('failed_stream_keeps_question_and_partial_on_top', () => {
+    const html = r({
+      selectedTab: audio,
+      conversationHistory: [user('q1'), ai('a1')],
+      displayTranscripts: ['spoken1'],
+      streamingQuestion: 'pending question',
+      streamingAnswer: 'partial ans',
+      isStreamingAnswer: false,
+      streamingFailed: true,
+      aiResponse: 'partial ans',
+    });
+    expect(html.indexOf('pending question')).toBeLessThan(html.indexOf('spoken1'));
+    expect(html).toContain('<div data-stub="answer">partial ans|java</div>'); // not the streaming look
+    expect(html.match(/partial ans\|java/g)).toHaveLength(1);
+    expect(html).toContain('Answer failed');
+    expect(html.indexOf('Answer failed')).toBeLessThan(html.indexOf('a1'));
+    // "Latest" stays on the newest completed answer.
+    expect(html.match(/conversation-latest-badge/g)).toHaveLength(1);
+    expect(html.indexOf('Latest')).toBeGreaterThan(html.indexOf('partial ans'));
+  });
+  it('failed_first_answer_single_view_shows_partial_once', () => {
+    expect(r({ selectedTab: audio, streamingQuestion: 'q', streamingAnswer: 'part', streamingFailed: true, aiResponse: 'part' }))
+      .toBe('<div data-stub="answer">part|java</div>');
+  });
   it('finished_stream_is_not_shown_twice', () => {
     // At the end the question is cleared with the history update; even if isStreaming lags, no duplicate.
     const html = r({

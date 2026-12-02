@@ -11,6 +11,7 @@
   --border: #e5e5e5;
   --border-light: #eee;
   --code-bg: #1e1e1e;
+  --code-text: #d4d4d4; /* plain text on --code-bg (always dark) */
   --input-bg: #ffffff;
   --input-disabled-bg: #f5f5f5;
   --shadow: rgba(0, 0, 0, 0.1);
@@ -37,6 +38,7 @@
   --border: rgba(255, 255, 255, 0.1);
   --border-light: rgba(255, 255, 255, 0.06);
   --code-bg: #0d0d0d;
+  --code-text: #d4d4d4;
   --input-bg: #16162a;
   --input-disabled-bg: #1f1f3a;
   --shadow: rgba(0, 0, 0, 0.3);
@@ -902,8 +904,8 @@ button.chrome-status:hover:not(:disabled) {
 .mermaid-streaming {
   margin: 0;
   padding: 12px;
-  background: #1e1e1e;
-  color: #d4d4d4;
+  background: var(--code-bg);
+  color: var(--code-text);
   font-family: monospace;
   font-size: 13px;
   white-space: pre-wrap;
@@ -1460,6 +1462,19 @@ button.chrome-status:hover:not(:disabled) {
   border-bottom: none;
   padding-bottom: 0;
   margin-bottom: 0;
+}
+
+.conversation-failed-note {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--ph-red);
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--ph-red);
+  border-radius: 4px;
+  display: inline-block;
 }
 
 .conversation-latest-badge {

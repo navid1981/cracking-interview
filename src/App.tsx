@@ -349,6 +349,7 @@ function App() {
   const [streamingAnswer, setStreamingAnswer] = useState('');
   const [streamingQuestion, setStreamingQuestion] = useState('');
   const [isStreamingAnswer, setIsStreamingAnswer] = useState(false);
+  const [streamingFailed, setStreamingFailed] = useState(false); // failed answer: question + partial stay visible
   const streamingFrameRef = useRef<number | null>(null); // requestAnimationFrame batching of streamingAnswer
   // Request id of the answer that is arriving; results/deltas for any other id are ignored.
   const currentStreamIdRef = useRef<string | null>(null);
@@ -995,6 +996,7 @@ function App() {
     setAiResponse('');
     setStreamingAnswer('');
     setStreamingQuestion(transcript);
+    setStreamingFailed(false);
     setIsStreamingAnswer(true);
     setSolveFlowType('audio');
     setSolvePhase('asking');
@@ -1049,9 +1051,10 @@ function App() {
     } catch (e) {
       if (!isCurrent()) return;
       // Error mid-stream: show it; the partial text stays visible; nothing goes into the history.
+      // Single view shows aiResponse; the conversation view shows the question + partial as a "failed" top entry.
       setAiResponse(partial);
-      setStreamingAnswer('');
-      setStreamingQuestion('');
+      setStreamingAnswer(partial);
+      setStreamingFailed(true);
       setSolvePhase('error');
       const err = String(e);
       setMessage(err.startsWith('❌') ? err : `❌ Error: ${err}`);
@@ -1082,6 +1085,7 @@ function App() {
     const activeId = currentStreamIdRef.current;
     cancelStreamingFrame();
     queuedTranscriptRef.current = null;
+    setStreamingFailed(false);
     setStreamingAnswer('');
     setStreamingQuestion('');
     setIsStreamingAnswer(false);
@@ -1109,6 +1113,9 @@ function App() {
       return;
     }
 
+    setStreamingFailed(false);
+    setStreamingQuestion('');
+    setStreamingAnswer('');
     setIsLoading(true);
     setAiResponse('');
     setSolveFlowType('audio');
@@ -2555,6 +2562,7 @@ function App() {
             streamingQuestion={streamingQuestion}
             streamingAnswer={streamingAnswer}
             isStreamingAnswer={isStreamingAnswer}
+            streamingFailed={streamingFailed}
           />
         </div>
       </div>
