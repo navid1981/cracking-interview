@@ -51,7 +51,7 @@ import {
   isDisplay, isChromeTab, isAudio, decodeHtmlEntities, pickDefaultSource, activeTabForSelection, CHROME_HIDDEN_MESSAGE,
 } from './services/inputSources';
 import { getStoredAccessToken } from './services/sessionToken';
-import { trimConversationHistory } from './services/conversationHistory';
+import { trimConversationHistory, withCurrentSystemPrompt } from './services/conversationHistory';
 import { checkProxyQuota } from './services/proxyQuota';
 import { stealthSyncAction } from './services/stealthPolicy';
 import { claimFinish, interviewLanguageTip, maxSessionSecsArg } from './services/liveAudio';
@@ -971,8 +971,10 @@ function App() {
         messages.push({ role: 'system', content: systemPrompt });
         messages.push({ role: 'user', content: userMessage });
       } else {
-        // Follow-up turns — reuse history, add raw transcript
-        messages = [...currentHistory];
+        // Follow-up turns — reuse history (earlier Q&A kept), but with the CURRENT prompt's system message,
+        // so changing the prompt mid-conversation applies to the next answer without "New Session".
+        const { systemPrompt: currentSystemPrompt } = getConversationPrompts(selectedTemplateRef.current, '');
+        messages = [...withCurrentSystemPrompt(currentHistory, currentSystemPrompt)];
         messages.push({ role: 'user', content: transcript });
       }
 

@@ -1098,6 +1098,7 @@ When `conversationHistory.length > 1` and the selected source is audio:
 - Assistant messages show `🤖 AI` label with full `AIResponseDisplay` (markdown, code highlighting, Mermaid diagrams)
 - System messages are filtered out
 - **"New Session" button**: Shows exchange count and a button to clear conversation history
+- **Prompt changes mid-conversation**: follow-up turns resend the history, but its first (system) message is replaced with the **currently selected** prompt's system prompt (`withCurrentSystemPrompt` in `src/services/conversationHistory.ts`), so a prompt change — or a change of variables / interview language — applies to the next answer without "New Session"; earlier questions and answers are kept (the first question stays in the history in its original wording). Prompt and model are read through refs (`selectedTemplateRef`, `aiConfigRef`) because the audio hotkey listener is registered once
 
 When not in conversation mode (single response):
 - Falls back to standard `AIResponseDisplay` rendering

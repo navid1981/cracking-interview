@@ -58,3 +58,17 @@ export const trimConversationHistory = (history: Array<{role: string; content: s
 
   return result;
 };
+
+/**
+ * Live Audio follow-ups resend the whole conversation, which starts with the prompt's system message
+ * from the first question. Replace it with the currently selected prompt's system message so a prompt
+ * change applies to the next answer while the earlier questions and answers are kept.
+ */
+export function withCurrentSystemPrompt(history: ChatMessage[], systemPrompt: string): ChatMessage[] {
+  if (history.length === 0) return history;
+  if (history[0].role === 'system') {
+    if (history[0].content === systemPrompt) return history;
+    return [{ role: 'system', content: systemPrompt }, ...history.slice(1)];
+  }
+  return [{ role: 'system', content: systemPrompt }, ...history];
+}

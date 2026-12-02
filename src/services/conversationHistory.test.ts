@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTokens, trimConversationHistory, type ChatMessage } from './conversationHistory';
+import { estimateTokens, trimConversationHistory, withCurrentSystemPrompt, type ChatMessage } from './conversationHistory';
 
 const sys: ChatMessage = { role: 'system', content: 'SYS' };
 const first: ChatMessage = { role: 'user', content: 'FIRST' };
@@ -42,5 +42,37 @@ describe('conversationHistory', () => {
     const rest = turns(30, 25_000); // last 20 alone = 500,000 chars = 125,000 tokens
     const out = trimConversationHistory([sys, first, ...rest]);
     expect(out).toEqual([sys, first, ...rest.slice(10)]);
+  });
+});
+
+
+describe('withCurrentSystemPrompt', () => {
+  const history = [
+    { role: 'system', content: 'OLD SYSTEM' },
+    { role: 'user', content: 'first question (old template)' },
+    { role: 'assistant', content: 'answer 1' },
+  ];
+
+  it('replaces_the_system_prompt_and_keeps_the_conversation', () => {
+    const out = withCurrentSystemPrompt(history, 'NEW SYSTEM');
+    expect(out).toEqual([
+      { role: 'system', content: 'NEW SYSTEM' },
+      { role: 'user', content: 'first question (old template)' },
+      { role: 'assistant', content: 'answer 1' },
+    ]);
+    expect(history[0].content).toBe('OLD SYSTEM'); // input not mutated
+  });
+
+  it('same_prompt_returns_the_same_array', () => {
+    expect(withCurrentSystemPrompt(history, 'OLD SYSTEM')).toBe(history);
+  });
+
+  it('history_without_a_leading_system_message_gets_one', () => {
+    const noSystem = [{ role: 'user', content: 'q' }];
+    expect(withCurrentSystemPrompt(noSystem, 'SYS')).toEqual([{ role: 'system', content: 'SYS' }, { role: 'user', content: 'q' }]);
+  });
+
+  it('empty_history_stays_empty', () => {
+    expect(withCurrentSystemPrompt([], 'SYS')).toEqual([]);
   });
 });
