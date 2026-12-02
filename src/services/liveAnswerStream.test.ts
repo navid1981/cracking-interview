@@ -11,6 +11,7 @@ import {
   cancelConversationStream,
   historyAfterAnswer,
   newRequestId,
+  requestLiveAnswer,
   setStreamingEnabled,
   streamConversation,
   streamingEnabled,
@@ -121,5 +122,38 @@ describe('streamConversation', () => {
     invokeMock.mockRejectedValueOnce('boom');
     await expect(cancelConversationStream('r9')).resolves.toBeUndefined();
     expect(invokeMock).toHaveBeenCalledWith('cancel_ai_stream', { requestId: 'r9' });
+  });
+});
+
+describe('requestLiveAnswer (setting on/off)', () => {
+  const base = { requestId: 'r1', messagesJson: '[{"role":"user","content":"q"}]', model: 'm', accessToken: 'tok', onDelta: vi.fn() };
+
+  it('off_uses_the_old_command_and_returns_usage', async () => {
+    setStreamingEnabled(false);
+    const usage = { requests_used: 3, requests_limit: 10, is_paid: true };
+    invokeMock.mockResolvedValueOnce({ response: 'ANSWER', usage });
+    const r = await requestLiveAnswer({ ...base, streaming: streamingEnabled() });
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledWith('query_ai_via_proxy_conversation', {
+      messagesJson: base.messagesJson, model: 'm', accessToken: 'tok',
+    });
+    expect(listenMock).not.toHaveBeenCalled();
+    expect(r).toEqual({ text: 'ANSWER', usage });
+  });
+
+  it('off_throws_the_response_error', async () => {
+    invokeMock.mockResolvedValueOnce({ response: '', error: 'quota' });
+    await expect(requestLiveAnswer({ ...base, streaming: false })).rejects.toThrow('quota');
+  });
+
+  it('on_uses_the_stream_command_without_usage', async () => {
+    expect(streamingEnabled()).toBe(true); // default on
+    listenMock.mockResolvedValueOnce(() => {});
+    invokeMock.mockResolvedValueOnce('FULL');
+    const r = await requestLiveAnswer({ ...base, streaming: streamingEnabled() });
+    expect(invokeMock).toHaveBeenCalledWith('query_ai_via_proxy_conversation_stream', {
+      requestId: 'r1', messagesJson: base.messagesJson, model: 'm', accessToken: 'tok',
+    });
+    expect(r).toEqual({ text: 'FULL' });
   });
 });

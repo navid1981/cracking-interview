@@ -61,7 +61,7 @@ import {
   historyAfterAnswer,
   newRequestId,
   setStreamingEnabled,
-  streamConversation,
+  requestLiveAnswer,
   streamingEnabled,
 } from './services/liveAnswerStream';
 import './App.css';
@@ -1005,8 +1005,9 @@ function App() {
     let partial = '';
     // Deltas can arrive faster than the screen refreshes: show the growing text at most once per frame.
     const flushPartial = () => {
-      if (!isCurrent()) return;
+      // Clear first: a frame for a non-current request must not leave the ref set (it would block new frames).
       streamingFrameRef.current = null;
+      if (!isCurrent()) return;
       setStreamingAnswer(partial);
     };
     try {
@@ -1020,7 +1021,8 @@ function App() {
       const model = aiConfigRef.current.selected_model || modelConfigRef.current?.default_pro_model || '';
       const messages = buildLiveAudioMessages(transcript);
 
-      const finalText = await streamConversation({
+      const { text: finalText } = await requestLiveAnswer({
+        streaming: true,
         requestId,
         messagesJson: JSON.stringify(messages),
         model,
@@ -1078,6 +1080,14 @@ function App() {
       cancelAnimationFrame(streamingFrameRef.current);
       streamingFrameRef.current = null;
     }
+  };
+
+  /** A page/screenshot solve drops a failed Live Audio entry, so it can't reappear after switching back to audio. */
+  const clearFailedLiveAnswer = () => {
+    if (currentStreamIdRef.current) return; // an answer is arriving: leave it alone
+    setStreamingFailed(false);
+    setStreamingQuestion('');
+    setStreamingAnswer('');
   };
 
   /** New Session / sign-out while an answer is arriving: cancel it, drop the partial, save nothing. */
@@ -1138,27 +1148,23 @@ function App() {
 
       const messagesJson = JSON.stringify(messages);
 
-      const proxyResponse = await invoke<{
-        response: string;
-        usage?: { requests_used: number; requests_limit: number; is_paid?: boolean };
-        error?: string;
-      }>('query_ai_via_proxy_conversation', {
+      // Setting off: the old non-streaming command (throws its error; usage comes with the response).
+      const proxyResponse = await requestLiveAnswer({
+        streaming: false,
+        requestId: newRequestId(),
         messagesJson,
         model,
         accessToken,
+        onDelta: () => {},
       });
 
-      if (proxyResponse.error) {
-        throw new Error(proxyResponse.error);
-      }
-
       // Update conversation history + display transcripts
-      const newHistory = [...messages, { role: 'assistant', content: proxyResponse.response }];
+      const newHistory = [...messages, { role: 'assistant', content: proxyResponse.text }];
       setConversationHistory(newHistory);
       conversationHistoryRef.current = newHistory;
       setDisplayTranscripts(prev => [...prev, transcript]);
 
-      setAiResponse(proxyResponse.response);
+      setAiResponse(proxyResponse.text);
       setSolvePhase('idle');
       setMessage('');
 
@@ -2033,6 +2039,7 @@ function App() {
       ? models.byo_model.id
       : (isPro ? (aiConfig.selected_model || models.default_pro_model) : models.free_model.id);
 
+    clearFailedLiveAnswer();
     setIsLoading(true);
     setAiResponse('');
     setSolvePhase('idle');
@@ -2289,6 +2296,7 @@ function App() {
     const modelToUse = useBYOKey
       ? models.byo_model.id
       : (isPro ? (aiConfig.selected_model || models.default_pro_model) : models.free_model.id);
+    clearFailedLiveAnswer();
     setIsLoading(true);
     setAiResponse('');
     setSolveFlowType('text');

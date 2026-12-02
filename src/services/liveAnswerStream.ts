@@ -55,7 +55,33 @@ export async function streamConversation(args: {
   }
 }
 
-/** Asks the Rust side to stop that stream. Best effort: a cancel before the stream registers is lost. */
+export type ProxyUsage = { requests_used: number; requests_limit: number; is_paid?: boolean };
+
+/**
+ * One Live Audio answer. `streaming` (the "Stream Live Audio answers" setting) picks the command:
+ * on → `query_ai_via_proxy_conversation_stream` (no usage block; the caller refreshes counts);
+ * off → the old `query_ai_via_proxy_conversation` (throws its `error`; returns its `usage` to apply).
+ */
+export async function requestLiveAnswer(args: {
+  streaming: boolean;
+  requestId: string;
+  messagesJson: string;
+  model: string;
+  accessToken: string;
+  onDelta: (text: string) => void;
+}): Promise<{ text: string; usage?: ProxyUsage }> {
+  const { streaming, messagesJson, model, accessToken } = args;
+  if (streaming) return { text: await streamConversation(args) };
+  const proxyResponse = await invoke<{ response: string; usage?: ProxyUsage; error?: string }>(
+    'query_ai_via_proxy_conversation',
+    { messagesJson, model, accessToken },
+  );
+  if (proxyResponse.error) throw new Error(proxyResponse.error);
+  return proxyResponse.usage ? { text: proxyResponse.response, usage: proxyResponse.usage } : { text: proxyResponse.response };
+}
+
+/** Asks the Rust side to stop that stream. A cancel that arrives before the stream registers leaves a
+ * tombstone on the Rust side, so that stream stops as soon as it starts. */
 export async function cancelConversationStream(requestId: string): Promise<void> {
   try {
     await invoke('cancel_ai_stream', { requestId });

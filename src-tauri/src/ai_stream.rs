@@ -41,6 +41,8 @@ lazy_static::lazy_static! {
             .expect("Failed to create AI stream HTTP client")
     };
     static ref ACTIVE_STREAMS: Mutex<HashMap<String, Arc<AtomicBool>>> = Mutex::new(HashMap::new());
+    /// Cancels that arrived before their stream registered (request id -> when).
+    static ref CANCEL_TOMBSTONES: Mutex<HashMap<String, Instant>> = Mutex::new(HashMap::new());
 }
 
 // ---------------------------------------------------------------------------
@@ -249,19 +251,53 @@ fn chunk_wait(elapsed: Duration) -> Option<(Duration, bool)> {
 // Cancel registry
 // ---------------------------------------------------------------------------
 
+/// A pre-registration cancel is kept this long, at most `MAX_TOMBSTONES` of them.
+const TOMBSTONE_TTL: Duration = Duration::from_secs(300);
+const MAX_TOMBSTONES: usize = 100;
+
+/// Drops tombstones older than the TTL, then the oldest ones beyond the cap.
+fn prune_tombstones(tombstones: &mut HashMap<String, Instant>, now: Instant) {
+    tombstones.retain(|_, at| now.saturating_duration_since(*at) < TOMBSTONE_TTL);
+    while tombstones.len() > MAX_TOMBSTONES {
+        let oldest = tombstones.iter().min_by_key(|(_, at)| **at).map(|(id, _)| id.clone());
+        match oldest {
+            Some(id) => {
+                tombstones.remove(&id);
+            }
+            None => break,
+        }
+    }
+}
+
+/// Registers the stream's cancel flag. If a cancel for this id already arrived
+/// (tombstone), the flag starts set, so the loop exits at once with "cancelled".
+/// Lock order (both functions): ACTIVE_STREAMS, then CANCEL_TOMBSTONES, so a cancel
+/// can't slip between the tombstone check and the registration.
 pub fn register_stream(request_id: &str) -> Arc<AtomicBool> {
-    let flag = Arc::new(AtomicBool::new(false));
-    if let Ok(mut map) = ACTIVE_STREAMS.lock() {
+    let mut active = ACTIVE_STREAMS.lock().ok();
+    let pre_cancelled = CANCEL_TOMBSTONES
+        .lock()
+        .map(|mut t| t.remove(request_id).is_some())
+        .unwrap_or(false);
+    let flag = Arc::new(AtomicBool::new(pre_cancelled));
+    if let Some(map) = active.as_mut() {
         map.insert(request_id.to_string(), flag.clone());
     }
     flag
 }
 
+/// Sets the flag of a registered stream; for an id not registered (yet), leaves a
+/// tombstone so a stream registering just after is cancelled immediately.
 pub fn cancel_stream(request_id: &str) {
-    if let Ok(map) = ACTIVE_STREAMS.lock() {
-        if let Some(flag) = map.get(request_id) {
-            flag.store(true, Ordering::SeqCst);
-        }
+    let active = ACTIVE_STREAMS.lock().ok();
+    if let Some(flag) = active.as_ref().and_then(|map| map.get(request_id)) {
+        flag.store(true, Ordering::SeqCst);
+        return;
+    }
+    if let Ok(mut t) = CANCEL_TOMBSTONES.lock() {
+        let now = Instant::now();
+        t.insert(request_id.to_string(), now);
+        prune_tombstones(&mut t, now);
     }
 }
 
@@ -644,5 +680,35 @@ mod tests {
         cancel_stream(id); // no-op: nothing registered
         assert!(!flag2.load(Ordering::SeqCst));
         cancel_stream("never-registered"); // no panic
+    }
+
+    #[test]
+    fn cancel_before_register_returns_cancelled_flag() {
+        let id = "test-cancel-before-register";
+        cancel_stream(id); // New Session pressed before the command registered
+        let flag = register_stream(id);
+        assert!(flag.load(Ordering::SeqCst));
+        unregister_stream(id);
+        // The tombstone is consumed: a later register of the same id starts fresh.
+        let again = register_stream(id);
+        assert!(!again.load(Ordering::SeqCst));
+        unregister_stream(id);
+    }
+
+    #[test]
+    fn tombstones_are_bounded() {
+        let mut t: HashMap<String, Instant> = HashMap::new();
+        let now = Instant::now();
+        t.insert("old".into(), now - Duration::from_secs(301));
+        t.insert("fresh".into(), now);
+        prune_tombstones(&mut t, now);
+        assert!(!t.contains_key("old"));
+        assert!(t.contains_key("fresh"));
+
+        for i in 0..(MAX_TOMBSTONES + 20) {
+            t.insert(format!("id{}", i), now + Duration::from_millis(i as u64));
+            prune_tombstones(&mut t, now);
+        }
+        assert!(t.len() <= MAX_TOMBSTONES);
     }
 }
