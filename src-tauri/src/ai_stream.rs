@@ -23,6 +23,11 @@ const ERR_IDLE: &str = "❌ The answer stopped arriving. Please try again.";
 const ERR_TOTAL: &str = "❌ The answer took longer than 3 minutes and was stopped. Please try again.";
 const ERR_HEADERS: &str = "❌ AI request timed out after 50 seconds. Please try again.";
 const ERR_CANCELLED: &str = "cancelled";
+const ERR_UNEXPECTED: &str = "❌ AI Proxy returned an unexpected response";
+const ERR_NO_ANSWER: &str = "❌ AI Proxy returned no answer. Please try again.";
+const ERR_CUT_OFF: &str = "❌ The answer was cut off. Please try again.";
+/// Most of a non-SSE / error body we read (only used to extract the error message).
+const MAX_ERROR_BODY: usize = 64 * 1024;
 
 lazy_static::lazy_static! {
     // Dedicated client for streaming: same TLS setting as AI_PROXY_CLIENT, but no
@@ -45,6 +50,8 @@ lazy_static::lazy_static! {
 #[derive(Debug, Clone, PartialEq)]
 pub enum SseEvent {
     Delta(String),
+    /// A choice carried a non-null `finish_reason` (the model finished normally).
+    Finished,
     Done,
     Error(String),
 }
@@ -64,9 +71,7 @@ impl SseParser {
         let mut events = Vec::new();
         while let Some(pos) = self.buffer.find('\n') {
             let line: String = self.buffer.drain(..=pos).collect();
-            if let Some(ev) = parse_line(&line) {
-                events.push(ev);
-            }
+            parse_line(&line, &mut events);
         }
         events
     }
@@ -74,40 +79,95 @@ impl SseParser {
     /// End of body: parse a trailing line that had no newline.
     pub fn finish(&mut self) -> Vec<SseEvent> {
         let rest = std::mem::take(&mut self.buffer);
-        parse_line(&rest).into_iter().collect()
+        let mut events = Vec::new();
+        parse_line(&rest, &mut events);
+        events
     }
 }
 
-fn parse_line(raw: &str) -> Option<SseEvent> {
+fn parse_line(raw: &str, events: &mut Vec<SseEvent>) {
     let line = raw.trim_end_matches(['\n', '\r']);
     if line.is_empty() || line.starts_with(':') {
-        return None;
+        return;
     }
-    let data = line.strip_prefix("data:")?;
+    let Some(data) = line.strip_prefix("data:") else { return };
     let data = data.strip_prefix(' ').unwrap_or(data).trim_end();
     if data == "[DONE]" {
-        return Some(SseEvent::Done);
+        events.push(SseEvent::Done);
+        return;
     }
-    let json: serde_json::Value = serde_json::from_str(data).ok()?;
-    if let Some(err) = json.get("error").filter(|e| !e.is_null()) {
-        let msg = err
-            .get("message")
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(data) else { return };
+    if let Some(msg) = json_error_message(&json) {
+        events.push(SseEvent::Error(msg));
+        return;
+    }
+    let Some(choice) = json.get("choices").and_then(|c| c.get(0)) else { return };
+    if let Some(content) = choice
+        .get("delta")
+        .and_then(|d| d.get("content"))
+        .and_then(|c| c.as_str())
+        .filter(|c| !c.is_empty())
+    {
+        events.push(SseEvent::Delta(content.to_string()));
+    }
+    if choice.get("finish_reason").and_then(|f| f.as_str()).is_some() {
+        events.push(SseEvent::Finished);
+    }
+}
+
+/// `error` as a string, or `error.message`, or the error JSON itself.
+fn json_error_message(json: &serde_json::Value) -> Option<String> {
+    let err = json.get("error").filter(|e| !e.is_null())?;
+    Some(
+        err.get("message")
             .and_then(|m| m.as_str())
             .map(str::to_string)
             .or_else(|| err.as_str().map(str::to_string))
-            .unwrap_or_else(|| err.to_string());
-        return Some(SseEvent::Error(msg));
+            .unwrap_or_else(|| err.to_string()),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Final result decisions (pure)
+// ---------------------------------------------------------------------------
+
+fn is_event_stream(content_type: Option<&str>) -> bool {
+    content_type
+        .map(|ct| ct.trim().to_ascii_lowercase().starts_with("text/event-stream"))
+        .unwrap_or(false)
+}
+
+/// Error for an HTTP 200 whose body is not SSE.
+fn non_stream_error(status: u16, body: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|j| json_error_message(&j))
+    {
+        Some(msg) => format!("❌ AI Proxy Error ({}): {}", status, msg),
+        None => ERR_UNEXPECTED.to_string(),
     }
-    let content = json
-        .get("choices")?
-        .get(0)?
-        .get("delta")?
-        .get("content")?
-        .as_str()?;
-    if content.is_empty() {
-        None
+}
+
+/// What was seen by the time the stream ended cleanly.
+#[derive(Debug, Default)]
+struct StreamEnd {
+    content_type_ok: bool,
+    saw_done: bool,
+    saw_finish_reason: bool,
+    saw_delta: bool,
+}
+
+/// A stream counts as complete only with SSE, at least one delta, and either
+/// `[DONE]` or a `finish_reason`. A cut-off answer is never a success.
+fn stream_outcome(end: &StreamEnd, full: String) -> Result<String, String> {
+    if !end.content_type_ok {
+        Err(ERR_UNEXPECTED.to_string())
+    } else if !end.saw_delta {
+        Err(ERR_NO_ANSWER.to_string())
+    } else if !end.saw_done && !end.saw_finish_reason {
+        Err(ERR_CUT_OFF.to_string())
     } else {
-        Some(SseEvent::Delta(content.to_string()))
+        Ok(full)
     }
 }
 
@@ -231,6 +291,29 @@ async fn cancelled(flag: &AtomicBool) {
 // Network loop
 // ---------------------------------------------------------------------------
 
+/// Reads up to `MAX_ERROR_BODY` bytes of the body (for error messages), with the
+/// same idle/total timeouts and cancel as the stream. Timeouts end the read early.
+async fn read_body_bounded(
+    response: &mut reqwest::Response,
+    flag: &AtomicBool,
+    start: Instant,
+) -> Result<String, String> {
+    let mut bytes: Vec<u8> = Vec::new();
+    while bytes.len() < MAX_ERROR_BODY {
+        let Some((wait, _)) = chunk_wait(start.elapsed()) else { break };
+        let chunk = tokio::select! {
+            r = tokio::time::timeout(wait, response.chunk()) => match r {
+                Ok(Ok(Some(c))) => c,
+                _ => break,
+            },
+            _ = cancelled(flag) => return Err(ERR_CANCELLED.to_string()),
+        };
+        bytes.extend_from_slice(&chunk);
+    }
+    bytes.truncate(MAX_ERROR_BODY);
+    Ok(String::from_utf8_lossy(&bytes).trim().to_string())
+}
+
 /// POSTs the conversation with `stream: true`, emits `ai_stream_delta`
 /// `{ request_id, text }` per content delta, and returns the full text.
 pub async fn stream_conversation(
@@ -286,36 +369,46 @@ pub async fn stream_conversation(
 
     let status = response.status();
     if !status.is_success() {
-        let body = tokio::time::timeout(IDLE_TIMEOUT, response.text())
-            .await
+        let body = read_body_bounded(&mut response, &flag, start).await?;
+        let error_msg = serde_json::from_str::<serde_json::Value>(&body)
             .ok()
-            .and_then(|r| r.ok())
-            .unwrap_or_default();
-        let parsed: serde_json::Value = serde_json::from_str(&body)
-            .unwrap_or_else(|_| serde_json::json!({ "error": body }));
-        let error_msg = parsed["error"]
-            .as_str()
-            .or_else(|| parsed["error"]["message"].as_str())
-            .unwrap_or(&body);
+            .and_then(|j| json_error_message(&j))
+            .unwrap_or(body);
         return Err(format!("❌ AI Proxy Error ({}): {}", status.as_u16(), error_msg));
+    }
+
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok());
+    if !is_event_stream(content_type) {
+        println!("[Rust AI Stream] Not an event stream (status {})", status.as_u16());
+        let body = read_body_bounded(&mut response, &flag, start).await?;
+        return Err(non_stream_error(status.as_u16(), &body));
     }
 
     let mut parser = SseParser::new();
     let mut decoder = Utf8Decoder::new();
     let mut full = String::new();
+    let mut end = StreamEnd { content_type_ok: true, ..StreamEnd::default() };
 
     // Returns Ok(true) when [DONE] was seen.
-    let handle = |events: Vec<SseEvent>, full: &mut String| -> Result<bool, String> {
+    let handle = |events: Vec<SseEvent>, full: &mut String, end: &mut StreamEnd| -> Result<bool, String> {
         for ev in events {
             match ev {
                 SseEvent::Delta(text) => {
+                    end.saw_delta = true;
                     full.push_str(&text);
                     let _ = app.emit(
                         "ai_stream_delta",
                         serde_json::json!({ "request_id": request_id, "text": text }),
                     );
                 }
-                SseEvent::Done => return Ok(true),
+                SseEvent::Finished => end.saw_finish_reason = true,
+                SseEvent::Done => {
+                    end.saw_done = true;
+                    return Ok(true);
+                }
                 SseEvent::Error(msg) => return Err(format!("❌ AI Proxy Error: {}", msg)),
             }
         }
@@ -342,7 +435,7 @@ pub async fn stream_conversation(
         match chunk {
             Some(bytes) => {
                 let text = decoder.push(&bytes);
-                if handle(parser.push(&text), &mut full)? {
+                if handle(parser.push(&text), &mut full, &mut end)? {
                     break;
                 }
             }
@@ -351,18 +444,20 @@ pub async fn stream_conversation(
                 let tail = decoder.finish();
                 let mut events = parser.push(&tail);
                 events.extend(parser.finish());
-                handle(events, &mut full)?;
+                handle(events, &mut full, &mut end)?;
                 break;
             }
         }
     }
 
     println!(
-        "[Rust AI Stream] Done in {:?}, response length: {} chars",
+        "[Rust AI Stream] Ended in {:?}, response length: {} chars, done: {}, finish_reason: {}",
         start.elapsed(),
-        full.len()
+        full.len(),
+        end.saw_done,
+        end.saw_finish_reason
     );
-    Ok(full)
+    stream_outcome(&end, full)
 }
 
 #[cfg(test)]
@@ -481,6 +576,58 @@ mod tests {
         assert_eq!(chunk_wait(Duration::from_secs(160)), Some((Duration::from_secs(20), true)));
         assert_eq!(chunk_wait(Duration::from_secs(180)), None);
         assert_eq!(chunk_wait(Duration::from_secs(200)), None);
+    }
+
+    #[test]
+    fn parser_recognizes_finish_reason() {
+        let mut p = SseParser::new();
+        let events = p.push(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"end\"},\"finish_reason\":\"stop\"}]}\n\
+             data: {\"choices\":[{\"delta\":{},\"finish_reason\":null}]}\n\
+             data: {\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"length\"}]}\n",
+        );
+        assert_eq!(events, vec![delta("end"), SseEvent::Finished, SseEvent::Finished]);
+        // An error is still reported first, even with a finish_reason.
+        let events = p.push("data: {\"error\":{\"message\":\"boom\"},\"choices\":[{\"finish_reason\":\"error\"}]}\n");
+        assert_eq!(events, vec![SseEvent::Error("boom".to_string())]);
+    }
+
+    fn end(content_type_ok: bool, saw_done: bool, saw_finish_reason: bool, saw_delta: bool) -> StreamEnd {
+        StreamEnd { content_type_ok, saw_done, saw_finish_reason, saw_delta }
+    }
+
+    #[test]
+    fn outcome_done_with_deltas_is_ok() {
+        assert_eq!(stream_outcome(&end(true, true, false, true), "Hi".into()), Ok("Hi".to_string()));
+        assert_eq!(stream_outcome(&end(true, false, true, true), "Hi".into()), Ok("Hi".to_string()));
+    }
+
+    #[test]
+    fn outcome_non_sse_body_is_error() {
+        let r = stream_outcome(&end(false, false, false, false), String::new());
+        assert_eq!(r, Err(ERR_UNEXPECTED.to_string()));
+        assert_eq!(non_stream_error(200, "<html>gateway</html>"), ERR_UNEXPECTED);
+        assert_eq!(
+            non_stream_error(200, "{\"error\":{\"message\":\"quota\"}}"),
+            "❌ AI Proxy Error (200): quota"
+        );
+        assert_eq!(non_stream_error(200, "{\"error\":\"nope\"}"), "❌ AI Proxy Error (200): nope");
+        assert!(is_event_stream(Some("text/event-stream")));
+        assert!(is_event_stream(Some("Text/Event-Stream; charset=utf-8")));
+        assert!(!is_event_stream(Some("application/json")));
+        assert!(!is_event_stream(None));
+    }
+
+    #[test]
+    fn outcome_end_without_done_or_finish_is_cut_off() {
+        let r = stream_outcome(&end(true, false, false, true), "partial".into());
+        assert_eq!(r, Err(ERR_CUT_OFF.to_string()));
+    }
+
+    #[test]
+    fn outcome_without_any_delta_is_no_answer() {
+        assert_eq!(stream_outcome(&end(true, true, false, false), String::new()), Err(ERR_NO_ANSWER.to_string()));
+        assert_eq!(stream_outcome(&end(true, false, false, false), String::new()), Err(ERR_NO_ANSWER.to_string()));
     }
 
     #[test]
