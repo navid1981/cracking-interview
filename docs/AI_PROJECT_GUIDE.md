@@ -709,7 +709,7 @@ The app includes a full authentication and subscription system using Supabase an
 │  Settings → Account Tab → Subscription, quota, audio usage, upgrade      │
 │  Settings → AI Models Tab → Model selection, Input Mode, BYO API key     │
 │  Settings → HotKeys Tab → Customize keyboard shortcuts                   │
-│  Settings → App Tab → Transparency, Theme, Stealth Mode                  │
+│  Settings → App Tab → Transparency, Dark mode, Stealth Mode              │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼

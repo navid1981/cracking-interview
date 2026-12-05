@@ -1624,11 +1624,6 @@ button.chrome-status:hover:not(:disabled) {
   text-align: right;
 }
 
-/* Theme toggle (pair of buttons) */
-
-
-
-
 /* Stealth toggle switch */
 .stealth-toggle-row {
   display: flex;
