@@ -1108,22 +1108,28 @@ async fn supabase_sign_in(
     password: String,
 ) -> Result<serde_json::Value, String> {
     const SUPABASE_URL: &str = "https://uudwpcjxbwtszhhcgybj.supabase.co";
+    const SUPABASE_ANON_KEY: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1ZHdwY2p4Ynd0c3poaGNneWJqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ5MTAzMDksImV4cCI6MjA4MDQ4NjMwOX0.wKsiXAAK3q2pQdR8UGT7gXeBsXUDki-YAuB0CtJ9ZUI";
     
     println!("[Auth] Signing in user: {}", email);
     
+    let client = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
+
     let payload = serde_json::json!({
         "email": email,
         "password": password
     });
 
-    // Certificate checks first; insecure retry only for corporate SSL inspection.
-    let response = auth_store::auth_post(
-        &format!("{}/auth/v1/token?grant_type=password", SUPABASE_URL),
-        &payload,
-        None,
-    )
-    .await
-    .map_err(|e| format!("❌ Sign in request failed: {}", e))?;
+    let response = client
+        .post(format!("{}/auth/v1/token?grant_type=password", SUPABASE_URL))
+        .header("Content-Type", "application/json")
+        .header("apikey", SUPABASE_ANON_KEY)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("❌ Sign in request failed: {}", e))?;
 
     let status = response.status();
     let response_text = response.text().await
