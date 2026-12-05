@@ -301,6 +301,12 @@ pub fn bring_to_front_without_focus(win: &tauri::WebviewWindow) {
 pub fn toggle_visibility_without_focus(app: &tauri::AppHandle) {
     crate::resilience::record_user_interaction();
     if let Some(win) = app.get_webview_window("main") {
+        crate::resilience::log_event(&format!(
+            "[hotkey-diag] toggle stealth={} visible={:?} user_hidden={}",
+            crate::STEALTH_ENABLED.load(Ordering::Relaxed),
+            win.is_visible(),
+            crate::resilience::USER_HIDDEN.load(Ordering::Relaxed)
+        ));
         #[cfg(target_os = "windows")]
         {
             if crate::STEALTH_ENABLED.load(Ordering::Relaxed) {
@@ -1000,6 +1006,11 @@ unsafe extern "system" fn windows_keyboard_proc(
 
                 if let Some((action, h_ctrl, h_alt, h_shift, h_cmd, clashes_with_tab_switch)) = matched {
                     let is_stealth = crate::STEALTH_ENABLED.load(Ordering::Relaxed) || action.always_swallow() || clashes_with_tab_switch;
+                    crate::resilience::log_event(&format!(
+                        "[hotkey-diag] hook matched {} swallowed={}",
+                        action.label(),
+                        is_stealth
+                    ));
                     if is_stealth {
                         println!("🕵️ [stealth-hotkey-windows] Swallowed key event for {}", action.label());
                         if h_ctrl { WIN_CTRL_COMBO_FIRED.store(true, Ordering::Relaxed); }
@@ -1059,6 +1070,7 @@ fn init_windows_hook() {
                     WIN_HOOK_HANDLE.store(h.0 as isize, Ordering::Relaxed);
                     SWALLOWING_ACTIVE.store(true, Ordering::Relaxed);
                     println!("🕵️ [stealth-hotkey-windows] ✅ WH_KEYBOARD_LL installed. Key event swallowing ENABLED.");
+                    crate::resilience::log_event("[hotkey-diag] WH_KEYBOARD_LL installed");
 
                     let mut msg = MSG::default();
                     while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -1068,6 +1080,7 @@ fn init_windows_hook() {
                 }
                 Err(e) => {
                     println!("⚠️ [stealth-hotkey-windows] Failed to install WH_KEYBOARD_LL: {:?}", e);
+                    crate::resilience::log_event(&format!("[hotkey-diag] WH_KEYBOARD_LL install failed: {:?}", e));
                     SWALLOWING_ACTIVE.store(false, Ordering::Relaxed);
                 }
             }

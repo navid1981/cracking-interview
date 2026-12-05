@@ -461,6 +461,7 @@ fn register_hotkey(
         .on_shortcut(hotkey, move |_app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
                 println!("⌨️ Hotkey pressed ({}): {}", label, hk);
+                resilience::log_event(&format!("[hotkey-diag] fallback fired {}", label));
                 let h = handle.clone();
                 let _ = handle.run_on_main_thread(move || {
                     if let Some(win) = h.get_webview_window("main") {
@@ -477,6 +478,13 @@ fn register_hotkey(
 fn register_hotkeys(app: &tauri::AppHandle, cfg: &HotkeysConfig) -> Result<(), String> {
     // 1. Setup OS-level stealth hotkeys (key event swallowing + zero focus loss).
     let swallowing_active = stealth_hotkey::setup_stealth_hotkeys(app, cfg);
+    resilience::log_event(&format!(
+        "[hotkey-diag] register_hotkeys hook_active={} stealth={} toggle={} args={:?}",
+        swallowing_active,
+        STEALTH_ENABLED.load(Ordering::Relaxed),
+        cfg.toggle_visibility,
+        std::env::args().skip(1).collect::<Vec<_>>()
+    ));
     if swallowing_active {
         println!("🕵️ [hotkeys] Stealth hotkeys active with OS-level event swallowing & blur prevention.");
         return Ok(());
@@ -527,6 +535,7 @@ fn register_toggle_visibility_hotkey(app: &tauri::AppHandle, hotkey: &str) -> Re
         .on_shortcut(hotkey, move |_app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
                 println!("⌨️ Hotkey pressed (toggle): {}", hk);
+                resilience::log_event("[hotkey-diag] fallback fired toggle");
                 let h = handle.clone();
                 let _ = handle.run_on_main_thread(move || {
                     stealth_hotkey::toggle_visibility_without_focus(&h);
@@ -1748,6 +1757,7 @@ async fn set_keyboard_input_mode(app: tauri::AppHandle, enabled: bool) -> Result
 #[tauri::command]
 async fn set_stealth_mode(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     STEALTH_ENABLED.store(enabled, Ordering::Relaxed);
+    resilience::log_event(&format!("[hotkey-diag] set_stealth_mode enabled={}", enabled));
     save_stealth_preference(&app, enabled);
     println!("[AppSettings] Stealth preference saved: {}", enabled);
 
