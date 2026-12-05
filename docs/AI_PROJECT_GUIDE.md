@@ -46,7 +46,7 @@ The primary source code is:
   - `src/components/SignInForm.tsx`: Email/password sign in form
   - `src/components/SignUpForm.tsx`: Email/password sign up form
   - `src/components/SetupChecklist.tsx` + `.css`: setup steps (main-screen card + compact Settings → App panel)
-  - `src/components/settings/AppSettingsTab.tsx`: Settings → App (Transparency, Theme, Stealth Mode, Setup & Permissions); Stealth boxes use `.stealth-box.is-active|is-inactive|is-locked` (theme-aware via `--tone` + `color-mix`)
+  - `src/components/settings/AppSettingsTab.tsx`: Settings → App (Transparency, Dark mode switch, Stealth Mode, Setup & Permissions incl. the Live Audio streaming switch); Stealth boxes use `.stealth-box.is-active|is-inactive|is-locked` (theme-aware via `--tone` + `color-mix`)
   - `src/components/settings/HotkeysSettingsTab.tsx`: Settings → HotKeys, data-driven field list (`SECTIONS`)
   - `src/components/settings/AccountSettingsTab.tsx`: Settings → Account (tier badge, usage bars, Upgrade / Manage Subscription, Sign Out); presentational, App passes values and callbacks (`handleManageSubscription` opens the billing portal)
   - `src/components/settings/ModelsSettingsTab.tsx`: Settings → AI Models (Pro model select, free/BYO model line, Bring Your Own API Key box, Free Tier Limitations / Pro Features); BYO draft/error/verifying state stays in App
@@ -2103,8 +2103,8 @@ The "App" tab in the Settings modal provides three app-level preferences that pe
 - Windows: Sets `WS_EX_LAYERED` + `SetLayeredWindowAttributes(LWA_ALPHA)` via Win32 API
 - Persisted in `localStorage('window_opacity')`, applied on startup via `useEffect`
 
-**Theme Toggle (Light / Dark):**
-- Two buttons: ☀️ Light / 🌙 Dark
+**Dark mode (switch):**
+- One on/off switch "Dark mode" (on = dark), same style as the other switches on the tab; replaces the old ☀️ Light / 🌙 Dark buttons
 - Sets `data-theme` attribute on `document.documentElement`
 - CSS uses `:root` variables for light theme, `[data-theme="dark"]` overrides for dark theme
 - Dark palette: `#0a0a0f` background, `#1a1a2e` surface, `#d1d5db` text (matches website theme)

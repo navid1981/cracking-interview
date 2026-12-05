@@ -30,4 +30,14 @@ describe('AppSettingsTab', () => {
     expect(toggleAt).toBeLessThan(aboutAt);
     expect(html.indexOf('Stealth Mode')).toBeLessThan(setupAt);
   });
+
+  it('theme_is_a_dark_mode_switch', () => {
+    const light = renderToStaticMarkup(<AppSettingsTab {...base} theme="light" />);
+    expect(light).toContain('Dark mode');
+    expect(light).not.toContain('☀️ Light');
+    expect(light).not.toContain('🌙 Dark');
+    expect(light).toMatch(/<input type="checkbox" aria-label="Dark mode"\/>/);
+    const dark = renderToStaticMarkup(<AppSettingsTab {...base} theme="dark" />);
+    expect(dark).toMatch(/<input type="checkbox" aria-label="Dark mode" checked=""\/>/);
+  });
 });

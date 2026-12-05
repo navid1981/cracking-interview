@@ -1625,37 +1625,9 @@ button.chrome-status:hover:not(:disabled) {
 }
 
 /* Theme toggle (pair of buttons) */
-.theme-toggle-group {
-  display: flex;
-  gap: 8px;
-}
 
-.theme-toggle-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
 
-.theme-toggle-btn:hover {
-  border-color: var(--primary-blue);
-}
 
-.theme-toggle-btn.active {
-  background: var(--primary-blue);
-  color: white;
-  border-color: var(--primary-blue);
-}
 
 /* Stealth toggle switch */
 .stealth-toggle-row {

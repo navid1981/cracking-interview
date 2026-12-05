@@ -67,15 +67,19 @@ export default function AppSettingsTab({
       </div>
 
       <div className="app-settings-group">
-        <div className="app-settings-label">Theme</div>
-        <div className="app-settings-desc">Switch between light and dark appearance.</div>
-        <div className="theme-toggle-group">
-          <button className={`theme-toggle-btn ${theme === 'light' ? 'active' : ''}`} onClick={() => onThemeChange('light')}>
-            ☀️ Light
-          </button>
-          <button className={`theme-toggle-btn ${theme === 'dark' ? 'active' : ''}`} onClick={() => onThemeChange('dark')}>
-            🌙 Dark
-          </button>
+        <div className="app-settings-label">Dark mode</div>
+        <div className="app-settings-desc">Use a dark appearance.</div>
+        <div className="stealth-toggle-row">
+          <label className="toggle-switch">
+            <input
+              type="checkbox"
+              aria-label="Dark mode"
+              checked={theme === 'dark'}
+              onChange={(e) => onThemeChange(e.target.checked ? 'dark' : 'light')}
+            />
+            <span className="toggle-switch-slider" />
+          </label>
+          <span className="stealth-label">{theme === 'dark' ? 'Enabled' : 'Disabled'}</span>
         </div>
       </div>
 
