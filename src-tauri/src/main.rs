@@ -2800,20 +2800,6 @@ fn set_hotkeys(
         capture_selection,
     };
 
-    // The OS hook (when active) handles every hotkey itself: give it the new list and skip the
-    // global-shortcut fallbacks, or each unswallowed press would fire twice.
-    if stealth_hotkey::setup_stealth_hotkeys(&app, &next) {
-        save_hotkeys_to_disk(&app, &next)?;
-        return state
-            .0
-            .lock()
-            .map_err(|_| "Hotkeys state lock poisoned".to_string())
-            .map(|mut guard| {
-                *guard = next.clone();
-                next
-            });
-    }
-
     // Register text first, then screenshot; rollback if anything fails.
     if let Err(e) = register_hotkey(&app, &next.text, "hotkey-solve-text", "text") {
         // Restore old
