@@ -1040,7 +1040,11 @@ unsafe extern "system" fn windows_keyboard_proc(
 
 #[cfg(target_os = "windows")]
 fn init_windows_hook() {
-    std::thread::spawn(|| {
+    // Wait for the hook thread's result: callers decide from SWALLOWING_ACTIVE whether to also
+    // register global-shortcut fallbacks. Reading it before the thread set it made both fire,
+    // and an unswallowed (stealth off) hotkey then ran twice (e.g. hide + show = no change).
+    let (tx, rx) = std::sync::mpsc::channel::<bool>();
+    std::thread::spawn(move || {
         use windows::Win32::UI::WindowsAndMessaging::*;
         use windows::Win32::System::Threading::GetCurrentThreadId;
         unsafe {
@@ -1058,6 +1062,7 @@ fn init_windows_hook() {
                 Ok(h) => {
                     WIN_HOOK_HANDLE.store(h.0 as isize, Ordering::Relaxed);
                     SWALLOWING_ACTIVE.store(true, Ordering::Relaxed);
+                    let _ = tx.send(true);
                     println!("🕵️ [stealth-hotkey-windows] ✅ WH_KEYBOARD_LL installed. Key event swallowing ENABLED.");
 
                     let mut msg = MSG::default();
@@ -1069,10 +1074,49 @@ fn init_windows_hook() {
                 Err(e) => {
                     println!("⚠️ [stealth-hotkey-windows] Failed to install WH_KEYBOARD_LL: {:?}", e);
                     SWALLOWING_ACTIVE.store(false, Ordering::Relaxed);
+                    let _ = tx.send(false);
                 }
             }
         }
     });
+    if !wait_for_hook_install(rx, std::time::Duration::from_secs(2)) {
+        println!("⚠️ [stealth-hotkey-windows] Hook not confirmed; using global-shortcut fallback");
+    }
+}
+
+/// Waits for the hook thread to report whether the OS hook installed. No report within
+/// `timeout` (or a dropped sender) counts as not installed.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn wait_for_hook_install(rx: std::sync::mpsc::Receiver<bool>, timeout: std::time::Duration) -> bool {
+    rx.recv_timeout(timeout).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod hook_install_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn hook_install_result_is_awaited() {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            tx.send(true).unwrap();
+        });
+        assert!(wait_for_hook_install(rx, Duration::from_secs(2)));
+
+        let (tx, rx) = mpsc::channel();
+        tx.send(false).unwrap();
+        assert!(!wait_for_hook_install(rx, Duration::from_secs(2)));
+
+        let (tx, rx) = mpsc::channel::<bool>();
+        drop(tx);
+        assert!(!wait_for_hook_install(rx, Duration::from_secs(2)));
+
+        let (_tx, rx) = mpsc::channel::<bool>();
+        assert!(!wait_for_hook_install(rx, Duration::from_millis(30)));
+    }
 }
 
 #[cfg(test)]
