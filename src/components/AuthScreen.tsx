@@ -14,9 +14,11 @@ type AuthView = 'signin' | 'signup' | 'forgot-password' | 'check-email';
 
 interface AuthScreenProps {
   onAuthSuccess: () => void;
+  /** Message from a failed "Keep me signed in" restore, shown on Sign In. */
+  notice?: string | null;
 }
 
-export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
+export default function AuthScreen({ onAuthSuccess, notice }: AuthScreenProps) {
   const [view, setView] = useState<AuthView>('signin');
   const [message, setMessage] = useState<string>('');
   const [emailForReset, setEmailForReset] = useState<string>('');
@@ -46,6 +48,7 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
         {view === 'signin' && (
           <SignInForm
             onSuccess={onAuthSuccess}
+            notice={notice}
             onSwitchToSignUp={() => setView('signup')}
             onForgotPassword={() => setView('forgot-password')}
           />

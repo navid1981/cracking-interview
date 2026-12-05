@@ -4,23 +4,25 @@
 
 import { useState } from 'react';
 import { signIn } from '../services/supabase';
+import { afterSignIn, keepSignedIn, setKeepSignedIn } from '../services/authPersistence';
 
 interface SignInFormProps {
   onSuccess: () => void;
   onSwitchToSignUp: () => void;
   onForgotPassword: () => void;
+  /** e.g. "Couldn't restore your session. Please sign in." after a failed launch restore. */
+  notice?: string | null;
 }
 
-export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPassword }: SignInFormProps) {
-  // Email is always remembered; password only if "Remember me" was checked
+export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPassword, notice }: SignInFormProps) {
+  // Email is always remembered. The password is never stored; "Keep me signed in" keeps the
+  // session (refresh token) in the OS keychain instead.
   const rememberedEmail = localStorage.getItem('cracking_interview_remembered_email') || '';
-  const rememberedPassword = localStorage.getItem('cracking_interview_remembered_password') || '';
-  const hadRememberedPassword = !!rememberedPassword;
-  
+
   const [email, setEmail] = useState(rememberedEmail);
-  const [password, setPassword] = useState(rememberedPassword);
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(hadRememberedPassword);
+  const [keepMeSignedIn, setKeepMeSignedIn] = useState(keepSignedIn);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,6 +31,8 @@ export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPasswo
     setError(null);
     setIsLoading(true);
 
+    // Set the choice first so the auth listener (fired by the new session) honours it.
+    setKeepSignedIn(keepMeSignedIn);
     try {
       const result = await signIn(email, password);
       
@@ -46,15 +50,7 @@ export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPasswo
       } else {
         // Always remember email
         localStorage.setItem('cracking_interview_remembered_email', email);
-        
-        // "Remember me" controls password only
-        if (rememberMe) {
-          localStorage.setItem('cracking_interview_remember_me', 'true');
-          localStorage.setItem('cracking_interview_remembered_password', password);
-        } else {
-          localStorage.removeItem('cracking_interview_remember_me');
-          localStorage.removeItem('cracking_interview_remembered_password');
-        }
+        await afterSignIn(keepMeSignedIn, result.session?.refresh_token ?? '');
         onSuccess();
       }
     } catch (err) {
@@ -69,6 +65,7 @@ export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPasswo
       <h2>Welcome Back</h2>
 
       {error && <p className="auth-message error">{error}</p>}
+      {!error && notice && <p className="auth-message error">{notice}</p>}
 
       <div className="form-group">
         <label htmlFor="email">Email</label>
@@ -113,11 +110,11 @@ export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPasswo
         <label className="remember-me-label">
           <input
             type="checkbox"
-            checked={rememberMe}
-            onChange={(e) => setRememberMe(e.target.checked)}
+            checked={keepMeSignedIn}
+            onChange={(e) => setKeepMeSignedIn(e.target.checked)}
             className="remember-me-checkbox"
           />
-          Remember me
+          Keep me signed in
         </label>
         <button
           type="button"

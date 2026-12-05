@@ -14,7 +14,23 @@ vi.mock('../services/supabase', () => ({
   signOut: () => supabaseSignOut(),
 }));
 
+const persistence = {
+  keep: true,
+  restore: vi.fn(async () => ({ kind: 'none' } as { kind: string; message?: string })),
+  save: vi.fn(async (_t: string) => {}),
+  del: vi.fn(async () => {}),
+  migrate: vi.fn(),
+};
+vi.mock('../services/authPersistence', () => ({
+  keepSignedIn: () => persistence.keep,
+  restoreSession: () => persistence.restore(),
+  saveRefreshToken: (t: string) => persistence.save(t),
+  deleteRefreshToken: () => persistence.del(),
+  migrateLegacyCredentials: () => persistence.migrate(),
+}));
+
 import { useAuth, type SignedInInfo } from './useAuth';
+import { deferred } from './testing/renderHook';
 
 const STORAGE_KEY = 'sb-uudwpcjxbwtszhhcgybj-auth-token';
 const session = (id: string, token = 'tok') => ({ access_token: token, user: { id, email: `${id}@x.com` } });
@@ -41,15 +57,80 @@ beforeEach(() => {
   supabaseSignOut.mockReset();
   supabaseSignOut.mockResolvedValue({ error: null });
   localStorage.clear();
+  persistence.keep = true;
+  persistence.restore.mockReset();
+  persistence.restore.mockResolvedValue({ kind: 'none' });
+  persistence.save.mockReset();
+  persistence.del.mockReset();
+  persistence.migrate.mockReset();
 });
 
+const settle = () => act(async () => {});
+
 describe('useAuth', () => {
-  it('startup_clears_stored_session_and_stops_loading', () => {
+  it('startup_clears_stored_session_and_stops_loading', async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(session('A')));
     const { result } = setup();
+    await settle();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(persistence.migrate).toHaveBeenCalledTimes(1);
     expect(result.current.authLoading).toBe(false);
     expect(result.current.authUser).toBeNull();
+  });
+
+  it('launch_with_keep_signed_in_restores_and_signs_in', async () => {
+    const d = deferred<{ kind: string }>();
+    persistence.restore.mockReturnValue(d.promise);
+    const { result, calls } = setup();
+    expect(result.current.authLoading).toBe(true);
+    await act(async () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(session('A', 'fresh')));
+      d.resolve({ kind: 'restored' });
+    });
+    await settle();
+    expect(result.current.authLoading).toBe(false);
+    expect(result.current.authUser?.id).toBe('A');
+    expect(calls.signedIn[0]).toMatchObject({ user: { id: 'A' }, accessToken: 'fresh', source: 'signin' });
+  });
+
+  it('launch_restore_failure_exposes_message', async () => {
+    persistence.restore.mockResolvedValue({ kind: 'failed', message: "Couldn't restore your session. Please sign in." });
+    const { result, calls } = setup();
+    await settle();
+    expect(result.current.authLoading).toBe(false);
+    expect(result.current.restoreMessage).toBe("Couldn't restore your session. Please sign in.");
+    expect(calls.signedIn).toHaveLength(0);
+  });
+
+  it('launch_with_keep_signed_in_off_skips_restore', async () => {
+    persistence.keep = false;
+    const { result } = setup();
+    await settle();
+    expect(persistence.restore).not.toHaveBeenCalled();
+    expect(result.current.authLoading).toBe(false);
+  });
+
+  it('listener_token_refresh_saves_new_refresh_token', async () => {
+    setup();
+    await settle();
+    await emit('TOKEN_REFRESHED', { ...session('A'), refresh_token: 'r2' });
+    expect(persistence.save).toHaveBeenCalledWith('r2');
+  });
+
+  it('listener_does_not_save_when_keep_signed_in_off', async () => {
+    persistence.keep = false;
+    setup();
+    await settle();
+    await emit('TOKEN_REFRESHED', { ...session('A'), refresh_token: 'r2' });
+    expect(persistence.save).not.toHaveBeenCalled();
+  });
+
+  it('sign_out_deletes_token', async () => {
+    const { result } = setup();
+    await settle();
+    await emit('SIGNED_IN', session('A'));
+    await act(async () => { await result.current.signOut(); });
+    expect(persistence.del).toHaveBeenCalledTimes(1);
   });
 
   it('listener_signed_in_sets_user_and_calls_on_signed_in', async () => {

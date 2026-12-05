@@ -1,0 +1,109 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// In-memory keychain + a scripted refresh behind the Tauri commands.
+const keychain = new Map<string, string>();
+let keychainFails = false;
+let refresh: (token: string) => Promise<unknown> = async () => { throw new Error('not set'); };
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(async (cmd: string, args: Record<string, string>) => {
+    if (cmd.startsWith('secret_') && keychainFails) throw new Error('keychain denied');
+    if (cmd === 'secret_get') return keychain.get(args.name) ?? null;
+    if (cmd === 'secret_set') { keychain.set(args.name, args.value); return null; }
+    if (cmd === 'secret_delete') { keychain.delete(args.name); return null; }
+    if (cmd === 'supabase_refresh_session') return refresh(args.refreshToken);
+    throw new Error(`unexpected ${cmd}`);
+  }),
+}));
+// The real supabase.ts builds a client at import; give it a harmless fake.
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({ auth: { setSession: () => Promise.resolve({}), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }),
+}));
+
+import {
+  afterSignIn, keepSignedIn, migrateLegacyCredentials, restoreSession, setKeepSignedIn,
+} from './authPersistence';
+
+const NAME = 'supabase_refresh_token';
+const STORAGE_KEY = 'sb-uudwpcjxbwtszhhcgybj-auth-token';
+const authResponse = (access: string, refreshToken: string) => ({
+  access_token: access, refresh_token: refreshToken, expires_in: 3600, user: { id: 'U', email: 'u@x.com' },
+});
+
+beforeEach(() => {
+  keychain.clear();
+  keychainFails = false;
+  localStorage.clear();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+describe('authPersistence', () => {
+  it('keep_signed_in_defaults_true_and_persists', () => {
+    expect(keepSignedIn()).toBe(true);
+    setKeepSignedIn(false);
+    expect(keepSignedIn()).toBe(false);
+    setKeepSignedIn(true);
+    expect(keepSignedIn()).toBe(true);
+  });
+
+  it('migrate_removes_legacy_password', () => {
+    localStorage.setItem('cracking_interview_remembered_password', 'secret');
+    localStorage.setItem('cracking_interview_remember_me', 'true');
+    localStorage.setItem('cracking_interview_remembered_email', 'u@x.com');
+    migrateLegacyCredentials();
+    expect(localStorage.getItem('cracking_interview_remembered_password')).toBeNull();
+    expect(localStorage.getItem('cracking_interview_remember_me')).toBeNull();
+    expect(localStorage.getItem('cracking_interview_remembered_email')).toBe('u@x.com');
+  });
+
+  it('restore_without_token_returns_none', async () => {
+    const spy = vi.fn();
+    refresh = spy;
+    expect(await restoreSession()).toEqual({ kind: 'none' });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('restore_success_stores_session_and_saves_rotated_token', async () => {
+    keychain.set(NAME, 'r1');
+    refresh = async (t) => { expect(t).toBe('r1'); return authResponse('a2', 'r2'); };
+    expect(await restoreSession()).toEqual({ kind: 'restored' });
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).access_token).toBe('a2');
+    expect(keychain.get(NAME)).toBe('r2');
+  });
+
+  it('restore_invalid_grant_deletes_token', async () => {
+    keychain.set(NAME, 'r1');
+    refresh = async () => { throw 'invalid_grant'; };
+    expect(await restoreSession()).toEqual({ kind: 'none' });
+    expect(keychain.has(NAME)).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('restore_network_error_keeps_token', async () => {
+    keychain.set(NAME, 'r1');
+    refresh = async () => { throw '❌ Session refresh failed: dns error'; };
+    expect(await restoreSession()).toEqual({ kind: 'failed', message: "Couldn't restore your session. Please sign in." });
+    expect(keychain.get(NAME)).toBe('r1');
+  });
+
+  it('restore_keychain_error_returns_none', async () => {
+    keychainFails = true;
+    const spy = vi.fn();
+    refresh = spy;
+    expect(await restoreSession()).toEqual({ kind: 'none' });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('sign_in_checked_saves_token', async () => {
+    await afterSignIn(true, 'r9');
+    expect(keepSignedIn()).toBe(true);
+    expect(keychain.get(NAME)).toBe('r9');
+  });
+
+  it('sign_in_unchecked_deletes_token', async () => {
+    keychain.set(NAME, 'old');
+    await afterSignIn(false, 'r9');
+    expect(keepSignedIn()).toBe(false);
+    expect(keychain.has(NAME)).toBe(false);
+  });
+});

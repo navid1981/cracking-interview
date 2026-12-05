@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { onAuthStateChange, signOut as supabaseSignOut } from '../services/supabase';
+import {
+  deleteRefreshToken, keepSignedIn, migrateLegacyCredentials, restoreSession, saveRefreshToken,
+} from '../services/authPersistence';
 
 const SUPABASE_URL = 'https://uudwpcjxbwtszhhcgybj.supabase.co';
 /** localStorage key where supabase-js keeps the session. */
@@ -25,20 +28,38 @@ export function useAuth(opts: {
   const authUserIdRef = useRef<string | null>(null);
   authUserIdRef.current = authUser?.id ?? null;
   const [authLoading, setAuthLoading] = useState(true);
+  /** Shown on the Sign In screen when a "Keep me signed in" restore failed (e.g. offline). */
+  const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
   const callbacksRef = useRef(opts);
   callbacksRef.current = opts;
 
   useEffect(() => {
-    // On app start: always clear the session so the user lands on Sign In.
-    // "Remember me" only pre-fills credentials — it does NOT auto-login.
+    // On app start: drop any stale WebView session; "Keep me signed in" restores a fresh one
+    // from the OS keychain (authPersistence). Old versions' plain-text password is removed.
+    migrateLegacyCredentials();
     localStorage.removeItem(AUTH_STORAGE_KEY);
-    setAuthLoading(false);
+    let cancelled = false;
+    if (keepSignedIn()) {
+      restoreSession()
+        .then(async (r) => {
+          if (cancelled) return;
+          if (r.kind === 'restored') await signInFromStoredSession();
+          else if (r.kind === 'failed') setRestoreMessage(r.message);
+        })
+        .catch((e) => console.error('[Auth] Restore error:', String(e)))
+        .finally(() => { if (!cancelled) setAuthLoading(false); });
+    } else {
+      setAuthLoading(false);
+    }
 
     // Sign-in is primarily handled by signInFromStoredSession (called from the Sign In form);
     // this listener is a backup for token refresh events.
     let lastProcessedUserId: string | null = null;
 
     const { data: { subscription } } = onAuthStateChange(async (event, session) => {
+      // Refresh tokens are single-use: keep the newest one for the next launch.
+      if (session?.refresh_token && keepSignedIn()) void saveRefreshToken(session.refresh_token);
+
       // Skip duplicate SIGNED_IN for the same user
       if (event === 'SIGNED_IN' && session?.user?.id === lastProcessedUserId) return;
 
@@ -55,6 +76,7 @@ export function useAuth(opts: {
     });
 
     return () => {
+      cancelled = true;
       subscription.unsubscribe();
     };
   }, []);
@@ -77,11 +99,12 @@ export function useAuth(opts: {
 
   /** Throws what the Supabase sign-out throws; state is cleared only on success. */
   const signOut = async () => {
+    await deleteRefreshToken();
     await supabaseSignOut();
     setAuthUser(null);
     authUserIdRef.current = null;
     callbacksRef.current.onSignedOut();
   };
 
-  return { authUser, authUserIdRef, authLoading, signInFromStoredSession, signOut };
+  return { authUser, authUserIdRef, authLoading, restoreMessage, signInFromStoredSession, signOut };
 }

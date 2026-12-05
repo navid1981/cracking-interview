@@ -52,7 +52,7 @@ The primary source code is:
   - `src/components/settings/ModelsSettingsTab.tsx`: Settings → AI Models (Pro model select, free/BYO model line, Bring Your Own API Key box, Free Tier Limitations / Pro Features); BYO draft/error/verifying state stays in App
   - `src/components/settings/PromptsSettingsTab.tsx`: Settings → Prompts; renders `PromptListView` (remount key `prompt-list-${promptSyncVersion}`) or `PromptEditor` (key = editing prompt id)
   - `src/components/settings/usageBar.ts`: `usageBarBackground(pct)` gradient (<50 green, <80 green→amber, else orange→red)
-  - `src/hooks/useAuth.ts`: signed-in user (`authUser`, `authUserIdRef`, `authLoading`), clears the stored session on launch, the Supabase auth listener (skips a duplicate `SIGNED_IN` for the same user), `signInFromStoredSession()` (Sign In form) and `signOut()`. Reports to App through `onSignedIn({ user, accessToken, source: 'listener' | 'signin' })` / `onSignedOut()`, kept in a ref so the once-registered listener always calls the latest version
+  - `src/hooks/useAuth.ts`: signed-in user (`authUser`, `authUserIdRef`, `authLoading`), clears the stored session on launch then restores it from the OS keychain when "Keep me signed in" is on (`restoreMessage` on failure), the Supabase auth listener (saves each rotated refresh token) (skips a duplicate `SIGNED_IN` for the same user), `signInFromStoredSession()` (Sign In form) and `signOut()`. Reports to App through `onSignedIn({ user, accessToken, source: 'listener' | 'signin' })` / `onSignedOut()`, kept in a ref so the once-registered listener always calls the latest version
   - `src/hooks/useSubscription.ts`: `subscription`, `subscriptionRef` (read by hotkey handlers), `usageStats`, `isPro`; `loadForUser`, `refreshUsageCounts` (after builder calls), `applyProxyUsage` (after a solve), `clear`, `loadStatsIfMissing`. `refreshUsageCounts` and the free-user re-fetch in `applyProxyUsage` re-check the current user id and drop results for a previous user (`loadForUser`, `loadStatsIfMissing` and the `requests_used` update are not guarded). `isProStatus(sub)` = `active` or `cancelling`. Model config comes in through a `getModelConfig` callback (still owned by App)
   - Hooks are tested with `src/hooks/testing/renderHook.tsx` (`createRoot` + `act`, no testing-library)
   - `src/services/inputSources.ts`: input-source types (`ChromeTab`, `DisplayInfo`, `AudioSource`, `InputSource`), guards (`isDisplay`/`isChromeTab`/`isAudio`), `pickDefaultSource`, `activeTabForSelection`, `decodeHtmlEntities`, `CHROME_HIDDEN_MESSAGE`
@@ -158,8 +158,8 @@ Component responsibilities:
   - Light theme with app branding
 - `src/components/SignInForm.tsx`
   - Email/password sign in
-  - Auto-fills email (always) and password (if "Remember me" was checked)
-  - "Remember me" checkbox — controls password persistence only
+  - Auto-fills email (always); the password is never stored
+  - "Keep me signed in" checkbox (default on) — keeps the session in the OS keychain (see Auth Flow)
   - Show/hide password toggle (eye icon)
   - "Forgot password" link
 - `src/components/SignUpForm.tsx`
@@ -1503,19 +1503,22 @@ Or manually via Supabase Dashboard → SQL Editor
 
 ### Auth Flow
 
-1. User opens app → **Supabase auth session always cleared** (`handleSessionOnStart` removes `sb-*-auth-token` from localStorage). There is no "Stay signed in" — every app launch requires sign-in.
-2. **Email always pre-filled** from previous session (`cracking_interview_remembered_email` in localStorage).
-3. **Password pre-filled only if "Remember me" was checked** on last sign-in (`cracking_interview_remembered_password` in localStorage).
-4. Sign in → Session stored in localStorage + Supabase.
-5. On success → Auth screen hidden, main app shown.
-6. Sign out → Supabase session cleared, returns to auth screen. Saved email/password **not** cleared (persists for next sign-in).
+1. User opens app → `useAuth` removes the old plain-text password keys (`cracking_interview_remembered_password`, `cracking_interview_remember_me`) and the WebView session (`sb-*-auth-token`). `authLoading` stays true (spinner) while the restore below runs.
+2. **"Keep me signed in" restore** (`src/services/authPersistence.ts`, only when `keepSignedIn()`): reads the refresh token from the OS secret store → Rust `supabase_refresh_session` (VPN-safe client, 15 s timeout) → `storeSession()` writes the new session to `sb-*-auth-token` → the rotated refresh token is saved back → `signInFromStoredSession()` (source `'signin'`).
+   - Refresh 400/401 (`invalid_grant`: expired, revoked or already used) → token deleted, Sign In shown, no message.
+   - Network/other error → token **kept** (next launch retries), Sign In shows "Couldn't restore your session. Please sign in." (`useAuth.restoreMessage` → `AuthScreen notice` → `SignInForm`).
+   - Keychain unreadable (macOS prompt denied) → Sign In. Never falls back to localStorage.
+   - Covers normal launches, Restart, and watchdog/guardian relaunches (all are new launches).
+3. **Email always pre-filled** (`cracking_interview_remembered_email`). The password is **never** stored or pre-filled.
+4. Sign in → `sessionFromAuthResponse` + `storeSession` (localStorage + fire-and-forget `supabase.auth.setSession`), then `afterSignIn(checkbox, refresh_token)`: checked → token saved to the keychain; unchecked → token deleted.
+5. **Rotation:** Supabase refresh tokens are single-use. The auth listener saves `session.refresh_token` on every event with a session (`TOKEN_REFRESHED` from supabase-js auto-refresh, `SIGNED_IN`) while "Keep me signed in" is on.
+6. Sign out → keychain token deleted (`useAuth.signOut`), Supabase session cleared, back to Sign In. Email stays remembered.
 
-**"Remember me" checkbox** (`SignInForm.tsx`):
-- Controls **password persistence only** — email is always saved.
-- Defaults to checked if a saved password exists, unchecked otherwise.
-- When checked: saves `cracking_interview_remember_me`, `cracking_interview_remembered_password` to localStorage.
-- When unchecked: removes both keys from localStorage.
-- `App.tsx` does **not** manage saved credentials — `SignInForm` is the sole owner.
+**OS secret store** (`src-tauri/src/auth_store.rs`, `keyring` 3): service `com.crackinginterview.app`, account `supabase_refresh_token`. Commands `secret_get` / `secret_set` / `secret_delete` accept **only** names on the allowlist (`check_secret_name`); anything else → `Err("unknown secret")`. Values are never logged. On macOS ad-hoc-signed builds, the Keychain may ask "allow access" after each rebuild (the item's access list is tied to the code signature); a Developer ID build asks at most once. The BYO Gemini key stays in localStorage (`gemini_api_key`, user decision).
+
+**"Keep me signed in" checkbox** (`SignInForm.tsx`, replaces "Remember me"):
+- Checked by default; preference `cracking_interview_keep_signed_in` (`'false'` only when unchecked; missing = on). Set before the sign-in request so the auth listener honours it.
+- `App.tsx` does **not** manage saved credentials.
 
 **Show Password toggle** (both `SignInForm.tsx` and `SignUpForm.tsx`):
 - Eye icon button (`👁️` / `🙈`) toggles password field between `text` and `password` type.

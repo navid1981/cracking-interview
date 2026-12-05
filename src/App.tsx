@@ -1727,8 +1727,7 @@ function App() {
 
   const handleSignOut = async () => {
     try {
-      // Note: Don't clear cracking_interview_remember_me or saved credentials here.
-      // "Remember me" means credentials persist across sign-out/sign-in cycles.
+      // Sign Out also removes the "Keep me signed in" token (useAuth.signOut); the email stays remembered.
       await auth.signOut();
       setAnnouncement(null);
       setShowAnnouncement(false);
@@ -2398,7 +2397,7 @@ function App() {
 
   // ========== AUTH SCREEN (NOT LOGGED IN) ==========
   if (!authUser) {
-    return <AuthScreen onAuthSuccess={handleAuthSuccess} />;
+    return <AuthScreen onAuthSuccess={handleAuthSuccess} notice={auth.restoreMessage} />;
   }
 
   // ========== MAIN APP (LOGGED IN) ==========

@@ -289,28 +289,8 @@ async function signInViaTauri(email: string, password: string): Promise<{ user: 
     
     if (result.access_token && result.user) {
       
-      // Build the session object
-      const session: Session = {
-        access_token: result.access_token,
-        refresh_token: result.refresh_token || '',
-        expires_in: result.expires_in || 3600,
-        expires_at: Math.floor(Date.now() / 1000) + (result.expires_in || 3600),
-        token_type: 'bearer',
-        user: result.user as unknown as User,
-      };
-      
-      // Store in localStorage directly (instant, no network)
-      const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
-      localStorage.setItem(storageKey, JSON.stringify(session));
-      
-      // Fire-and-forget: try to set session in Supabase client (don't wait)
-      supabase.auth.setSession({
-        access_token: result.access_token,
-        refresh_token: result.refresh_token || '',
-      }).then(() => {
-      }).catch(() => {
-        // Silent fail - setSession error (VPN/SSL issue)
-      });
+      const session = sessionFromAuthResponse(result);
+      storeSession(session);
       
       return { user: result.user as unknown as User, session, error: null };
     }
@@ -320,6 +300,34 @@ async function signInViaTauri(email: string, password: string): Promise<{ user: 
     console.error('[Auth] Tauri sign in error:', e);
     return { user: null, session: null, error: String(e) };
   }
+}
+
+/** Builds a Session from a Supabase auth token response (sign-in or refresh). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function sessionFromAuthResponse(result: any): Session {
+  return {
+    access_token: result.access_token,
+    refresh_token: result.refresh_token || '',
+    expires_in: result.expires_in || 3600,
+    expires_at: Math.floor(Date.now() / 1000) + (result.expires_in || 3600),
+    token_type: 'bearer',
+    user: result.user as unknown as User,
+  };
+}
+
+/**
+ * Writes the session where the app reads it (localStorage, instant, no network) and hands it to
+ * the supabase-js client fire-and-forget (that call may fail on VPN/SSL inspection).
+ */
+export function storeSession(session: Session): void {
+  const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
+  localStorage.setItem(storageKey, JSON.stringify(session));
+  supabase.auth.setSession({
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+  }).catch(() => {
+    // Silent fail - setSession error (VPN/SSL issue)
+  });
 }
 
 /**
