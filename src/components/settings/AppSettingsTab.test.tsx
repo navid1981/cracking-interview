@@ -31,6 +31,14 @@ describe('AppSettingsTab', () => {
     expect(html.indexOf('Stealth Mode')).toBeLessThan(setupAt);
   });
 
+  it('dark_mode_sits_under_setup_and_permissions', () => {
+    const html = renderToStaticMarkup(<AppSettingsTab {...base} />);
+    const setupAt = html.indexOf('data-stub="setup"');
+    const darkAt = html.indexOf('aria-label="Dark mode"');
+    expect(darkAt).toBeGreaterThan(setupAt);
+    expect(darkAt).toBeLessThan(html.indexOf('data-stub="about"'));
+  });
+
   it('theme_is_a_dark_mode_switch', () => {
     const light = renderToStaticMarkup(<AppSettingsTab {...base} theme="light" />);
     expect(light).toContain('Dark mode');

@@ -67,23 +67,6 @@ export default function AppSettingsTab({
       </div>
 
       <div className="app-settings-group">
-        <div className="app-settings-label">Dark mode</div>
-        <div className="app-settings-desc">Use a dark appearance.</div>
-        <div className="stealth-toggle-row">
-          <label className="toggle-switch">
-            <input
-              type="checkbox"
-              aria-label="Dark mode"
-              checked={theme === 'dark'}
-              onChange={(e) => onThemeChange(e.target.checked ? 'dark' : 'light')}
-            />
-            <span className="toggle-switch-slider" />
-          </label>
-          <span className="stealth-label">{theme === 'dark' ? 'Enabled' : 'Disabled'}</span>
-        </div>
-      </div>
-
-      <div className="app-settings-group">
         <div className="app-settings-label stealth-heading">
           Stealth Mode
           {!isPro && <span className="pro-only-tag">Pro Only</span>}
@@ -188,6 +171,22 @@ export default function AppSettingsTab({
 
       <div className="app-settings-group">
         <SetupChecklist variant="panel" {...setupChecklist} />
+        <div className="stream-setting">
+          <div className="app-settings-label">Dark mode</div>
+          <div className="app-settings-desc">Use a dark appearance.</div>
+          <div className="stealth-toggle-row">
+            <label className="toggle-switch">
+              <input
+                type="checkbox"
+                aria-label="Dark mode"
+                checked={theme === 'dark'}
+                onChange={(e) => onThemeChange(e.target.checked ? 'dark' : 'light')}
+              />
+              <span className="toggle-switch-slider" />
+            </label>
+            <span className="stealth-label">{theme === 'dark' ? 'Enabled' : 'Disabled'}</span>
+          </div>
+        </div>
         <div className="stream-setting">
           <div className="app-settings-label">Stream Live Audio answers</div>
           <div className="app-settings-desc">
