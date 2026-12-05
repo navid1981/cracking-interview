@@ -80,24 +80,6 @@ export default function AppSettingsTab({
       </div>
 
       <div className="app-settings-group">
-        <div className="app-settings-label">Stream Live Audio answers</div>
-        <div className="app-settings-desc">
-          Show the Live Audio answer as it is written. Turn off if your network or corporate proxy breaks streaming.
-        </div>
-        <div className="stealth-toggle-row">
-          <label className="toggle-switch">
-            <input
-              type="checkbox"
-              checked={streamLiveAnswers}
-              onChange={(e) => onStreamLiveAnswersChange(e.target.checked)}
-            />
-            <span className="toggle-switch-slider" />
-          </label>
-          <span className="stealth-label">{streamLiveAnswers ? 'Enabled' : 'Disabled'}</span>
-        </div>
-      </div>
-
-      <div className="app-settings-group">
         <div className="app-settings-label stealth-heading">
           Stealth Mode
           {!isPro && <span className="pro-only-tag">Pro Only</span>}
@@ -202,6 +184,23 @@ export default function AppSettingsTab({
 
       <div className="app-settings-group">
         <SetupChecklist variant="panel" {...setupChecklist} />
+        <div className="stream-setting">
+          <div className="app-settings-label">Stream Live Audio answers</div>
+          <div className="app-settings-desc">
+            Show the Live Audio answer as it is written. Turn off if your network or corporate proxy breaks streaming.
+          </div>
+          <div className="stealth-toggle-row">
+            <label className="toggle-switch">
+              <input
+                type="checkbox"
+                checked={streamLiveAnswers}
+                onChange={(e) => onStreamLiveAnswersChange(e.target.checked)}
+              />
+              <span className="toggle-switch-slider" />
+            </label>
+            <span className="stealth-label">{streamLiveAnswers ? 'Enabled' : 'Disabled'}</span>
+          </div>
+        </div>
       </div>
 
       <AboutHelpSection {...about} />

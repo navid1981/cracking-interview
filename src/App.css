@@ -1887,3 +1887,6 @@ button.chrome-status:hover:not(:disabled) {
 }
 /* Live Audio: tip shown under the live transcript (e.g. prompt lacks {INTERVIEW_LANGUAGE}) */
 .listening-tip { margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
+
+/* Settings → App → Setup & Permissions: streaming switch below the checklist */
+.stream-setting { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }

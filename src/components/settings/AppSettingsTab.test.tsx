@@ -1,0 +1,33 @@
+import { describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ComponentProps } from 'react';
+
+vi.mock('../SetupChecklist', () => ({ default: () => <div data-stub="setup">Setup &amp; Permissions</div> }));
+vi.mock('./AboutHelpSection', () => ({ default: () => <div data-stub="about" /> }));
+
+import AppSettingsTab from './AppSettingsTab';
+
+type Props = ComponentProps<typeof AppSettingsTab>;
+const noop = () => {};
+const base = {
+  windowOpacity: 1, onOpacityChange: noop, theme: 'light', onThemeChange: noop,
+  isPro: true, stealthMode: false, onStealthModeChange: noop, hotkeySwallowingActive: false,
+  isMac: true, isWindows: false, runAsAdmin: false, isElevated: false, adminRestartStatus: '',
+  onRunAsAdminChange: noop, onRestartNow: noop, onRequestAccessibility: noop, onRefreshStealthStatus: noop,
+  streamLiveAnswers: true, onStreamLiveAnswersChange: noop,
+  setupChecklist: {} as Props['setupChecklist'],
+  about: {} as Props['about'],
+} as Props;
+
+describe('AppSettingsTab', () => {
+  it('stream_toggle_sits_under_setup_and_permissions', () => {
+    const html = renderToStaticMarkup(<AppSettingsTab {...base} />);
+    const setupAt = html.indexOf('data-stub="setup"');
+    const toggleAt = html.indexOf('Stream Live Audio answers');
+    const aboutAt = html.indexOf('data-stub="about"');
+    expect(setupAt).toBeGreaterThan(-1);
+    expect(toggleAt).toBeGreaterThan(setupAt);
+    expect(toggleAt).toBeLessThan(aboutAt);
+    expect(html.indexOf('Stealth Mode')).toBeLessThan(setupAt);
+  });
+});
