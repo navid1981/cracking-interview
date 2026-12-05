@@ -102,3 +102,20 @@ pub fn open_privacy_settings(pane: &str) -> Result<(), String> {
         Err("Privacy settings are only needed on macOS".to_string())
     }
 }
+
+/// After the Accessibility prompt call: macOS shows its prompt only once per app, so when the
+/// permission is still missing, open the Accessibility pane instead (the button must do something).
+pub fn pane_after_accessibility_request(trusted: bool) -> Option<&'static str> {
+    if trusted { None } else { Some("accessibility") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accessibility_request_opens_settings_when_not_granted() {
+        assert_eq!(pane_after_accessibility_request(false), Some("accessibility"));
+        assert_eq!(pane_after_accessibility_request(true), None);
+    }
+}

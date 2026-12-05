@@ -552,7 +552,7 @@ App Settings & Stealth:
 - `set_window_opacity(opacity: f64) -> ()` (sets window transparency, 0.1–1.0)
 - `set_stealth_mode(enabled: bool) -> ()` (toggles stealth protections + saves preference to stealth.json). macOS: turning it off makes the window capturable immediately (`restore_macos_screen_capture_visibility`, on the main thread); turning it on is applied by the self-healer; Dock/non-activating-panel changes only take effect at the next launch (changing them at runtime can terminate the process). The app calls it via `stealthSyncAction` (`src/services/stealthPolicy.ts`) only once the plan is known: free users always get `false` (the native side may still hold stealth from an earlier session), Pro gets `true` once by default
 - `get_stealth_status() -> StealthStatus` (returns `{ swallowing_active, blur_prevention_active, macos_accessibility_granted }`)
-- `request_accessibility() -> bool` (triggers native macOS accessibility permission prompt)
+- `request_accessibility() -> bool` (triggers native macOS accessibility permission prompt; macOS shows it only once per app, so when still not granted it also opens System Settings → Privacy & Security → Accessibility via `setup::pane_after_accessibility_request`)
 - `refresh_stealth_status() -> StealthStatus` (dynamically attempts to activate event swallowing if user just granted accessibility)
 - `fetch_models(access_token: String) -> Value` (fetches LLM model config from get-models edge function)
 - `prompt_builder_request(body_json: String, access_token: String) -> Value` (POSTs to the `prompt-builder` edge function; non-2xx returns the raw JSON error body as the error string)
@@ -2138,7 +2138,7 @@ The "App" tab in the Settings modal provides three app-level preferences that pe
 | `set_window_opacity` | `(opacity: f64) → ()` | Set window transparency (0.1–1.0) |
 | `set_stealth_mode` | `(enabled: bool) → ()` | Toggle stealth protections + save preference |
 | `get_stealth_status` | `() → StealthStatus` | Read live stealth status (`swallowing_active`, `blur_prevention_active`, `macos_accessibility_granted`) |
-| `request_accessibility` | `() → bool` | Trigger native macOS Accessibility permission prompt via `AXIsProcessTrustedWithOptions` |
+| `request_accessibility` | `() → bool` | Trigger native macOS Accessibility permission prompt via `AXIsProcessTrustedWithOptions`; if still not granted, opens the Accessibility pane (the prompt appears only once per app) |
 | `refresh_stealth_status` | `() → StealthStatus` | Dynamically re-check accessibility and activate event swallowing without restarting the app |
 
 **CSS Classes:**

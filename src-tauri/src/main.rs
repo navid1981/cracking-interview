@@ -2500,7 +2500,12 @@ fn get_stealth_status() -> Result<StealthStatus, String> {
 
 #[tauri::command]
 fn request_accessibility() -> Result<bool, String> {
-    Ok(stealth_hotkey::request_accessibility_permission())
+    let trusted = stealth_hotkey::request_accessibility_permission();
+    // macOS shows its prompt only once per app; afterwards open the pane so the click does something.
+    if let Some(pane) = setup::pane_after_accessibility_request(trusted) {
+        setup::open_privacy_settings(pane)?;
+    }
+    Ok(trusted)
 }
 
 #[tauri::command]
