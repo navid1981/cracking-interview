@@ -9,6 +9,7 @@ mod transcription;
 mod documents;
 mod prompt_builder;
 mod ai_stream;
+mod auth_store;
 mod stealth_hotkey;
 // The menu is only installed on macOS; elsewhere its runtime helpers are unused.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -2110,6 +2111,10 @@ fn main() {
             open_url,
             supabase_sign_up,
             supabase_sign_in,
+            auth_store::secret_get,
+            auth_store::secret_set,
+            auth_store::secret_delete,
+            auth_store::supabase_refresh_session,
             fetch_models,
             set_window_opacity,
             set_stealth_mode,
