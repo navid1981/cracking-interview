@@ -36,9 +36,9 @@
     "semantic_hash": "7a2c42ebb05949e073c068b869348892"
   },
   "src-tauri/Cargo.toml": {
-    "mtime": 1795588933.376157,
-    "seen": 1795592191.9103942,
-    "ast_hash": "c8097f9372091b3b20a7a3a79f95dd60",
+    "mtime": 1796442804.696211,
+    "seen": 1796444487.632532,
+    "ast_hash": "ea4558289d71d9fc3c62b6ddb89c180f",
     "semantic_hash": ""
   },
   "src-tauri/build.rs": {
@@ -126,9 +126,9 @@
     "semantic_hash": "8e734ea5be135a77623dec3091fe2439"
   },
   "src-tauri/src/main.rs": {
-    "mtime": 1796189257.9848452,
-    "seen": 1796189321.319347,
-    "ast_hash": "674d22ae26bfd1f555300062735ef777",
+    "mtime": 1796447225.19701,
+    "seen": 1796447273.219809,
+    "ast_hash": "c52214bee11e26f3756d738db17d89e1",
     "semantic_hash": ""
   },
   "src-tauri/src/screenshot.rs": {
@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1796190802.8095856,
-    "seen": 1796190864.657204,
-    "ast_hash": "20b6317dab5a896e12c4e24bbde36e04",
+    "mtime": 1796442992.9115124,
+    "seen": 1796444487.632965,
+    "ast_hash": "24642d18baa27c3d8317b16541f2c7bc",
     "semantic_hash": ""
   },
   "src/components/AIResponseDisplay.tsx": {
@@ -168,10 +168,10 @@
     "semantic_hash": ""
   },
   "src/components/AuthScreen.tsx": {
-    "mtime": 1771656877.0668406,
-    "seen": 1791314020.859791,
-    "ast_hash": "cad9195bd521a32cd0a0b4b13515dc7d",
-    "semantic_hash": "cad9195bd521a32cd0a0b4b13515dc7d"
+    "mtime": 1796442992.90718,
+    "seen": 1796444487.63304,
+    "ast_hash": "84fd124282c1d8e28c687237665bdf38",
+    "semantic_hash": ""
   },
   "src/components/DocumentManager.tsx": {
     "mtime": 1796027643.7186143,
@@ -198,10 +198,10 @@
     "semantic_hash": ""
   },
   "src/components/SignInForm.tsx": {
-    "mtime": 1771645265.4031243,
-    "seen": 1791314020.859793,
-    "ast_hash": "eff3fdc7f5fadcf0842a19a9bfe5662d",
-    "semantic_hash": "eff3fdc7f5fadcf0842a19a9bfe5662d"
+    "mtime": 1796442992.9024844,
+    "seen": 1796444487.633172,
+    "ast_hash": "9fc61beef6946b2bafe1c980b2cfc3cb",
+    "semantic_hash": ""
   },
   "src/components/SignUpForm.tsx": {
     "mtime": 1795588933.3831139,
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "src/services/supabase.ts": {
-    "mtime": 1793943764.4463165,
-    "seen": 1793953209.077593,
-    "ast_hash": "d14d3e435f413b993b6d65ae3525c3be",
+    "mtime": 1796442951.42346,
+    "seen": 1796444487.634114,
+    "ast_hash": "6985a2918656949f7c1d53fb6aab3cd0",
     "semantic_hash": ""
   },
   "supabase/functions/_shared/models.ts": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "docs/AI_PROJECT_GUIDE.md": {
-    "mtime": 1796190802.8119764,
-    "seen": 1796190864.6591842,
-    "ast_hash": "4eb9d4d48e8f8ebaea6f0afd386ff11b",
+    "mtime": 1796447262.236808,
+    "seen": 1796447273.2220101,
+    "ast_hash": "7e757742aa154bf339d4f30bf30a1134",
     "semantic_hash": ""
   },
   "index.html": {
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "src-tauri/src/setup.rs": {
-    "mtime": 1793943764.4383075,
-    "seen": 1793953209.0774279,
-    "ast_hash": "752cbd816d5a4bfc2459d016c62cb479",
+    "mtime": 1796447225.196317,
+    "seen": 1796447273.219938,
+    "ast_hash": "89906cebdca1d632974c6604835580dd",
     "semantic_hash": ""
   },
   "src/components/SetupChecklist.tsx": {
@@ -564,9 +564,9 @@
     "semantic_hash": ""
   },
   "src/components/settings/AppSettingsTab.tsx": {
-    "mtime": 1796189697.2292235,
-    "seen": 1796189820.7224162,
-    "ast_hash": "19893107ff500fbbf27bc62d77f62761",
+    "mtime": 1796442280.821924,
+    "seen": 1796442308.4917781,
+    "ast_hash": "1596591dfbee4593f8b4c95130efc00d",
     "semantic_hash": ""
   },
   "src/components/settings/HotkeysSettingsTab.tsx": {
@@ -1019,12 +1019,6 @@
     "ast_hash": "4c27e9575492bd3d55f7c00cfd2dc470",
     "semantic_hash": ""
   },
-  "docs/superpowers/specs/2026-11-29-exam-quiz-prompt-design.md": {
-    "mtime": 1796012955.9643157,
-    "seen": 1796013180.433366,
-    "ast_hash": "a98a9951d51cbbe203e6687d26e67769",
-    "semantic_hash": ""
-  },
   "src/components/AIResponseDisplay.test.ts": {
     "mtime": 1796014124.6657434,
     "seen": 1796014175.437657,
@@ -1302,15 +1296,15 @@
     "semantic_hash": ""
   },
   "src/hooks/useAuth.test.tsx": {
-    "mtime": 1796094792.5671778,
-    "seen": 1796105839.51752,
-    "ast_hash": "2c9d3d0f6f2a6825836cd884fedc459f",
+    "mtime": 1796442932.0107255,
+    "seen": 1796444487.6336389,
+    "ast_hash": "501628cc4a235f6f453dcd84400bdd20",
     "semantic_hash": ""
   },
   "src/hooks/useAuth.ts": {
-    "mtime": 1796094794.3001091,
-    "seen": 1796105839.517521,
-    "ast_hash": "7fe45dcc8b44f9f5a760f08c598c07e3",
+    "mtime": 1796442973.0706956,
+    "seen": 1796444487.63364,
+    "ast_hash": "8de37e994649bbadbfc216073b624b58",
     "semantic_hash": ""
   },
   "src/hooks/useSubscription.test.tsx": {
@@ -1560,9 +1554,9 @@
     "semantic_hash": ""
   },
   "pics/setting-app.png": {
-    "mtime": 1796106055.3543386,
-    "seen": 1796113575.361093,
-    "ast_hash": "6ea2d9af72a7ca073e4b67961eae5077",
+    "mtime": 1796447493.3751936,
+    "seen": 1796447920.674908,
+    "ast_hash": "d5807637b14e81292fa71c9b0f9e4d67",
     "semantic_hash": ""
   },
   "pics/setting-hotkeys.png": {
@@ -1677,6 +1671,60 @@
     "mtime": 1796190023.0192368,
     "seen": 1796190181.182005,
     "ast_hash": "0ff20993849985233ee37ec82a6beb65",
+    "semantic_hash": ""
+  },
+  "src/components/settings/AppSettingsTab.test.tsx": {
+    "mtime": 1796442194.694038,
+    "seen": 1796442308.491777,
+    "ast_hash": "73b76aeeda1d9771a80abfe48454b85e",
+    "semantic_hash": ""
+  },
+  "src-tauri/src/auth_store.rs": {
+    "mtime": 1796446656.9736316,
+    "seen": 1796446695.418211,
+    "ast_hash": "850b3519868a1644d6cee7602ea10b16",
+    "semantic_hash": ""
+  },
+  "src/components/SignInForm.test.tsx": {
+    "mtime": 1796443006.995629,
+    "seen": 1796444487.633172,
+    "ast_hash": "23cb3292d2d19ac6e346418663c3f4e9",
+    "semantic_hash": ""
+  },
+  "src/services/authPersistence.test.ts": {
+    "mtime": 1796442931.95859,
+    "seen": 1796444487.633715,
+    "ast_hash": "5a356d90136a9ac5b0da00c28c85fffb",
+    "semantic_hash": ""
+  },
+  "src/services/authPersistence.ts": {
+    "mtime": 1796442972.870831,
+    "seen": 1796444487.6337159,
+    "ast_hash": "60a0bad4b0288295b3e5149b8d575228",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-04-keychain-sign-in.md": {
+    "mtime": 1796442753.9053435,
+    "seen": 1796444487.635072,
+    "ast_hash": "a5cb28557a454fae535fb5268df8af46",
+    "semantic_hash": ""
+  },
+  "pics/create account.png": {
+    "mtime": 1796446760.8592122,
+    "seen": 1796447920.6747751,
+    "ast_hash": "785e53cb1310ff5b160df4d3d56b8568",
+    "semantic_hash": ""
+  },
+  "pics/setting-app-2.png": {
+    "mtime": 1796447548.4010324,
+    "seen": 1796447920.674907,
+    "ast_hash": "3a5583ad9a6c2a98dfb588b268ca3466",
+    "semantic_hash": ""
+  },
+  "pics/sign in.png": {
+    "mtime": 1796446730.7338588,
+    "seen": 1796447920.675018,
+    "ast_hash": "cfa9f5b5a6b1badcee6dbb3e23932814",
     "semantic_hash": ""
   }
 }
