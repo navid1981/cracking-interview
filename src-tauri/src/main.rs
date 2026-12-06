@@ -369,6 +369,7 @@ fn unregister_hotkey_best_effort(app: &tauri::AppHandle, hotkey: &str) {
 }
 
 pub(crate) fn unregister_all_fallback_hotkeys(app: &tauri::AppHandle, cfg: &HotkeysConfig) {
+    stealth_hotkey::FALLBACK_SHORTCUTS_ACTIVE.store(false, Ordering::Relaxed);
     unregister_hotkey_best_effort(app, &cfg.text);
     unregister_hotkey_best_effort(app, &cfg.screenshot);
     unregister_hotkey_best_effort(app, &cfg.audio_toggle);
@@ -493,6 +494,7 @@ fn register_hotkeys(app: &tauri::AppHandle, cfg: &HotkeysConfig) -> Result<(), S
     // 2. Fallback: If OS-level event swallowing isn't active,
     // register via tauri_plugin_global_shortcut (still using bring_to_front_without_focus to prevent blur).
     println!("ℹ️ [hotkeys] Registering via global_shortcut fallback (blur prevention active, event swallowing inactive).");
+    stealth_hotkey::FALLBACK_SHORTCUTS_ACTIVE.store(true, Ordering::Relaxed);
     register_hotkey(app, &cfg.text, "hotkey-solve-text", "text")?;
     register_hotkey(app, &cfg.screenshot, "hotkey-solve-screenshot", "screenshot")?;
     register_hotkey(app, &cfg.audio_toggle, "hotkey-audio-toggle", "audio-toggle")?;
@@ -2810,6 +2812,7 @@ fn set_hotkeys(
         capture_selection,
     };
 
+    stealth_hotkey::FALLBACK_SHORTCUTS_ACTIVE.store(true, Ordering::Relaxed);
     // Register text first, then screenshot; rollback if anything fails.
     if let Err(e) = register_hotkey(&app, &next.text, "hotkey-solve-text", "text") {
         // Restore old

@@ -40,6 +40,9 @@ lazy_static::lazy_static! {
 }
 
 static SWALLOWING_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// True while global-shortcut fallbacks are registered (they can coexist with the OS hook,
+/// e.g. the Windows hook finishes installing after `register_hotkeys` checked it).
+pub(crate) static FALLBACK_SHORTCUTS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static HOOK_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
@@ -845,7 +848,10 @@ unsafe extern "C" fn macos_event_tap_callback(
             }
 
             // Dispatch on the MAIN thread so AppKit NSWindow calls never crash
-            if let Some(app) = APP_HANDLE.lock().unwrap().clone() {
+            let dispatch = hook_should_dispatch(is_stealth, FALLBACK_SHORTCUTS_ACTIVE.load(Ordering::Relaxed));
+            if !dispatch {
+                // left to the fallback global shortcut
+            } else if let Some(app) = APP_HANDLE.lock().unwrap().clone() {
                 let app_handle = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     dispatch_action(&app_handle, action);
@@ -1007,9 +1013,10 @@ unsafe extern "system" fn windows_keyboard_proc(
                 if let Some((action, h_ctrl, h_alt, h_shift, h_cmd, clashes_with_tab_switch)) = matched {
                     let is_stealth = crate::STEALTH_ENABLED.load(Ordering::Relaxed) || action.always_swallow() || clashes_with_tab_switch;
                     crate::resilience::log_event(&format!(
-                        "[hotkey-diag] hook matched {} swallowed={}",
+                        "[hotkey-diag] hook matched {} swallowed={} fallback_active={}",
                         action.label(),
-                        is_stealth
+                        is_stealth,
+                        FALLBACK_SHORTCUTS_ACTIVE.load(Ordering::Relaxed)
                     ));
                     if is_stealth {
                         println!("🕵️ [stealth-hotkey-windows] Swallowed key event for {}", action.label());
@@ -1029,7 +1036,10 @@ unsafe extern "system" fn windows_keyboard_proc(
                         println!("⌨️ [normal-hotkey-windows] Key event triggered for {}", action.label());
                     }
 
-                    if let Some(app) = APP_HANDLE.lock().unwrap().clone() {
+                    let dispatch = hook_should_dispatch(is_stealth, FALLBACK_SHORTCUTS_ACTIVE.load(Ordering::Relaxed));
+                    if !dispatch {
+                        // left to the fallback global shortcut (it receives the unswallowed key)
+                    } else if let Some(app) = APP_HANDLE.lock().unwrap().clone() {
                         let app_handle = app.clone();
                         let _ = app.run_on_main_thread(move || {
                             dispatch_action(&app_handle, action);
@@ -1086,6 +1096,29 @@ fn init_windows_hook() {
             }
         }
     });
+}
+
+/// Whether the OS hook/tap should run a matched action itself.
+/// An unswallowed key also reaches the fallback global shortcut, which runs the action, so
+/// the hook acting too would run it twice (Alt+Shift+H hid and re-showed the window).
+pub fn hook_should_dispatch(swallowed: bool, fallback_active: bool) -> bool {
+    swallowed || !fallback_active
+}
+
+#[cfg(test)]
+mod hook_dispatch_tests {
+    use super::*;
+
+    #[test]
+    fn unswallowed_key_is_left_to_the_fallback_shortcut() {
+        // Stealth off + fallback registered: the global shortcut also sees the key -> hook must not act.
+        assert!(!hook_should_dispatch(false, true));
+        // Swallowed keys never reach the fallback -> hook acts.
+        assert!(hook_should_dispatch(true, true));
+        assert!(hook_should_dispatch(true, false));
+        // No fallback registered -> hook is the only path.
+        assert!(hook_should_dispatch(false, false));
+    }
 }
 
 #[cfg(test)]
