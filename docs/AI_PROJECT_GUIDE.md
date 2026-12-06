@@ -1251,7 +1251,7 @@ The app includes an advanced **Stealth Mode & Anti-Detection System** that provi
 
 #### Configuration & Persistence
 
-Stealth mode preference is persisted in a `stealth.json` config file in the app's config directory (alongside `hotkeys.json`). On first launch, it defaults to `true` (stealth enabled).
+Stealth mode preference is persisted in a `stealth.json` config file in the app's config directory (alongside `hotkeys.json`). On first launch (no `stealth.json`) it defaults to `false` (`initial_stealth`), so a new user — usually free — is never hidden before the plan is known; for Pro users the frontend turns it on and saves it once the plan loads (`pro_default_on`), so later launches start in stealth. Free users are forced off whenever the plan is known (`force_off`). Note: on macOS, Dock/panel stealth applied at launch (saved `true` from an earlier Pro session) is only removed on the next launch; screen-capture visibility is restored immediately.
 
 Users toggle stealth mode in **Settings → App → Stealth Mode**. On macOS, changes to Dock hiding take effect after restarting the app (due to macOS activation policy constraints). On Windows, changes take effect immediately.
 

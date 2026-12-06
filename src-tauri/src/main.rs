@@ -190,6 +190,25 @@ fn load_stealth_preference(app: &tauri::AppHandle) -> Option<bool> {
     val.get("enabled").and_then(|v| v.as_bool())
 }
 
+/// Stealth state at launch, before the plan is known.
+fn initial_stealth(saved: Option<bool>) -> bool {
+    saved.unwrap_or(false)
+}
+
+#[cfg(test)]
+mod initial_stealth_tests {
+    use super::initial_stealth;
+
+    #[test]
+    fn first_launch_starts_without_stealth() {
+        // No stealth.json yet: off, so a new (free) user is never hidden. Pro users get it
+        // turned on (and saved) by the frontend once their plan is known.
+        assert!(!initial_stealth(None));
+        assert!(initial_stealth(Some(true)));
+        assert!(!initial_stealth(Some(false)));
+    }
+}
+
 fn save_stealth_preference(app: &tauri::AppHandle, enabled: bool) {
     if let Ok(dir) = app_config_dir(app) {
         let path = dir.join("stealth.json");
@@ -2234,8 +2253,8 @@ fn main() {
             }
 
             // ---- Stealth Mode ----
-            // Read from stealth.json config file; default to true (stealth) on first launch
-            let stealth_mode = load_stealth_preference(app.handle()).unwrap_or(true);
+            // Read from stealth.json; off on first launch (Pro is switched on once the plan is known).
+            let stealth_mode = initial_stealth(load_stealth_preference(app.handle()));
 
             STEALTH_ENABLED.store(stealth_mode, Ordering::Relaxed);
 
