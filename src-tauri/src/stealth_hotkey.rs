@@ -300,6 +300,29 @@ pub fn bring_to_front_without_focus(win: &tauri::WebviewWindow) {
     }
 }
 
+/// Hide the window with the same mechanism `bring_to_front_without_focus` uses to show it.
+/// On Windows the show is a raw `ShowWindow(SW_SHOWNOACTIVATE)` that Tauri/tao does not see, so
+/// tao's cached flag stays "hidden" after the first `win.hide()` and every later `win.hide()` was
+/// skipped as a no-op (Alt+Shift+H worked once, then never hid again with stealth off).
+fn hide_window_native(win: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        if let Ok(h) = win.hwnd() {
+            unsafe {
+                let _ = ShowWindow(HWND(h.0 as *mut _), SW_HIDE);
+            }
+            return;
+        }
+        let _ = win.hide();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = win.hide();
+    }
+}
+
 /// Toggle window visibility without stealing focus from the active foreground app.
 pub fn toggle_visibility_without_focus(app: &tauri::AppHandle) {
     crate::resilience::record_user_interaction();
@@ -322,7 +345,7 @@ pub fn toggle_visibility_without_focus(app: &tauri::AppHandle) {
         match win.is_visible() {
             Ok(true) => {
                 crate::resilience::USER_HIDDEN.store(true, Ordering::Relaxed);
-                let _ = win.hide();
+                hide_window_native(&win);
             }
             Ok(false) => {
                 crate::resilience::USER_HIDDEN.store(false, Ordering::Relaxed);
