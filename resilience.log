@@ -30,3 +30,62 @@
 [2026-12-06T20:10:51.103296600+00:00] [pid=14020] [window-diag] WM_ACTIVATE state=0 (0=inactive,1=active,2=click-active)
 [2026-12-06T20:10:51.106684100+00:00] [pid=14020] [window-diag] close-path arrival msg=0x0002 enabled=true quit_authorized=true user_hidden=true
 [2026-12-06T20:10:51.130950700+00:00] [pid=14020] [window-diag] ExitRequested arrival enabled=true quit_authorized=true
+[2026-12-06T20:18:06.655127700+00:00] [pid=25472] [startup] building Tauri app (desktop_worker=false elevated=false)
+[2026-12-06T20:18:12.362797800+00:00] [pid=25472] [startup] entered setup()
+[2026-12-06T20:18:12.364802100+00:00] [pid=25472] [hotkey-diag] register_hotkeys hook_active=false stealth=false toggle=Alt+Shift+H args=[]
+[2026-12-06T20:18:12.365196200+00:00] [pid=25472] [hotkey-diag] WH_KEYBOARD_LL installed
+[2026-12-06T20:18:12.366526200+00:00] [pid=25472] Installed window-proc hide-protection subclass
+[2026-12-06T20:18:12.367612400+00:00] [pid=25472] [startup] setup() completed
+[2026-12-06T20:18:12.411466+00:00] [pid=25472] [webview-diag] page-load Started url=http://127.0.0.1:1420/
+[2026-12-06T20:18:12.618993900+00:00] [pid=25472] [window-diag] main vis=true rect=566x939@156,141 affinity=0x0 foreground=false children=[WRY_WEBVIEW:vis=true:550x900@164,172; Chrome_WidgetWin_0:vis=true:550x900@164,172; Chrome_WidgetWin_1:vis=true:550x900@164,172; Chrome_RenderWidgetHostHWND:vis=true:550x900@164,172; Intermediate D3D Window:vis=true:550x900@164,172]
+[2026-12-06T20:18:15.521014800+00:00] [pid=25472] [webview-diag] page-load Finished url=http://127.0.0.1:1420/
+[2026-12-06T20:18:15.525604700+00:00] [pid=25472] [webview-diag] frontend: main.tsx evaluated: JS bundle loaded and executing
+[2026-12-06T20:18:15.556086100+00:00] [pid=25472] [webview-diag] frontend IPC alive: get_session_snapshot called
+[2026-12-06T20:18:15.567464100+00:00] [pid=25472] [webview-diag] frontend IPC alive: get_session_snapshot called
+[2026-12-06T20:18:16.156518200+00:00] [pid=25472] [window-diag] main vis=true rect=566x939@176,145 affinity=0x0 foreground=true children=[WRY_WEBVIEW:vis=true:550x900@184,176; Chrome_WidgetWin_0:vis=true:550x900@184,176; Chrome_WidgetWin_1:vis=true:550x900@184,176; Chrome_RenderWidgetHostHWND:vis=true:550x900@184,176; Intermediate D3D Window:vis=true:550x900@184,176]
+[2026-12-06T20:18:18.870449+00:00] [pid=25472] [hotkey-diag] set_stealth_mode enabled=false
+[2026-12-06T20:18:29.341636500+00:00] [pid=25472] [window-diag] WM_ACTIVATE state=0 (0=inactive,1=active,2=click-active)
+[2026-12-06T20:18:29.493760+00:00] [pid=25472] [window-diag] main vis=true rect=566x939@926,114 affinity=0x0 foreground=false children=[WRY_WEBVIEW:vis=true:550x900@934,145; Chrome_WidgetWin_0:vis=true:550x900@934,145; Chrome_WidgetWin_1:vis=true:550x900@934,145; Chrome_RenderWidgetHostHWND:vis=true:550x900@934,145; Intermediate D3D Window:vis=true:550x900@934,145]
+[2026-12-06T20:18:31.811703100+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:31.815563400+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:31.818125+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=false
+[2026-12-06T20:18:32.599719500+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:32.603315600+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:32.605618400+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(false) user_hidden=true
+[2026-12-06T20:18:34.502806300+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:34.506278900+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:34.509180+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=false
+[2026-12-06T20:18:35.969654300+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:35.973252700+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:35.975642700+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:18:37.103592500+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:37.107183500+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:37.109538200+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:18:38.258952100+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:38.260156200+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:38.261272+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:18:39.324953600+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:39.328463500+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:39.331010300+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:18:40.663116700+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:40.666781+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:40.669303500+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:18:41.801564800+00:00] [pid=25472] [hotkey-diag] hook matched toggle-visibility swallowed=false fallback_active=true
+[2026-12-06T20:18:41.805430200+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:41.807898800+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:18:46.371686400+00:00] [pid=25472] [window-diag] WM_ACTIVATE state=2 (0=inactive,1=active,2=click-active)
+[2026-12-06T20:18:58.497420700+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:58.499012500+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:18:59.276287500+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:18:59.278580500+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:19:00.586941900+00:00] [pid=25472] [hotkey-diag] fallback fired toggle
+[2026-12-06T20:19:00.587627600+00:00] [pid=25472] [hotkey-diag] toggle stealth=false visible=Ok(true) user_hidden=true
+[2026-12-06T20:19:05.800842900+00:00] [pid=25472] [window-diag] WM_ACTIVATE state=0 (0=inactive,1=active,2=click-active)
+[2026-12-06T20:19:10.948957300+00:00] [pid=25472] [window-diag] WM_ACTIVATE state=1 (0=inactive,1=active,2=click-active)
+[2026-12-06T20:19:11.047555+00:00] [pid=25472] [window-diag] close-path arrival msg=0x0112 enabled=true quit_authorized=false user_hidden=true
+[2026-12-06T20:19:11.072365300+00:00] [pid=25472] User clicked title-bar X (mouse SC_CLOSE); authorizing quit
+[2026-12-06T20:19:11.073335600+00:00] [pid=25472] [window-diag] close-path arrival msg=0x0010 enabled=true quit_authorized=true user_hidden=true
+[2026-12-06T20:19:11.074419600+00:00] [pid=25472] [window-diag] CloseRequested arrival enabled=true quit_authorized=true
+[2026-12-06T20:19:11.078145900+00:00] [pid=25472] [window-diag] WM_ACTIVATE state=0 (0=inactive,1=active,2=click-active)
+[2026-12-06T20:19:11.083005200+00:00] [pid=25472] [window-diag] close-path arrival msg=0x0002 enabled=true quit_authorized=true user_hidden=true
+[2026-12-06T20:19:11.107021300+00:00] [pid=25472] [window-diag] ExitRequested arrival enabled=true quit_authorized=true
