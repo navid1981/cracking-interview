@@ -403,6 +403,23 @@ pub(crate) fn unregister_all_fallback_hotkeys(app: &tauri::AppHandle, cfg: &Hotk
     unregister_hotkey_best_effort(app, &cfg.capture_selection);
 }
 
+/// The OS hook was confirmed after `register_hotkeys` already registered the global-shortcut
+/// fallbacks (Windows installs the hook on its own thread). Global shortcuts consume the key, so
+/// other apps never saw it even with stealth off; the hook passes unswallowed keys through and
+/// handles every hotkey itself, so drop the fallbacks.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn drop_fallbacks_hook_is_active(app: &tauri::AppHandle) {
+    if !stealth_hotkey::FALLBACK_SHORTCUTS_ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(state) = app.try_state::<HotkeysState>() {
+        if let Ok(guard) = state.0.lock() {
+            unregister_all_fallback_hotkeys(app, &guard);
+            resilience::log_event("[hotkey-diag] hook active: fallback shortcuts unregistered");
+        }
+    }
+}
+
 /// Reapply screen-capture exclusion after win.show() on Windows.
 /// On Windows, hiding then showing a window can reset the WDA_EXCLUDEFROMCAPTURE flag,
 /// causing a black rectangle in screen sharing instead of full invisibility.
@@ -2830,6 +2847,21 @@ fn set_hotkeys(
         quit_app,
         capture_selection,
     };
+
+    // The OS hook (when active) handles every hotkey itself: give it the new list and skip the
+    // global-shortcut fallbacks (they consume the key, hiding it from other apps).
+    if stealth_hotkey::setup_stealth_hotkeys(&app, &next) {
+        resilience::log_event("[hotkey-diag] set_hotkeys: hook active, fallbacks skipped");
+        save_hotkeys_to_disk(&app, &next)?;
+        return state
+            .0
+            .lock()
+            .map_err(|_| "Hotkeys state lock poisoned".to_string())
+            .map(|mut guard| {
+                *guard = next.clone();
+                next
+            });
+    }
 
     stealth_hotkey::FALLBACK_SHORTCUTS_ACTIVE.store(true, Ordering::Relaxed);
     // Register text first, then screenshot; rollback if anything fails.

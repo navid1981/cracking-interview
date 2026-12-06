@@ -1104,6 +1104,11 @@ fn init_windows_hook() {
                     SWALLOWING_ACTIVE.store(true, Ordering::Relaxed);
                     println!("🕵️ [stealth-hotkey-windows] ✅ WH_KEYBOARD_LL installed. Key event swallowing ENABLED.");
                     crate::resilience::log_event("[hotkey-diag] WH_KEYBOARD_LL installed");
+                    // Queued to the main thread: runs after setup() registered the fallbacks.
+                    if let Some(app) = APP_HANDLE.lock().unwrap().clone() {
+                        let h = app.clone();
+                        let _ = app.run_on_main_thread(move || crate::drop_fallbacks_hook_is_active(&h));
+                    }
 
                     let mut msg = MSG::default();
                     while GetMessageW(&mut msg, None, 0, 0).as_bool() {
