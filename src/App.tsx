@@ -328,6 +328,12 @@ function App() {
             .catch(() => {});
         })
         .catch(() => {});
+    } else if (action.kind === 'sync') {
+      // Pro: the native side may hold a different saved state; apply the user's choice.
+      invoke('set_stealth_mode', { enabled: action.enabled })
+        .then(() => invoke('get_stealth_status'))
+        .then(status => setStealthStatus(status as any))
+        .catch(() => {});
     }
   }, [authLoading, isPro, !!subscription]);
 

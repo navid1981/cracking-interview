@@ -17,8 +17,12 @@ describe('stealthSyncAction', () => {
     expect(stealthSyncAction({ planKnown: true, isPro: true, stealthMode: false, proDefaultApplied: false })).toEqual({ kind: 'pro_default_on' });
   });
 
-  it('pro_user_choice_is_kept_after_the_default_was_applied', () => {
-    expect(stealthSyncAction({ planKnown: true, isPro: true, stealthMode: false, proDefaultApplied: true })).toEqual({ kind: 'none' });
-    expect(stealthSyncAction({ planKnown: true, isPro: true, stealthMode: true, proDefaultApplied: true })).toEqual({ kind: 'none' });
+  it('pro_user_choice_is_kept_and_resent_to_the_native_side', () => {
+    // The native stealth.json can differ from the UI (another build, an earlier free session):
+    // send the user's choice every time the plan is known, without changing it.
+    expect(stealthSyncAction({ planKnown: true, isPro: true, stealthMode: false, proDefaultApplied: true }))
+      .toEqual({ kind: 'sync', enabled: false });
+    expect(stealthSyncAction({ planKnown: true, isPro: true, stealthMode: true, proDefaultApplied: true }))
+      .toEqual({ kind: 'sync', enabled: true });
   });
 });
