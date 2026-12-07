@@ -114,6 +114,8 @@ $env:SSL_TOTP_SECRET   = $SslTotpSecret
 # One-off Tauri config override (tauri.conf.json is not modified).
 $SignHelperAbs = (Resolve-Path $SignHelper).Path
 $overridePath  = Join-Path $env:TEMP "cracking-interview-sign-config.json"
+$signLogPath   = Join-Path $env:TEMP "cracking-interview-sign.log"
+Remove-Item $signLogPath -Force -ErrorAction SilentlyContinue
 $override = @{
     bundle = @{
         windows = @{
@@ -132,7 +134,15 @@ try {
 
     if (Test-Path $InstallerPath) { Remove-Item $InstallerPath -Force }
     npm run tauri build -- --config "$overridePath"
-    if ($LASTEXITCODE -ne 0) { Fail "Tauri build (or signing) failed - see [sign] lines above" }
+    if ($LASTEXITCODE -ne 0) {
+        if (Test-Path $signLogPath) {
+            Write-Host "`n  ---- signing log ($signLogPath) ----" -ForegroundColor Yellow
+            Get-Content $signLogPath | ForEach-Object { Write-Host $_ }
+        } else {
+            Write-Host "`n  No signing log was written: Tauri could not start the sign helper at all." -ForegroundColor Yellow
+        }
+        Fail "Tauri build (or signing) failed"
+    }
 
     if (-not (Test-Path $ExePath)) { Fail "Build failed - $ExePath not found" }
     if (-not (Test-Path $InstallerPath)) { Fail "Build failed - $InstallerPath not found" }
