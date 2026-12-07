@@ -34,6 +34,7 @@ const STEALTH_FEATURES = (
   <>
     <div className="stealth-box-text">• <strong>Hidden hotkeys:</strong> your shortcuts are hidden from other apps and browsers.</div>
     <div className="stealth-box-text">• <strong>Hidden window:</strong> not shown in screen sharing, recordings, screenshots, the Dock (macOS) or the Taskbar (Windows).</div>
+    <div className="stealth-box-text">• <strong>Focus protection:</strong> hotkeys show the app without taking focus from your browser.</div>
   </>
 );
 
@@ -104,7 +105,7 @@ export default function AppSettingsTab({
           <div className="stealth-box is-inactive">
             <div className="stealth-box-title">🛡️ Stealth Off</div>
             <div className="stealth-box-text">
-              Turn on Stealth Mode above to hide your hotkeys from other apps and hide the window from screen sharing, recordings, screenshots, the Dock (macOS) and the Taskbar (Windows).
+              Turn on Stealth Mode above to hide your hotkeys from other apps, keep your browser focused when the app appears, and hide the window from screen sharing, recordings, screenshots, the Dock (macOS) and the Taskbar (Windows).
             </div>
             {restartNote}
           </div>
@@ -112,7 +113,7 @@ export default function AppSettingsTab({
           <div className="stealth-box is-locked">
             <div className="stealth-box-title">🔒 Pro Feature: Stealth Mode</div>
             <div className="stealth-box-text">
-              Upgrade to Pro to hide your hotkeys and keep the window out of screen shares, recordings, screenshots, the Dock and the Taskbar.
+              Upgrade to Pro to hide your hotkeys, keep your browser focused when the app appears, and keep the window out of screen shares, recordings, screenshots, the Dock and the Taskbar.
             </div>
           </div>
         )}

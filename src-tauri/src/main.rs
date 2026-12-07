@@ -501,7 +501,7 @@ fn register_hotkey(
                 let h = handle.clone();
                 let _ = handle.run_on_main_thread(move || {
                     if let Some(win) = h.get_webview_window("main") {
-                        stealth_hotkey::bring_to_front_without_focus(&win);
+                        stealth_hotkey::show_from_hotkey(&win);
                         reapply_stealth_after_show(&win);
                     }
                     h.emit(event_name, ()).ok();

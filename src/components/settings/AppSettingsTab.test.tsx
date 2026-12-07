@@ -48,4 +48,10 @@ describe('AppSettingsTab', () => {
     const dark = renderToStaticMarkup(<AppSettingsTab {...base} theme="dark" />);
     expect(dark).toMatch(/<input type="checkbox" aria-label="Dark mode" checked=""\/>/);
   });
+  it('focus_protection_is_listed_as_a_stealth_feature', () => {
+    const on = renderToStaticMarkup(<AppSettingsTab {...base} isPro stealthMode />);
+    expect(on).toContain('Focus protection:');
+    const locked = renderToStaticMarkup(<AppSettingsTab {...base} isPro={false} stealthMode={false} />);
+    expect(locked).toContain('keep your browser focused');
+  });
 });

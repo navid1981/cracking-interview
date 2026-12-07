@@ -260,6 +260,31 @@ pub fn request_accessibility_permission() -> bool {
     }
 }
 
+/// Focus protection (the app appears without taking focus from the browser) is part of Stealth
+/// Mode, a Pro feature. With stealth off (always for free users) showing the app also focuses it.
+pub fn focus_on_show(stealth_enabled: bool) -> bool {
+    !stealth_enabled
+}
+
+/// Show the window for a hotkey (Solve, Live Audio, Show/Hide). Focus protection only with stealth.
+pub fn show_from_hotkey(win: &tauri::WebviewWindow) {
+    bring_to_front_without_focus(win);
+    if focus_on_show(crate::STEALTH_ENABLED.load(Ordering::Relaxed)) {
+        let _ = win.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod focus_protection_tests {
+    use super::focus_on_show;
+
+    #[test]
+    fn only_stealth_keeps_focus_on_the_browser() {
+        assert!(!focus_on_show(true));
+        assert!(focus_on_show(false));
+    }
+}
+
 /// Bring the main window to the front without stealing focus from Chrome or the active app.
 /// Blur prevention is ALWAYS active so test tabs never register a window.blur event.
 pub fn bring_to_front_without_focus(win: &tauri::WebviewWindow) {
@@ -372,12 +397,12 @@ pub fn toggle_visibility_without_focus(app: &tauri::AppHandle) {
             }
             Ok(false) => {
                 crate::resilience::USER_HIDDEN.store(false, Ordering::Relaxed);
-                bring_to_front_without_focus(&win);
+                show_from_hotkey(&win);
                 crate::reapply_stealth_after_show(&win);
             }
             Err(_) => {
                 crate::resilience::USER_HIDDEN.store(false, Ordering::Relaxed);
-                bring_to_front_without_focus(&win);
+                show_from_hotkey(&win);
                 crate::reapply_stealth_after_show(&win);
             }
         }
@@ -391,21 +416,21 @@ pub fn dispatch_action(app: &tauri::AppHandle, action: HotkeyAction) {
     match action {
         HotkeyAction::SolveText => {
             if let Some(win) = app.get_webview_window("main") {
-                bring_to_front_without_focus(&win);
+                show_from_hotkey(&win);
                 crate::reapply_stealth_after_show(&win);
             }
             let _ = app.emit("hotkey-solve-text", ());
         }
         HotkeyAction::SolveScreenshot => {
             if let Some(win) = app.get_webview_window("main") {
-                bring_to_front_without_focus(&win);
+                show_from_hotkey(&win);
                 crate::reapply_stealth_after_show(&win);
             }
             let _ = app.emit("hotkey-solve-screenshot", ());
         }
         HotkeyAction::AudioToggle => {
             if let Some(win) = app.get_webview_window("main") {
-                bring_to_front_without_focus(&win);
+                show_from_hotkey(&win);
                 crate::reapply_stealth_after_show(&win);
             }
             let _ = app.emit("hotkey-audio-toggle", ());
