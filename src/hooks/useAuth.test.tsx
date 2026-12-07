@@ -20,6 +20,7 @@ const persistence = {
   save: vi.fn(async (_t: string) => {}),
   del: vi.fn(async () => {}),
   migrate: vi.fn(),
+  renew: vi.fn(async () => 'fresh' as string),
 };
 vi.mock('../services/authPersistence', () => ({
   keepSignedIn: () => persistence.keep,
@@ -27,6 +28,7 @@ vi.mock('../services/authPersistence', () => ({
   saveRefreshToken: (t: string) => persistence.save(t),
   deleteRefreshToken: () => persistence.del(),
   migrateLegacyCredentials: () => persistence.migrate(),
+  refreshSessionIfExpiring: () => persistence.renew(),
 }));
 
 import { useAuth, type SignedInInfo } from './useAuth';
@@ -63,6 +65,9 @@ beforeEach(() => {
   persistence.save.mockReset();
   persistence.del.mockReset();
   persistence.migrate.mockReset();
+  persistence.renew.mockReset();
+  persistence.renew.mockResolvedValue('fresh');
+  vi.useRealTimers();
 });
 
 const settle = () => act(async () => {});
@@ -224,5 +229,45 @@ describe('useAuth', () => {
     const { unmount } = setup();
     unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('renewal_check_runs_every_30s_only_while_signed_in', async () => {
+    vi.useFakeTimers();
+    setup();
+    await settle();
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    expect(persistence.renew).not.toHaveBeenCalled();
+    await emit('SIGNED_IN', session('A'));
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    expect(persistence.renew).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    expect(persistence.renew).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejected_renewal_signs_the_user_out', async () => {
+    vi.useFakeTimers();
+    const { result, calls } = setup();
+    await settle();
+    await emit('SIGNED_IN', session('A'));
+    persistence.renew.mockResolvedValue('invalid');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(session('A')));
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await settle();
+    expect(result.current.authUser).toBeNull();
+    expect(calls.signedOut).toBe(1);
+    expect(persistence.del).toHaveBeenCalled();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('failed_renewal_keeps_the_user_signed_in', async () => {
+    vi.useFakeTimers();
+    const { result, calls } = setup();
+    await settle();
+    await emit('SIGNED_IN', session('A'));
+    persistence.renew.mockResolvedValue('failed');
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await settle();
+    expect(result.current.authUser?.id).toBe('A');
+    expect(calls.signedOut).toBe(0);
   });
 });

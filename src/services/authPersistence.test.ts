@@ -20,7 +20,7 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 import {
-  afterSignIn, deleteRefreshToken, keepSignedIn, migrateLegacyCredentials, restoreSession, saveRefreshToken, setKeepSignedIn,
+  afterSignIn, deleteRefreshToken, keepSignedIn, migrateLegacyCredentials, refreshSessionIfExpiring, restoreSession, saveRefreshToken, setKeepSignedIn,
 } from './authPersistence';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -139,5 +139,55 @@ describe('authPersistence', () => {
     await afterSignIn(false, 'r9');
     expect(keepSignedIn()).toBe(false);
     expect(keychain.has(NAME)).toBe(false);
+  });
+
+  describe('refreshSessionIfExpiring', () => {
+    const NOW = 1_000_000;
+    const stored = (expiresAt: number, refreshToken = 'r1') =>
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: 'a1', refresh_token: refreshToken, expires_at: expiresAt, user: { id: 'U' } }));
+    const refreshCalls = () => (invoke as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => c[0] === 'supabase_refresh_session').length;
+
+    it('no_session_does_nothing', async () => {
+      const before = refreshCalls();
+      expect(await refreshSessionIfExpiring(NOW)).toBe('none');
+      expect(refreshCalls()).toBe(before);
+    });
+
+    it('fresh_token_is_left_alone', async () => {
+      stored(NOW + 600);
+      const before = refreshCalls();
+      expect(await refreshSessionIfExpiring(NOW)).toBe('fresh');
+      expect(refreshCalls()).toBe(before);
+    });
+
+    it('expiring_token_is_renewed_and_saved', async () => {
+      stored(NOW + 30, 'r1');
+      refresh = async (t) => { expect(t).toBe('r1'); return authResponse('a2', 'r2'); };
+      expect(await refreshSessionIfExpiring(NOW)).toBe('refreshed');
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).access_token).toBe('a2');
+      expect(keychain.get(NAME)).toBe('r2');
+    });
+
+    it('expired_token_is_renewed_but_not_saved_when_keep_signed_in_is_off', async () => {
+      setKeepSignedIn(false);
+      stored(NOW - 100, 'r1');
+      refresh = async () => authResponse('a3', 'r3');
+      expect(await refreshSessionIfExpiring(NOW)).toBe('refreshed');
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).access_token).toBe('a3');
+      expect(keychain.has(NAME)).toBe(false);
+    });
+
+    it('rejected_token_reports_invalid', async () => {
+      stored(NOW + 10);
+      refresh = async () => { throw 'invalid_grant'; };
+      expect(await refreshSessionIfExpiring(NOW)).toBe('invalid');
+    });
+
+    it('network_error_keeps_the_session', async () => {
+      stored(NOW + 10);
+      refresh = async () => { throw '❌ Session refresh failed: dns error'; };
+      expect(await refreshSessionIfExpiring(NOW)).toBe('failed');
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).access_token).toBe('a1');
+    });
   });
 });

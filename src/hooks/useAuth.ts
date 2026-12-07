@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { onAuthStateChange, signOut as supabaseSignOut } from '../services/supabase';
 import {
-  deleteRefreshToken, keepSignedIn, migrateLegacyCredentials, restoreSession, saveRefreshToken,
+  deleteRefreshToken, keepSignedIn, migrateLegacyCredentials, refreshSessionIfExpiring, restoreSession, saveRefreshToken,
 } from '../services/authPersistence';
 
 const SUPABASE_URL = 'https://uudwpcjxbwtszhhcgybj.supabase.co';
@@ -80,6 +80,41 @@ export function useAuth(opts: {
       subscription.unsubscribe();
     };
   }, []);
+
+  // While signed in: renew the access token through the VPN-safe Rust route before it expires
+  // (every 30 s and when the window becomes visible). A rejected refresh token signs out.
+  const signedInId = authUser?.id ?? null;
+  useEffect(() => {
+    if (!signedInId) return;
+    let busy = false;
+    let stopped = false;
+    const check = async () => {
+      if (busy || stopped) return;
+      busy = true;
+      try {
+        const r = await refreshSessionIfExpiring();
+        if (r === 'invalid' && !stopped) {
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+          await deleteRefreshToken();
+          setAuthUser(null);
+          authUserIdRef.current = null;
+          callbacksRef.current.onSignedOut();
+        }
+      } catch (e) {
+        console.error('[Auth] Renewal check error:', String(e));
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(check, 30_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [signedInId]);
 
   /** The Sign In form bypasses the supabase-js client, so read the stored session ourselves. */
   const signInFromStoredSession = async () => {

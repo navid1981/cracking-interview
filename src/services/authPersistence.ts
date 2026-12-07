@@ -106,3 +106,39 @@ export async function restoreSession(): Promise<RestoreResult> {
   await saveRefreshToken(result.refresh_token || '');
   return { kind: 'restored' };
 }
+
+const AUTH_STORAGE_KEY = 'sb-uudwpcjxbwtszhhcgybj-auth-token';
+/** supabase-js renews ~90 s before expiry when its network works; this only steps in after that. */
+const RENEW_MARGIN_SECS = 60;
+
+export type RenewResult = 'none' | 'fresh' | 'refreshed' | 'invalid' | 'failed';
+
+/**
+ * Renews the access token through the VPN-safe Rust command when it expires within 60 s.
+ * supabase-js renews inside the WebView, which corporate SSL inspection can block; without this
+ * the access token expired after an hour and AI requests failed.
+ * 'invalid' = the refresh token was rejected (caller signs out); 'failed' = try again later.
+ */
+export async function refreshSessionIfExpiring(nowSecs = Math.floor(Date.now() / 1000)): Promise<RenewResult> {
+  let session: { refresh_token?: string; expires_at?: number } | null = null;
+  try {
+    session = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || 'null');
+  } catch {
+    session = null;
+  }
+  if (!session?.refresh_token) return 'none';
+  if (typeof session.expires_at === 'number' && session.expires_at - nowSecs > RENEW_MARGIN_SECS) return 'fresh';
+
+  let result: { access_token?: string; refresh_token?: string; user?: unknown };
+  try {
+    result = await invoke('supabase_refresh_session', { refreshToken: session.refresh_token });
+  } catch (e) {
+    if (String(e) === 'invalid_grant') return 'invalid';
+    console.warn('[Auth] Session renewal failed:', String(e));
+    return 'failed';
+  }
+  if (!result?.access_token || !result.user) return 'failed';
+  storeSession(sessionFromAuthResponse(result));
+  if (keepSignedIn()) await saveRefreshToken(result.refresh_token || '');
+  return 'refreshed';
+}
