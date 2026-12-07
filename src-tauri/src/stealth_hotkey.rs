@@ -135,10 +135,39 @@ pub struct ParsedHotkey {
     pub shift: bool,
     pub key_code: u32,
     pub action: HotkeyAction,
-    /// The combo is also the browser's "go to tab N" shortcut (Cmd+1–9 on macOS, Ctrl+1–9 on
-    /// Windows). Letting it through would make Chrome switch tabs before the app reads the page,
-    /// so it is always swallowed, even with Stealth Mode off.
+    /// Always swallowed, even with Stealth Mode off (`clashes_with_browser_or_os`): the browser's
+    /// "go to tab N" shortcut (Cmd+1–9 / Ctrl+1–9), and on macOS every Cmd combo (Chrome/macOS
+    /// commands such as Cmd+Shift+H = Home, Cmd+Shift+Q = Log Out).
     pub clashes_with_tab_switch: bool,
+}
+
+/// Combos swallowed even with Stealth Mode off, because letting them through makes the browser
+/// or the OS act on them too.
+/// On macOS any Cmd combo is a command of the front app or the system, so it is never passed on.
+fn clashes_with_browser_or_os(mac: bool, cmd: bool, ctrl: bool, alt: bool, shift: bool, key: &str) -> bool {
+    (mac && cmd) || clashes_with_browser_tab_switch(mac, cmd, ctrl, alt, shift, key)
+}
+
+#[cfg(test)]
+mod browser_clash_tests {
+    use super::clashes_with_browser_or_os;
+
+    #[test]
+    fn mac_cmd_combos_are_always_swallowed() {
+        // macOS: every Cmd combo is a command of the front app or the system
+        // (Cmd+Shift+H = Chrome Home, Cmd+Shift+Q = Log Out, Cmd+Up = top of page).
+        assert!(clashes_with_browser_or_os(true, true, false, false, true, "H"));
+        assert!(clashes_with_browser_or_os(true, true, false, false, true, "Q"));
+        assert!(clashes_with_browser_or_os(true, true, false, false, false, "Up"));
+        assert!(clashes_with_browser_or_os(true, true, false, false, true, "Left"));
+        assert!(clashes_with_browser_or_os(true, true, false, false, false, "1"));
+        // macOS without Cmd: passes through (stealth off).
+        assert!(!clashes_with_browser_or_os(true, false, true, false, true, "H"));
+        // Windows: only the tab-switch digits.
+        assert!(!clashes_with_browser_or_os(false, false, false, true, true, "H"));
+        assert!(!clashes_with_browser_or_os(false, false, false, true, false, "1"));
+        assert!(clashes_with_browser_or_os(false, false, true, false, false, "1"));
+    }
 }
 
 /// Chrome's "go to tab N" shortcuts: Cmd+1–9 on macOS, Ctrl+1–9 on Windows (no other modifiers).
@@ -612,7 +641,7 @@ fn parse_hotkey_string(input: &str, action: HotkeyAction) -> Option<ParsedHotkey
         shift,
         key_code,
         action,
-        clashes_with_tab_switch: clashes_with_browser_tab_switch(cfg!(target_os = "macos"), cmd, ctrl, alt, shift, key_str),
+        clashes_with_tab_switch: clashes_with_browser_or_os(cfg!(target_os = "macos"), cmd, ctrl, alt, shift, key_str),
     })
 }
 
@@ -1177,7 +1206,8 @@ mod tab_switch_clash_tests {
         let combo = if mac { "Cmd+1" } else { "Ctrl+1" };
         let h = parse_hotkey_string(combo, HotkeyAction::SolveText).expect("parses");
         assert!(h.clashes_with_tab_switch);
-        let other = if mac { "Cmd+Shift+1" } else { "Ctrl+Shift+1" };
+        // (On macOS every Cmd combo is swallowed; a combo without Cmd still passes through.)
+        let other = "Ctrl+Shift+1";
         assert!(!parse_hotkey_string(other, HotkeyAction::SolveText).expect("parses").clashes_with_tab_switch);
     }
 }
