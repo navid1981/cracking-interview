@@ -10,6 +10,12 @@ export const KEEP_SIGNED_IN_KEY = 'cracking_interview_keep_signed_in';
 const REFRESH_TOKEN_NAME = 'supabase_refresh_token';
 const RESTORE_FAILED_MESSAGE = "Couldn't restore your session. Please sign in.";
 
+/**
+ * The token known to be in the keychain. Each keychain write can show a macOS permission prompt
+ * (unsigned builds), and the auth listener fires with the same token on every window show/hide.
+ */
+let lastSavedToken: string | null = null;
+
 /** Default on; only an explicit uncheck turns it off. */
 export function keepSignedIn(): boolean {
   try {
@@ -39,15 +45,17 @@ export function migrateLegacyCredentials(): void {
 }
 
 export async function saveRefreshToken(token: string): Promise<void> {
-  if (!token) return;
+  if (!token || token === lastSavedToken) return;
   try {
     await invoke('secret_set', { name: REFRESH_TOKEN_NAME, value: token });
+    lastSavedToken = token;
   } catch (e) {
     console.warn('[Auth] Could not save the session to the keychain:', String(e));
   }
 }
 
 export async function deleteRefreshToken(): Promise<void> {
+  lastSavedToken = null;
   try {
     await invoke('secret_delete', { name: REFRESH_TOKEN_NAME });
   } catch (e) {
@@ -78,6 +86,7 @@ export async function restoreSession(): Promise<RestoreResult> {
     return { kind: 'none' };
   }
   if (!token) return { kind: 'none' };
+  lastSavedToken = token;
 
   let result: { access_token?: string; refresh_token?: string; user?: unknown };
   try {

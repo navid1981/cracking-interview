@@ -20,8 +20,11 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 import {
-  afterSignIn, keepSignedIn, migrateLegacyCredentials, restoreSession, setKeepSignedIn,
+  afterSignIn, deleteRefreshToken, keepSignedIn, migrateLegacyCredentials, restoreSession, saveRefreshToken, setKeepSignedIn,
 } from './authPersistence';
+import { invoke } from '@tauri-apps/api/core';
+
+const setCalls = () => (invoke as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => c[0] === 'secret_set').length;
 
 const NAME = 'supabase_refresh_token';
 const STORAGE_KEY = 'sb-uudwpcjxbwtszhhcgybj-auth-token';
@@ -92,6 +95,37 @@ describe('authPersistence', () => {
     refresh = spy;
     expect(await restoreSession()).toEqual({ kind: 'none' });
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('unchanged_token_is_not_written_again', async () => {
+    // Every keychain write can show a macOS permission prompt (unsigned builds); the auth
+    // listener fires on every show/hide of the window with the same token.
+    await deleteRefreshToken();
+    const before = setCalls();
+    await saveRefreshToken('same');
+    await saveRefreshToken('same');
+    await saveRefreshToken('same');
+    expect(setCalls() - before).toBe(1);
+    await saveRefreshToken('rotated');
+    expect(setCalls() - before).toBe(2);
+  });
+
+  it('token_is_written_again_after_delete', async () => {
+    await saveRefreshToken('t1');
+    await deleteRefreshToken();
+    const before = setCalls();
+    await saveRefreshToken('t1');
+    expect(setCalls() - before).toBe(1);
+    expect(keychain.get(NAME)).toBe('t1');
+  });
+
+  it('restored_token_is_not_written_again_by_the_listener', async () => {
+    keychain.set(NAME, 'r1');
+    refresh = async () => authResponse('a2', 'r2');
+    await restoreSession();
+    const before = setCalls();
+    await saveRefreshToken('r2');
+    expect(setCalls() - before).toBe(0);
   });
 
   it('sign_in_checked_saves_token', async () => {
