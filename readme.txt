@@ -28,6 +28,9 @@ cargo tree
 supabase functions deploy prompt-builder --use-api
 
 ---------------------------
+windows build:
+powershell -ExecutionPolicy Bypass -File .\scripts\build-windows-signed.ps1
+-------------------------
 Where it lives: The app already stores local JSON settings files (stealth.json, hotkeys.json, resilience.json) in:
 Windows: %APPDATA%\com.crackinginterview.app\ (e.g. C:\Users\<you>\AppData\Roaming\com.crackinginterview.app\)
 macOS: ~/Library/Application Support/com.crackinginterview.app/
