@@ -570,12 +570,12 @@ Hotkeys:
 
 The backend registers global hotkeys on startup (customizable in Settings → HotKeys). In addition to triggering actions, the hotkey subsystem is engineered with an anti-detection architecture designed to operate seamlessly without disturbing active web assessments:
 
-1. **Permanent Blur Prevention (Always Active):**
+1. **Blur Prevention / Focus protection (Stealth Mode only — Pro):**
    - The app operates as a non-activating floating overlay.
    - When hotkeys fire, the window is brought forward using `bring_to_front_without_focus`:
      - macOS: Uses raw AppKit runtime to invoke `orderFrontRegardless` on the `NSWindow`. The window floats to the top without activating `NSApplication` and without becoming key window.
      - Windows: Uses `ShowWindow(hwnd, SW_SHOWNOACTIVATE)` and `SetWindowPos(hwnd, HWND_TOPMOST, ..., SWP_NOACTIVATE | SWP_SHOWWINDOW)`.
-   - The app avoids calling `set_focus()` for hotkey-driven shows, so Chrome remains the active OS foreground window and assessment pages don't fire `window.blur` / `visibilitychange`. **Exception:** on Windows in Stealth Mode, clicking into a text field runs `set_keyboard_input_mode` (`src/hooks/useKeyboardInputMode.ts` → Tauri command in `main.rs`), which removes `WS_EX_NOACTIVATE` and deliberately calls `win.set_focus()` so typing works; leaving the field restores non-activating mode. This focus flip is logged (`[window-diag]`) because it interacts with kiosk foreground watchers (see Resilience section).
+   - With stealth on, the app avoids calling `set_focus()` for hotkey-driven shows, so Chrome remains the active OS foreground window and assessment pages don't fire `window.blur` / `visibilitychange`. With stealth off (always for free users) `show_from_hotkey` also calls `win.set_focus()` after showing, so the browser loses focus like with a normal app (see "Focus protection is a Stealth (Pro) feature"). **Exception:** on Windows in Stealth Mode, clicking into a text field runs `set_keyboard_input_mode` (`src/hooks/useKeyboardInputMode.ts` → Tauri command in `main.rs`), which removes `WS_EX_NOACTIVATE` and deliberately calls `win.set_focus()` so typing works; leaving the field restores non-activating mode. This focus flip is logged (`[window-diag]`) because it interacts with kiosk foreground watchers (see Resilience section).
 
 2. **OS-Level Key Event Swallowing (Stealth Mode Only):**
    - When Stealth Mode is enabled, registered hotkey combinations are intercepted and dropped at the OS level:
@@ -1304,7 +1304,7 @@ A global hotkey allows quickly hiding/showing the app window (works in both stea
 | Linux | `Ctrl+Shift+H` |
 
 Implementation: `register_toggle_visibility_hotkey()` in `main.rs`:
-- **macOS / non-stealth**: Uses `stealth_hotkey::toggle_visibility_without_focus(&handle)` via `win.hide()` / `bring_to_front_without_focus()`.
+- **macOS / non-stealth**: Uses `stealth_hotkey::toggle_visibility_without_focus(&handle)`: hide via `hide_window_native` (`win.hide()` on macOS, raw `ShowWindow(SW_HIDE)` on Windows), show via `show_from_hotkey` (`bring_to_front_without_focus`, plus `set_focus()` when stealth is off).
 - **Windows with stealth mode**: Uses `toggle_window_offscreen_win32()` instead of `hide()`/`show()`. This moves the window to coordinates (-30000, -30000) to "hide" and restores saved position to "show" using `SWP_NOACTIVATE`. Avoids the `ShowWindow(SW_HIDE/SW_SHOW)` cycle which corrupts `WDA_EXCLUDEFROMCAPTURE`, causing a black rectangle in screen capture instead of complete invisibility.
 - **`reapply_stealth_after_show()`**: Called after every non-toggle hotkey handler (solve, scroll, move) to re-apply `SetWindowDisplayAffinity` as a safety measure.
 
@@ -2123,7 +2123,7 @@ The "App" tab in the Settings modal provides three app-level preferences that pe
   - **Free Users**: Switch is locked to **OFF** (`checked={false}` and `disabled={true}`) with a `PRO ONLY` badge and an upgrade callout.
 - **High-Contrast Theme-Adaptive Switch**: The toggle switch (`.toggle-switch-slider`) features a high-contrast slate track (`#cbd5e1` in light, `#334155` in dark) with distinct slate borders (`#94a3b8` / `#475569`). In the disabled state, the track is clearly defined (`#e2e8f0` / `#1e293b`) with a muted thumb, ensuring the switch is 100% visible across both light and dark themes.
 - **Unified Anti-Detection Slot**: Placed directly underneath the toggle switch:
-  - **When Stealth Active (Pro)**: Green protection card confirming that **Hotkey Hiding** (swallowing shortcuts from Chrome DOM) and **Screen & System Protection** (hidden from Zoom, Teams, Meet, OS screenshots, Dock, Taskbar) are engaged.
+  - **When Stealth Active (Pro)**: Green protection card confirming that **Hotkey Hiding** (swallowing shortcuts from Chrome DOM) and **Screen & System Protection** (hidden from Zoom, Teams, Meet, OS screenshots, Dock, Taskbar) are engaged, plus **Focus protection** (hotkeys show the app without taking focus from the browser). The Stealth-off and locked (free) boxes list the same three features.
   - **When Stealth Inactive (Pro)**: Amber warning card indicating that Hotkey Hiding and Screen Sharing protection are disengaged.
   - **When Free Tier**: Blue upgrade card detailing the benefits of Stealth Mode.
 - **Blur Prevention**: Always active across all tiers and states (the window never pulls active OS focus, preventing `window.blur` in online tests).
