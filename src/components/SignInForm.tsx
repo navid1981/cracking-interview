@@ -16,7 +16,7 @@ interface SignInFormProps {
 
 export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPassword, notice }: SignInFormProps) {
   // Email is always remembered. The password is never stored; "Keep me signed in" keeps the
-  // session (refresh token) in the OS keychain instead.
+  // session (refresh token) in the app's data folder instead (auth_store.rs).
   const rememberedEmail = localStorage.getItem('cracking_interview_remembered_email') || '';
 
   const [email, setEmail] = useState(rememberedEmail);

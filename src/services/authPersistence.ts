@@ -1,6 +1,7 @@
 /**
  * "Keep me signed in": the Supabase refresh token lives in the OS secret store
- * (macOS Keychain / Windows Credential Manager) via Rust commands. The password is never stored.
+ * in the app's config folder (`session-token.json`, owner-only) via Rust commands — not the OS keychain,
+ * which prompted on macOS (user decision). The password is never stored.
  * Never log token values.
  */
 import { invoke } from '@tauri-apps/api/core';
@@ -11,8 +12,8 @@ const REFRESH_TOKEN_NAME = 'supabase_refresh_token';
 const RESTORE_FAILED_MESSAGE = "Couldn't restore your session. Please sign in.";
 
 /**
- * The token known to be in the keychain. Each keychain write can show a macOS permission prompt
- * (unsigned builds), and the auth listener fires with the same token on every window show/hide.
+ * The token known to be stored. The auth listener fires with the same token on every window
+ * show/hide, so unchanged tokens are not written again.
  */
 let lastSavedToken: string | null = null;
 
@@ -50,7 +51,7 @@ export async function saveRefreshToken(token: string): Promise<void> {
     await invoke('secret_set', { name: REFRESH_TOKEN_NAME, value: token });
     lastSavedToken = token;
   } catch (e) {
-    console.warn('[Auth] Could not save the session to the keychain:', String(e));
+    console.warn('[Auth] Could not save the session:', String(e));
   }
 }
 
@@ -59,7 +60,7 @@ export async function deleteRefreshToken(): Promise<void> {
   try {
     await invoke('secret_delete', { name: REFRESH_TOKEN_NAME });
   } catch (e) {
-    console.warn('[Auth] Could not remove the session from the keychain:', String(e));
+    console.warn('[Auth] Could not remove the saved session:', String(e));
   }
 }
 
@@ -73,16 +74,16 @@ export async function afterSignIn(keep: boolean, refreshToken: string): Promise<
 export type RestoreResult = { kind: 'restored' } | { kind: 'none' } | { kind: 'failed'; message: string };
 
 /**
- * Launch restore: keychain refresh token → new session via Rust → stored where the app reads it.
+ * Launch restore: stored refresh token → new session via Rust → stored where the app reads it.
  * invalid token → deleted ('none'); network/other error → token kept ('failed');
- * keychain unreadable → 'none' (never falls back to localStorage).
+ * store unreadable → 'none'.
  */
 export async function restoreSession(): Promise<RestoreResult> {
   let token: string | null;
   try {
     token = await invoke<string | null>('secret_get', { name: REFRESH_TOKEN_NAME });
   } catch (e) {
-    console.warn('[Auth] Keychain not readable:', String(e));
+    console.warn('[Auth] Saved session not readable:', String(e));
     return { kind: 'none' };
   }
   if (!token) return { kind: 'none' };

@@ -35,7 +35,7 @@ export function useAuth(opts: {
 
   useEffect(() => {
     // On app start: drop any stale WebView session; "Keep me signed in" restores a fresh one
-    // from the OS keychain (authPersistence). Old versions' plain-text password is removed.
+    // from the app's data folder (authPersistence). Old versions' plain-text password is removed.
     migrateLegacyCredentials();
     localStorage.removeItem(AUTH_STORAGE_KEY);
     let cancelled = false;

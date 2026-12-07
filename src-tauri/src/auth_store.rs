@@ -1,8 +1,13 @@
-//! OS secret store (macOS Keychain / Windows Credential Manager) for the Supabase refresh
-//! token, plus a VPN-safe session refresh. Never logs secret values.
+//! "Keep me signed in" store for the Supabase refresh token, plus a VPN-safe session refresh.
+//! The token lives in `session-token.json` in the app's config dir (owner-only permissions).
+//! Not the OS keychain: on macOS it prompted after every unsigned rebuild, and forever after
+//! "Deny" (user decision). The password is never stored. Never logs secret values.
 
-const SERVICE: &str = "com.crackinginterview.app";
+use std::path::Path;
+use tauri::Manager;
+
 const REFRESH_TOKEN_NAME: &str = "supabase_refresh_token";
+const TOKEN_FILE: &str = "session-token.json";
 const SUPABASE_URL: &str = "https://uudwpcjxbwtszhhcgybj.supabase.co";
 const SUPABASE_ANON_KEY: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1ZHdwY2p4Ynd0c3poaGNneWJqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ5MTAzMDksImV4cCI6MjA4MDQ4NjMwOX0.wKsiXAAK3q2pQdR8UGT7gXeBsXUDki-YAuB0CtJ9ZUI";
 
@@ -14,33 +19,78 @@ pub fn check_secret_name(name: &str) -> Result<&'static str, String> {
     }
 }
 
-fn entry(name: &str) -> Result<keyring::Entry, String> {
+fn read_map(dir: &Path) -> serde_json::Map<String, serde_json::Value> {
+    std::fs::read_to_string(dir.join(TOKEN_FILE))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+/// Writes atomically (temp file + rename) with owner-only permissions on Unix.
+fn write_map(dir: &Path, map: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir).map_err(|e| format!("session store unavailable: {e}"))?;
+    let tmp = dir.join(format!("{TOKEN_FILE}.tmp"));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(&tmp).map_err(|e| format!("session write failed: {e}"))?;
+    f.write_all(serde_json::Value::Object(map.clone()).to_string().as_bytes())
+        .map_err(|e| format!("session write failed: {e}"))?;
+    drop(f);
+    std::fs::rename(&tmp, dir.join(TOKEN_FILE)).map_err(|e| format!("session write failed: {e}"))
+}
+
+pub fn read_secret_in(dir: &Path, name: &str) -> Result<Option<String>, String> {
     let name = check_secret_name(name)?;
-    keyring::Entry::new(SERVICE, name).map_err(|e| format!("secret store unavailable: {e}"))
+    Ok(read_map(dir).get(name).and_then(|v| v.as_str()).map(str::to_string))
 }
 
-#[tauri::command]
-pub fn secret_get(name: String) -> Result<Option<String>, String> {
-    match entry(&name)?.get_password() {
-        Ok(v) => Ok(Some(v)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(format!("secret read failed: {e}")),
+pub fn write_secret_in(dir: &Path, name: &str, value: &str) -> Result<(), String> {
+    let name = check_secret_name(name)?;
+    let mut map = read_map(dir);
+    map.insert(name.to_string(), serde_json::Value::String(value.to_string()));
+    write_map(dir, &map)
+}
+
+pub fn delete_secret_in(dir: &Path, name: &str) -> Result<(), String> {
+    let name = check_secret_name(name)?;
+    let mut map = read_map(dir);
+    if map.remove(name).is_none() {
+        return Ok(());
     }
-}
-
-#[tauri::command]
-pub fn secret_set(name: String, value: String) -> Result<(), String> {
-    entry(&name)?
-        .set_password(&value)
-        .map_err(|e| format!("secret write failed: {e}"))
-}
-
-#[tauri::command]
-pub fn secret_delete(name: String) -> Result<(), String> {
-    match entry(&name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("secret delete failed: {e}")),
+    if map.is_empty() {
+        return match std::fs::remove_file(dir.join(TOKEN_FILE)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("session delete failed: {e}")),
+        };
     }
+    write_map(dir, &map)
+}
+
+fn store_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path().app_config_dir().map_err(|e| format!("session store unavailable: {e}"))
+}
+
+#[tauri::command]
+pub fn secret_get(app: tauri::AppHandle, name: String) -> Result<Option<String>, String> {
+    read_secret_in(&store_dir(&app)?, &name)
+}
+
+#[tauri::command]
+pub fn secret_set(app: tauri::AppHandle, name: String, value: String) -> Result<(), String> {
+    write_secret_in(&store_dir(&app)?, &name, &value)
+}
+
+#[tauri::command]
+pub fn secret_delete(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    delete_secret_in(&store_dir(&app)?, &name)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -92,6 +142,38 @@ pub async fn supabase_refresh_session(refresh_token: String) -> Result<serde_jso
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("ci-auth-store-{}-{}", tag, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn file_store_round_trip() {
+        let dir = temp_dir("rt");
+        assert_eq!(read_secret_in(&dir, "supabase_refresh_token"), Ok(None));
+        write_secret_in(&dir, "supabase_refresh_token", "tok1").unwrap();
+        assert_eq!(read_secret_in(&dir, "supabase_refresh_token"), Ok(Some("tok1".to_string())));
+        write_secret_in(&dir, "supabase_refresh_token", "tok2").unwrap();
+        assert_eq!(read_secret_in(&dir, "supabase_refresh_token"), Ok(Some("tok2".to_string())));
+        delete_secret_in(&dir, "supabase_refresh_token").unwrap();
+        assert_eq!(read_secret_in(&dir, "supabase_refresh_token"), Ok(None));
+        delete_secret_in(&dir, "supabase_refresh_token").unwrap(); // absent = Ok
+        assert!(write_secret_in(&dir, "other", "x").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_store_is_private_to_the_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("perm");
+        write_secret_in(&dir, "supabase_refresh_token", "tok").unwrap();
+        let mode = std::fs::metadata(dir.join("session-token.json")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn secret_name_allowlist() {
