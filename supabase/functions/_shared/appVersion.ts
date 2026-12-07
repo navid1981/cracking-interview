@@ -2,7 +2,7 @@
 // Bump LATEST_APP_VERSION and fill in the installer URLs when a new build is published.
 
 export const LATEST_APP_VERSION = '2.0.0';
-export const MACOS_INSTALLER_URL = '';
+export const MACOS_INSTALLER_URL = 'https://crackinginterview.org/CrackingInterview_2.0.0_universal.dmg';
 export const WINDOWS_INSTALLER_URL = '';
 export const DOWNLOAD_PAGE_URL = 'https://crackinginterview.org/download';
 
