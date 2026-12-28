@@ -12,6 +12,7 @@ const noop = () => {};
 const base = {
   windowOpacity: 1, onOpacityChange: noop, theme: 'light', onThemeChange: noop,
   isPro: true, stealthMode: false, onStealthModeChange: noop, hotkeySwallowingActive: false,
+  onPreviewStealth: noop,
   isMac: true, isWindows: false, runAsAdmin: false, isElevated: false, adminRestartStatus: '',
   onRunAsAdminChange: noop, onRestartNow: noop, onRequestAccessibility: noop, onRefreshStealthStatus: noop,
   streamLiveAnswers: true, onStreamLiveAnswersChange: noop,
@@ -53,5 +54,8 @@ describe('AppSettingsTab', () => {
     expect(on).toContain('Focus protection:');
     const locked = renderToStaticMarkup(<AppSettingsTab {...base} isPro={false} stealthMode={false} />);
     expect(locked).toContain('keep your browser focused');
+    expect(locked).toContain('aria-label="Stealth Mode" disabled');
+    expect(locked).toContain('Preview Stealth Mode');
+    expect(on).toContain('Preview Stealth Mode');
   });
 });

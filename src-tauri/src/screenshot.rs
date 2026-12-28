@@ -30,6 +30,76 @@ pub fn get_all_displays() -> Result<Vec<DisplayInfo>, String> {
     Ok(displays)
 }
 
+/// Unlike Solve, previews never go through a file or the AI request pipeline.
+pub fn preview_frame(x: i32, y: i32, below: Option<u32>) -> Result<Vec<u8>, String> {
+    let screen = screenshots::Screen::all()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|s| s.display_info.x == x && s.display_info.y == y)
+        .ok_or("Display unavailable. Move the app to the main display and retry.")?;
+    let frame = match below {
+        #[cfg(target_os = "macos")]
+        Some(id) => {
+            use core_graphics::{display::CGDisplay, window};
+            // Filter only this local image, never change the real window's sharing policy.
+            let image = window::create_image(
+                CGDisplay::new(screen.display_info.id).bounds(),
+                window::kCGWindowListOptionOnScreenBelowWindow,
+                id,
+                window::kCGWindowImageNominalResolution,
+            ).ok_or("Could not preview the desktop behind this window.")?;
+            screenshots::Image::from_bgra(
+                image.data().bytes().to_vec(), image.width() as u32,
+                image.height() as u32, image.bytes_per_row(),
+            )
+        }
+        _ => screen.capture().map_err(|e| format!("Capture failed: {e}"))?,
+    };
+    let pixels = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(
+        frame.width(), frame.height(), frame.rgba().as_slice(),
+    ).ok_or("Invalid preview frame")?;
+    let width = frame.width().min(960);
+    let height = (width * frame.height() / frame.width()).max(1);
+    let preview = image::imageops::thumbnail(&pixels, width, height);
+    let rgb = image::DynamicImage::ImageRgba8(preview).into_rgb8();
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 82)
+        .encode_image(&rgb)
+        .map_err(|e| format!("Preview encoding failed: {e}"))?;
+    Ok(bytes)
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+#[ignore = "Set PREVIEW_TEST_WINDOW to the visible app's window number,x,y"]
+fn compare_live_preview_frames() {
+    let target = std::env::var("PREVIEW_TEST_WINDOW").unwrap();
+    let mut fields = target.split(',');
+    let id = fields.next().unwrap().parse().unwrap();
+    let x = fields.next().unwrap().parse().unwrap();
+    let y = fields.next().unwrap().parse().unwrap();
+    let display = screenshots::Screen::from_point(x, y).unwrap().display_info;
+    let capture = |below| {
+        let bytes = preview_frame(display.x, display.y, below).unwrap();
+        image::load_from_memory(&bytes).unwrap().into_rgb8()
+    };
+    let full = capture(None);
+    let filtered = capture(Some(id));
+    assert_eq!(full.dimensions(), filtered.dimensions());
+    let px = ((x - display.x) as u32 * full.width()) / display.width;
+    let py = ((y - display.y) as u32 * full.height()) / display.height;
+    assert_ne!(full.get_pixel(px, py), filtered.get_pixel(px, py));
+}
+
+#[test]
+#[ignore = "Requires a visible desktop and screen recording permission"]
+fn live_preview_decodes_in_memory() {
+    let bytes = preview_frame(0, 0, None).unwrap();
+    let image = image::load_from_memory(&bytes).unwrap();
+    assert!((1..=960).contains(&image.width()));
+    assert!(image.height() > 0);
+}
+
 pub fn capture_display_screenshot(display_id: &str) -> Result<Vec<u8>, String> {
     let index: usize = display_id.parse()
         .map_err(|_| "Invalid display ID")?;

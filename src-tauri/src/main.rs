@@ -738,6 +738,72 @@ async fn get_displays() -> Result<Vec<screenshot::DisplayInfo>, String> {
 }
 
 #[tauri::command]
+fn preview_pointer(_window: tauri::WebviewWindow) -> Option<(f64, f64)> {
+    #[cfg(target_os = "macos")]
+    {
+        use core_graphics::{event::CGEvent, event_source::{CGEventSource, CGEventSourceStateID}};
+        let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState).ok()?;
+        let point = CGEvent::new(source).ok()?.location();
+        Some((point.x, point.y))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        _window.cursor_position().ok().map(|p| (p.x, p.y))
+    }
+}
+
+#[cfg(target_os = "macos")]
+async fn preview_window_number(window: &tauri::WebviewWindow) -> Result<u32, String> {
+    let (send, recv) = tokio::sync::oneshot::channel();
+    let win = window.clone();
+    window.run_on_main_thread(move || {
+        let number = win.ns_window().ok().and_then(|ptr| {
+            // Tauri owns this NSWindow. AppKit access stays on the main thread.
+            let obj = unsafe { ptr.cast::<objc2::runtime::AnyObject>().as_ref() }?;
+            let id: isize = unsafe { objc2::msg_send![obj, windowNumber] };
+            u32::try_from(id).ok().filter(|id| *id > 0)
+        });
+        let _ = send.send(number);
+    }).map_err(|e| e.to_string())?;
+    recv.await.ok().flatten().ok_or_else(|| "Preview window unavailable.".into())
+}
+
+#[tauri::command]
+async fn capture_preview_frame(window: tauri::WebviewWindow, exclude: bool) -> Result<serde_json::Value, String> {
+    let monitor = window.current_monitor().map_err(|e| e.to_string())?
+        .ok_or("Move CrackingInterview onto a connected display.")?;
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    let (w, h) = (monitor.size().width as f64, monitor.size().height as f64);
+    let (x, y) = (monitor.position().x as f64, monitor.position().y as f64);
+    let rect = [(pos.x as f64 - x) / w, (pos.y as f64 - y) / h,
+                size.width as f64 / w, size.height as f64 / h];
+    // Core Graphics reports display origins in points, not Retina pixels.
+    let scale = if cfg!(target_os = "macos") { monitor.scale_factor() } else { 1.0 };
+    let bounds = [x / scale, y / scale, w / scale, h / scale];
+    let protected = STEALTH_ENABLED.load(Ordering::Relaxed);
+    let simulate_on = exclude && !protected;
+    #[cfg(target_os = "macos")]
+    let below = if simulate_on { Some(preview_window_number(&window).await?) } else { None };
+    #[cfg(not(target_os = "macos"))]
+    let below = None;
+    tauri::async_runtime::spawn_blocking(move || {
+        if setup::screen_recording_granted() == Some(false) {
+            return Err("Allow Screen Recording in System Settings → Privacy & Security, then restart CrackingInterview.".into());
+        }
+        let bytes = screenshot::preview_frame(bounds[0].round() as i32, bounds[1].round() as i32, below)?;
+        Ok(serde_json::json!({
+            "image": format!("data:image/jpeg;base64,{}", general_purpose::STANDARD.encode(bytes)),
+            "bounds": bounds, "rect": rect,
+            "overlay": if !exclude && protected { "example" }
+                else if simulate_on && below.is_none() { "mask" } else { "none" }
+        }))
+    })
+    .await
+    .map_err(|e| format!("Preview unavailable: {}", e))?
+}
+
+#[tauri::command]
 async fn capture_display_screenshot(display_id: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let screenshot_bytes = screenshot::capture_display_screenshot(&display_id)?;
@@ -2123,6 +2189,8 @@ fn main() {
             capture_tab_screenshot,
             get_tab_thumbnail,
             get_displays,
+            capture_preview_frame,
+            preview_pointer,
             capture_display_screenshot,
             get_display_thumbnail,
             warm_audio_capture,

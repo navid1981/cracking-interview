@@ -1,4 +1,5 @@
 import SetupChecklist from '../SetupChecklist';
+import { Shield } from '../StealthPreview';
 import AboutHelpSection from './AboutHelpSection';
 import type { ComponentProps } from 'react';
 
@@ -12,6 +13,7 @@ interface Props {
   isPro: boolean;
   stealthMode: boolean;
   onStealthModeChange: (enabled: boolean) => void;
+  onPreviewStealth: () => void;
   /** macOS only: whether the event tap that hides hotkeys from other apps is running. */
   hotkeySwallowingActive: boolean;
   isMac: boolean;
@@ -33,14 +35,14 @@ interface Props {
 const STEALTH_FEATURES = (
   <>
     <div className="stealth-box-text">• <strong>Hidden hotkeys:</strong> your shortcuts are hidden from other apps and browsers.</div>
-    <div className="stealth-box-text">• <strong>Hidden window:</strong> not shown in screen sharing, recordings, screenshots, the Dock (macOS) or the Taskbar (Windows).</div>
+    <div className="stealth-box-text">• <strong>Hidden window:</strong> excluded from supported screen captures and the Dock or Taskbar.</div>
     <div className="stealth-box-text">• <strong>Focus protection:</strong> hotkeys show the app without taking focus from your browser.</div>
   </>
 );
 
 export default function AppSettingsTab({
   windowOpacity, onOpacityChange, theme, onThemeChange,
-  isPro, stealthMode, onStealthModeChange, hotkeySwallowingActive, isMac,
+  isPro, stealthMode, onStealthModeChange, onPreviewStealth, hotkeySwallowingActive, isMac,
   isWindows, runAsAdmin, isElevated, adminRestartStatus, onRunAsAdminChange, onRestartNow,
   onRequestAccessibility, onRefreshStealthStatus, streamLiveAnswers, onStreamLiveAnswersChange,
   setupChecklist, about,
@@ -67,16 +69,20 @@ export default function AppSettingsTab({
         </div>
       </div>
 
-      <div className="app-settings-group">
+      <div className="app-settings-group stealth-card">
         <div className="app-settings-label stealth-heading">
-          Stealth Mode
+          <Shield /> Stealth Mode
           {!isPro && <span className="pro-only-tag">Pro Only</span>}
         </div>
-        <div className="app-settings-desc">Keeps the app out of sight while you use it.</div>
+        <div className="app-settings-desc">
+          Keep CrackingInterview on your screen but out of supported screen shares.
+          {!isPro && ' Pro can also hide hotkeys and the Dock or Taskbar icon, and keep your browser focused.'}
+        </div>
         <div className="stealth-toggle-row">
           <label className={`toggle-switch ${!isPro ? 'disabled' : ''}`}>
             <input
               type="checkbox"
+              aria-label="Stealth Mode"
               checked={isPro && stealthMode}
               disabled={!isPro}
               onChange={(e) => isPro && onStealthModeChange(e.target.checked)}
@@ -84,13 +90,16 @@ export default function AppSettingsTab({
             <span className="toggle-switch-slider" />
           </label>
           <span className="stealth-label">
-            {isPro ? (stealthMode ? 'Enabled' : 'Disabled') : 'Disabled (Pro Only)'}
+            {isPro && stealthMode ? 'Enabled' : 'Disabled'}
           </span>
+          <button type="button" className="preview-trigger" title="Start live preview of this display" onClick={onPreviewStealth}>
+            Preview Stealth Mode
+          </button>
         </div>
 
         {isPro && stealthMode ? (
           <div className="stealth-box is-active">
-            <div className="stealth-box-title">🛡️ Stealth Active</div>
+            <div className="stealth-box-title">What this setting does</div>
             {STEALTH_FEATURES}
             {restartNote}
             {isMac && !hotkeySwallowingActive && (
@@ -101,22 +110,7 @@ export default function AppSettingsTab({
               </div>
             )}
           </div>
-        ) : isPro ? (
-          <div className="stealth-box is-inactive">
-            <div className="stealth-box-title">🛡️ Stealth Off</div>
-            <div className="stealth-box-text">
-              Turn on Stealth Mode above to hide your hotkeys from other apps, keep your browser focused when the app appears, and hide the window from screen sharing, recordings, screenshots, the Dock (macOS) and the Taskbar (Windows).
-            </div>
-            {restartNote}
-          </div>
-        ) : (
-          <div className="stealth-box is-locked">
-            <div className="stealth-box-title">🔒 Pro Feature: Stealth Mode</div>
-            <div className="stealth-box-text">
-              Upgrade to Pro to hide your hotkeys, keep your browser focused when the app appears, and keep the window out of screen shares, recordings, screenshots, the Dock and the Taskbar.
-            </div>
-          </div>
-        )}
+        ) : isPro && restartNote}
       </div>
 
       {isWindows && (

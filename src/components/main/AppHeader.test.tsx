@@ -41,6 +41,9 @@ const base: Props = {
 const render = (p: Partial<Props> = {}) => renderToStaticMarkup(<AppHeader {...base} {...p} />);
 
 describe('AppHeader', () => {
+  it('keeps the Stealth Mode preview out of the toolbar', () => {
+    expect(render()).not.toContain('Stealth Mode');
+  });
   it('free_user_quota_badge', () => {
     const html = render();
     expect(html).toContain('🎁 2/4 calls');

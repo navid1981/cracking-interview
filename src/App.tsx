@@ -15,6 +15,7 @@ import { useKeyboardInputMode } from './hooks/useKeyboardInputMode';
 import { scheduleSessionSnapshot, fetchRestoredSessionSnapshot } from './services/recoveryState';
 import { startPromptStateSync } from './services/promptStateSync';
 import AppSettingsTab from './components/settings/AppSettingsTab';
+import StealthPreview from './components/StealthPreview';
 import { isProStatus, useSubscription } from './hooks/useSubscription';
 import { useAuth, type SignedInInfo } from './hooks/useAuth';
 import AccountSettingsTab from './components/settings/AccountSettingsTab';
@@ -182,6 +183,7 @@ function App() {
   };
   
   const [showSettings, setShowSettings] = useState(false);
+  const [showStealthPreview, setShowStealthPreview] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('models');
   const [runtimePlatform, setRuntimePlatform] = useState<'macos' | 'windows' | 'linux' | 'unknown'>('unknown');
   const [useScreenshot, setUseScreenshot] = useState(
@@ -2492,6 +2494,17 @@ function App() {
         isOpeningChrome={isOpeningChrome}
         onOpenChrome={openChromeCdp}
       />
+      {showStealthPreview && (
+        <StealthPreview
+          isPro={isPro}
+          enabled={isPro && stealthMode}
+          onClose={() => setShowStealthPreview(false)}
+          onUpgrade={() => {
+            setShowStealthPreview(false);
+            void openSettingsAt('account');
+          }}
+        />
+      )}
 
       <SourceBar
         allSources={allSources}
@@ -2695,6 +2708,7 @@ function App() {
               isPro={isPro}
               stealthMode={stealthMode}
               onStealthModeChange={handleStealthModeChange}
+              onPreviewStealth={() => setShowStealthPreview(true)}
               hotkeySwallowingActive={!!stealthStatus?.swallowing_active}
               isMac={runtimePlatform === 'macos'}
               isWindows={runtimePlatform === 'windows'}

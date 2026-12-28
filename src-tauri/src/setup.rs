@@ -58,7 +58,7 @@ extern "C" {
 }
 
 /// macOS usually only reports a newly granted Screen Recording permission after the app restarts.
-fn screen_recording_granted() -> Option<bool> {
+pub(crate) fn screen_recording_granted() -> Option<bool> {
     #[cfg(target_os = "macos")]
     {
         Some(unsafe { CGPreflightScreenCaptureAccess() })
