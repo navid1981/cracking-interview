@@ -110,8 +110,14 @@ describe('SolveProgress', () => {
     expect(r({ solvePhase: 'asking', isPaidUser: false })).toContain('🧠 Free M');
     expect(r({ solvePhase: 'asking', isPaidUser: false, usingByoKey: true })).toContain('🧠 BYO M');
   });
-  it('audio_flow_steps', () => {
-    expect(r({ solveFlowType: 'audio', solvePhase: 'asking' })).toContain('Transcript');
+  it('shows only Thinking for speech until the first token', () => {
+    const audio = { solveFlowType: 'audio', solvePhase: 'asking' } as const;
+    const html = r(audio);
+    expect(html).toContain('Thinking…');
+    expect(html).not.toMatch(/Transcript|Asking AI|Pro One|label:|stepper/);
+    expect(r({ ...audio, answerStarted: true })).toBe('');
+  });
+  it('keeps capture progress in audio sessions', () => {
     expect(r({ solveFlowType: 'selection', solvePhase: 'asking' })).toContain('Selected Text');
     expect(r({ solveFlowType: 'chrome', solvePhase: 'asking' })).toContain('Extracting Chrome');
   });

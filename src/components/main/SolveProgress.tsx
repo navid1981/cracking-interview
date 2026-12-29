@@ -18,23 +18,21 @@ interface Props {
   selectedTemplate: string;
 }
 
-/** Progress stepper during a solve (2 steps; disappears when the AI responds). */
+/** Audio-only turns use a quiet status; captures show both steps until the first token. */
 export default function SolveProgress({
   solvePhase, isLoading, answerStarted, solveFlowType, modelConfig, isPaidUser, usingByoKey,
   selectedModel, selectedTemplate,
 }: Props) {
   if (!isLoading || answerStarted || solvePhase === 'idle' || solvePhase === 'error') return null;
+  if (solveFlowType === 'audio') {
+    return <div className="audio-thinking" role="status"><span aria-hidden="true">🤖</span> Thinking…</div>;
+  }
   return (
     <div className="solve-stepper">
       {(() => {
         type Step = { label: string; icon: string; key: string };
         let steps: Step[];
-        if (solveFlowType === 'audio') {
-          steps = [
-            { label: 'Transcript', icon: '🎧', key: 'audio' },
-            { label: 'Asking AI', icon: '🤖', key: 'asking' },
-          ];
-        } else if (solveFlowType === 'screenshot') {
+        if (solveFlowType === 'screenshot') {
           steps = [
             { label: 'Screenshot', icon: '📸', key: 'screenshot' },
             { label: 'Asking AI', icon: '🤖', key: 'asking' },

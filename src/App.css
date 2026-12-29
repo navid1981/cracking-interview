@@ -464,6 +464,22 @@ button.chrome-status:hover:not(:disabled) {
 
 
 /* ========== Solve Progress Stepper ========== */
+.audio-thinking {
+  padding: 6px 0 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .audio-thinking span { animation: thinking-pulse 1s ease-in-out infinite alternate; }
+}
+
+@keyframes thinking-pulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
 .solve-stepper {
   padding: 16px 20px;
   margin-bottom: 16px;
@@ -1401,6 +1417,36 @@ button.chrome-status:hover:not(:disabled) {
 }
 .audio-session-row label { cursor: pointer; }
 .audio-session-row input { accent-color: var(--primary-blue); }
+
+.auto-solve-controls {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.auto-solve-help { position: relative; }
+
+.auto-solve-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 100;
+  box-sizing: border-box;
+  width: min(310px, calc(100vw - 48px));
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.auto-solve-popover p { margin: 6px 0 0; }
+.auto-solve-popover kbd { white-space: nowrap; font-weight: 600; }
+
 .live-transcript {
   background: var(--transcript-bg);
   border: 1px solid var(--border);

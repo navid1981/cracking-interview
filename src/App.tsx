@@ -2182,6 +2182,7 @@ function App() {
         sessionLimit={modelConfig?.audio_session_max_seconds}
         idleWarning={audio.idleWarning}
         autoSolve={audio.auto}
+        solveHotkey={solveHotkey}
         onAutoSolve={audio.setAutoSolve}
         liveTranscriptInterim={audio.draft.interim}
         liveTranscriptFinal={audio.draft.final}

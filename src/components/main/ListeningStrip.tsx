@@ -1,3 +1,4 @@
+import { useEffect, useId, useRef, useState } from 'react';
 import LiveTranscript from '../LiveTranscript';
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
   audioSeconds: number;
   idleWarning?: number | null;
   autoSolve?: boolean;
+  solveHotkey?: string;
   onAutoSolve?: (enabled: boolean) => void;
   liveTranscriptInterim: string;
   liveTranscriptFinal: string;
@@ -18,11 +20,51 @@ interface Props {
   languageTip?: string | null;
 }
 
+function AutoSolveHelp({ shortcut }: { shortcut?: string }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (!anchor.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  return (
+    <div className="auto-solve-help" ref={anchor}>
+      <button type="button" className="mode-help-btn" aria-label="How Auto-Solve works"
+        aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(value => !value)}>
+        ⓘ
+      </button>
+      {open && (
+        <div className="auto-solve-popover" id={id} role="note">
+          <strong>How Auto-Solve works</strong>
+          <p>After 3 seconds of silence, a 2-second countdown starts. At 5 seconds, your transcript goes to AI. If speech resumes, the countdown resets.</p>
+          <p>Click <strong>Solve</strong>{shortcut && <> or press <kbd>{shortcut}</kbd></>} to send immediately. With Auto-Solve off, you send each transcript manually.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Listening status, live transcript and the conversation controls above the main content. */
 export default function ListeningStrip({
   audioSelected, sessionLimit, connectionStatus, isLiveTranscribing, audioSeconds, liveTranscriptInterim, liveTranscriptFinal,
   silenceCountdown, conversationHistory, onClearConversation, languageTip,
-  idleWarning, autoSolve, onAutoSolve,
+  idleWarning, autoSolve, onAutoSolve, solveHotkey,
 }: Props) {
   const remaining = Number.isFinite(audioSeconds)
     ? [Math.floor(audioSeconds / 3600), Math.floor(audioSeconds / 60) % 60, audioSeconds % 60]
@@ -36,10 +78,13 @@ export default function ListeningStrip({
             title={sessionLimit ? `Up to ${Math.ceil(sessionLimit / 60)} minutes per session, subject to your remaining monthly audio allowance.` : undefined}>
             {audioSeconds <= 300 && '⚠ '}{remaining} session remaining
           </span>
-          <label>Auto-Solve
-            <input type="checkbox" role="switch" checked={autoSolve ?? true}
-              onChange={e => onAutoSolve?.(e.target.checked)} />
-          </label>
+          <div className="auto-solve-controls">
+            <label>Auto-Solve
+              <input type="checkbox" role="switch" checked={autoSolve ?? true}
+                onChange={e => onAutoSolve?.(e.target.checked)} />
+            </label>
+            <AutoSolveHelp shortcut={solveHotkey} />
+          </div>
         </div>
         {idleWarning != null && <div role="status" style={{ color: 'var(--ph-orange)' }}>
           No speech detected. Disconnecting in {idleWarning}s.
