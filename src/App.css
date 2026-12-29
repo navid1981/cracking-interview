@@ -1379,6 +1379,25 @@ button.chrome-status:hover:not(:disabled) {
 
 /* ========== LIVE TRANSCRIPT ========== */
 
+.audio-session-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.audio-session-row label, .audio-captures > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.audio-session-row label { cursor: pointer; }
+.audio-session-row input { accent-color: var(--primary-blue); }
+.audio-captures { color: var(--text-secondary); font-size: 12px; }
 .live-transcript {
   background: var(--transcript-bg);
   border: 1px solid var(--border);

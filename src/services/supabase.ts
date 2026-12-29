@@ -379,6 +379,7 @@ export async function logAudioUsage(
   try {
     const resp = await fetch(`${EDGE_FUNCTION_URL}/log-audio-usage`, {
       method: 'POST',
+      signal: AbortSignal.timeout(12000),
       headers: {
         'Authorization': `Bearer ${accessToken}`,
         'Content-Type': 'application/json',

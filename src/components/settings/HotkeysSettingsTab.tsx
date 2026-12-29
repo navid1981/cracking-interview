@@ -14,7 +14,7 @@ const SECTIONS: Array<{ title: string; fields: Field[] }> = [
     fields: [
       { key: 'text', label: 'Chrome Content → Solve' },
       { key: 'screenshot', label: 'Screenshot → Solve' },
-      { key: 'audio_toggle', label: 'Start Listening / Stop & Solve' },
+      { key: 'audio_toggle', label: 'Start Audio / Solve transcript' },
       { key: 'capture_selection', label: 'Capture Selected Text → Solve' },
     ],
   },

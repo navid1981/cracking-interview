@@ -47,8 +47,9 @@ describe('SourceBar', () => {
     expect(visibleLabel(render())).toEqual(['📝 Solve']);
     expect(visibleLabel(render({ useScreenshot: true }))).toEqual(['📸 Solve']);
     expect(visibleLabel(render({ selectedTab: display }))).toEqual(['📸 Solve']);
-    expect(visibleLabel(render({ selectedTab: audio }))).toEqual(['🎧 Listen']);
-    expect(visibleLabel(render({ selectedTab: audio, isRecordingAudio: true }))).toEqual(['⏹️ Stop &amp; Solve']);
+    expect(visibleLabel(render({ selectedTab: audio }))).toEqual(['Reconnect']);
+    expect(visibleLabel(render({ selectedTab: audio, audioPhase: 'connecting' }))).toEqual(['Connecting…']);
+    expect(visibleLabel(render({ selectedTab: audio, isRecordingAudio: true }))).toEqual(['🎧 Solve']);
   });
 
   it('solve_title_with_hotkey', () => {

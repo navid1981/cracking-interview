@@ -55,9 +55,10 @@ import { getStoredAccessToken } from './services/sessionToken';
 import { trimConversationHistory, withCurrentSystemPrompt } from './services/conversationHistory';
 import { checkProxyQuota } from './services/proxyQuota';
 import { stealthSyncAction } from './services/stealthPolicy';
-import { claimFinish, interviewLanguageTip, maxSessionSecsArg } from './services/liveAudio';
+import { interviewLanguageTip } from './services/liveAudio';
+import { useAudioSession } from './hooks/useAudioSession';
+import { audioPayload, captureAudioContext, TurnQueue, type RecentImage } from './services/audioTurns';
 import {
-  appendToQueue,
   cancelConversationStream,
   historyAfterAnswer,
   newRequestId,
@@ -340,16 +341,8 @@ function App() {
   }, [authLoading, isPro, !!subscription]);
 
   const [previousWindowSize, setPreviousWindowSize] = useState<{width: number, height: number} | null>(null);
-  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
-  const [audioSeconds, setAudioSeconds] = useState(0);
-  const audioTimerRef = useRef<number | null>(null);
-  const isRecordingAudioRef = useRef(false);
-  const audioToggleInFlightRef = useRef(false);
-  const lastAudioToggleAtRef = useRef(0);
-  // ========== LIVE TRANSCRIPTION STATE ==========
-  const [isLiveTranscribing, setIsLiveTranscribing] = useState(false);
-  const [liveTranscriptFinal, setLiveTranscriptFinal] = useState('');
-  const [liveTranscriptInterim, setLiveTranscriptInterim] = useState('');
+  const turnQueue = useRef(new TurnQueue());
+  const recentImage = useRef<RecentImage>();
   const [conversationHistory, setConversationHistory] = useState<Array<{role: string; content: string}>>([]);
   const conversationHistoryRef = useRef<Array<{role: string; content: string}>>([]);
   const [displayTranscripts, setDisplayTranscripts] = useState<string[]>([]);
@@ -361,22 +354,7 @@ function App() {
   const streamingFrameRef = useRef<number | null>(null); // requestAnimationFrame batching of streamingAnswer
   // Request id of the answer that is arriving; results/deltas for any other id are ignored.
   const currentStreamIdRef = useRef<string | null>(null);
-  // At most one transcript waiting while an answer streams.
-  const queuedTranscriptRef = useRef<string | null>(null);
-  const sendTranscriptToAIRef = useRef<((transcript: string) => Promise<void>) | null>(null);
   const [streamLiveAnswers, setStreamLiveAnswers] = useState(() => streamingEnabled());
-  const [silenceCountdown, setSilenceCountdown] = useState<number | null>(null);
-  const silenceTimerRef = useRef<number | null>(null);
-  const lastTranscriptTimeRef = useRef<number>(0);
-  const isLiveTranscribingRef = useRef(false);
-  const liveTranscriptFinalRef = useRef('');
-  // Set from server config (`audio_session_max_seconds`) and remaining quota when a session starts
-  const sessionMaxSecondsRef = useRef(Infinity);
-  // Latest stopLiveTranscription, for the once-registered native error listener.
-  const stopLiveTranscriptionRef = useRef<((opts?: { nativeAlreadyStopped?: boolean }) => Promise<void>) | null>(null);
-  // Only the first finish of a session runs (Stop and a native unexpected end can race).
-  const finishStateRef = useRef({ finishing: false });
-  const audioSecondsRef = useRef(0);
 
   const [hotkeysDraft, setHotkeysDraft] = useState<HotkeysConfig>({ text: '', screenshot: '', audio_toggle: '', scroll_up: '', scroll_down: '', move_up: '', move_down: '', move_left: '', move_right: '', toggle_visibility: '', quit_app: '', capture_selection: '' });
   // Saved hotkeys (the draft above may hold unsaved edits from the HotKeys tab).
@@ -524,122 +502,6 @@ function App() {
     return () => window.removeEventListener('focus', onFocus);
   }, [cdpReady]);
 
-  // Cleanup audio timer on unmount.
-  useEffect(() => {
-    return () => {
-      if (audioTimerRef.current) {
-        window.clearInterval(audioTimerRef.current);
-        audioTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  // Keep live transcription ref in sync
-  useEffect(() => {
-    isLiveTranscribingRef.current = isLiveTranscribing;
-  }, [isLiveTranscribing]);
-
-  // Listen for Deepgram transcript events from Rust backend
-  useEffect(() => {
-    let cancelled = false;
-    const unsubs: Array<() => void> = [];
-
-    (async () => {
-      const u1 = await listen<{ text: string; is_final: boolean }>('live_transcript', (event) => {
-        lastTranscriptTimeRef.current = Date.now();
-        if (event.payload.is_final) {
-          setLiveTranscriptFinal(prev => {
-            const updated = prev + (prev ? ' ' : '') + event.payload.text;
-            liveTranscriptFinalRef.current = updated;
-            return updated;
-          });
-          setLiveTranscriptInterim('');
-        } else {
-          setLiveTranscriptInterim(event.payload.text);
-        }
-      });
-      if (cancelled) { u1(); return; }
-      unsubs.push(u1);
-
-      const u2 = await listen('live_transcript_utterance_end', () => {
-        // Deepgram detected end of utterance — start silence countdown
-        lastTranscriptTimeRef.current = Date.now();
-      });
-      if (cancelled) { u2(); return; }
-      unsubs.push(u2);
-
-      const u3 = await listen<string>('live_transcript_error', async (event) => {
-        const wasListening = isLiveTranscribingRef.current || isRecordingAudioRef.current;
-        setIsLiveTranscribing(false);
-        // The native session already ended (e.g. audio capture stopped): finish it here too —
-        // timers, audio usage and any transcript not sent yet — instead of showing "listening".
-        if (wasListening) await stopLiveTranscriptionRef.current?.({ nativeAlreadyStopped: true });
-        setMessage(`❌ Transcription error: ${event.payload}`);
-      });
-      if (cancelled) { u3(); return; }
-      unsubs.push(u3);
-    })();
-
-    return () => {
-      cancelled = true;
-      unsubs.forEach(u => u());
-    };
-  }, []);
-
-  // Keep a ref in sync so hotkey-driven toggles don't depend on render timing.
-  useEffect(() => {
-    isRecordingAudioRef.current = isRecordingAudio;
-  }, [isRecordingAudio]);
-
-  // Auto-stop recording when session time limit is reached (server session cap or remaining quota)
-  const sessionStopTriggeredRef = useRef(false);
-  useEffect(() => {
-    if (isLiveTranscribing && audioSeconds >= sessionMaxSecondsRef.current && !sessionStopTriggeredRef.current) {
-      sessionStopTriggeredRef.current = true;
-      const minutes = Math.round(sessionMaxSecondsRef.current / 60);
-      setMessage(`⏱️ Session limit reached (${minutes} min). Stopping listening…`);
-      stopLiveTranscription();
-    }
-  }, [audioSeconds, isLiveTranscribing]);
-
-  const toggleAudioRecording = async () => {
-    const now = Date.now();
-    if (audioToggleInFlightRef.current) return;
-    if (now - lastAudioToggleAtRef.current < 1000) return;
-
-    audioToggleInFlightRef.current = true;
-    lastAudioToggleAtRef.current = now;
-
-    const isPro = isProStatus(subscriptionRef.current);
-    if (!isPro) {
-      setMessage(AUDIO_PRO_MESSAGE);
-      audioToggleInFlightRef.current = false;
-      return;
-    }
-
-    // Start live transcription
-    if (!isRecordingAudioRef.current && !isLiveTranscribingRef.current) {
-      // Any prompt can be used for Live Audio (the interview language comes from Variables).
-      try {
-        await startLiveTranscription();
-        setTimeout(() => { audioToggleInFlightRef.current = false; }, 500);
-      } catch (e) {
-        setMessage(`❌ Error: ${String(e)}`);
-        audioToggleInFlightRef.current = false;
-      }
-      return;
-    }
-
-    // Stop live transcription and send to AI
-    try {
-      await stopLiveTranscription();
-    } catch (e) {
-      setMessage(`❌ Error: ${String(e)}`);
-    } finally {
-      audioToggleInFlightRef.current = false;
-    }
-  };
-
   // ========== LIVE TRANSCRIPTION ==========
 
   const getAccessToken = getStoredAccessToken;
@@ -725,6 +587,7 @@ function App() {
       const accessToken = getAccessToken();
       if (!accessToken) return null;
       const resp = await fetch(`${EDGE_FUNCTION_URL}/deepgram-key`, {
+        signal: AbortSignal.timeout(12000),
         headers: {
           'Authorization': `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
@@ -762,211 +625,44 @@ function App() {
     }
   };
 
-  const startLiveTranscription = async () => {
-    const isPro = isProStatus(subscriptionRef.current);
-    if (!isPro) {
-      setMessage('⚠️ Live transcription requires Pro subscription.');
-      return;
-    }
-
-    setMessage('🎧 Starting to listen…');
-    const models = await ensureModelConfig();
-    if (!models) {
-      setMessage('❌ Could not load limits from the server. Check your connection and try again.');
-      return;
-    }
-    const dgResult = await fetchDeepgramKey();
-    if (!dgResult) return;
-
-    const effectiveMax = Math.min(models.audio_session_max_seconds, dgResult.remaining_seconds);
-    if (effectiveMax <= 0) {
-      setMessage('❌ Monthly audio limit reached. Check your usage in Settings.');
-      return;
-    }
-    sessionMaxSecondsRef.current = effectiveMax;
-    sessionStopTriggeredRef.current = false;
-    finishStateRef.current.finishing = false;
-
-    try {
-      setLiveTranscriptFinal('');
-      liveTranscriptFinalRef.current = '';
-      setLiveTranscriptInterim('');
-      setSilenceCountdown(null);
-      lastTranscriptTimeRef.current = 0;
-
-      await invoke('start_live_transcription', {
-        deepgramKey: dgResult.key,
-        model: dgResult.model,
-        // Read at start so a change in Variables applies to the next session; the prompt sentence uses the same pick.
-        language: interviewLanguageCode(getInterviewLanguagePick()),
-        maxSessionSecs: maxSessionSecsArg(effectiveMax),
+  const audio = useAudioSession({
+    message: setMessage,
+    credentials: async () => {
+      if (!isProStatus(subscriptionRef.current)) { setMessage(AUDIO_PRO_MESSAGE); return null; }
+      const models = await ensureModelConfig();
+      if (!models) { setMessage('Could not load audio limits. Check your connection.'); return null; }
+      const dg = await fetchDeepgramKey();
+      if (!dg) return null;
+      const language = getInterviewLanguagePick();
+      setLanguageTip(interviewLanguageTip(language, promptMentionsInterviewLanguage(selectedTemplateRef.current)));
+      return { ...dg, language: interviewLanguageCode(language), limit: Math.min(models.audio_session_max_seconds, dg.remaining_seconds) };
+    },
+    recordUsage: async seconds => {
+      const token = getAccessToken();
+      if (!token) return;
+      const usage = await logAudioUsage(seconds, token);
+      if (usage && token === getAccessToken()) {
+        setUsageStats(prev => prev ? { ...prev, audio_seconds_used: usage.audio_seconds_used,
+          audio_seconds_limit: usage.audio_seconds_limit } : prev);
+      }
+    },
+    submit: turn => {
+      void turnQueue.current.push(turn, sendTranscriptToAI, (error, text) => {
+        audio.restore(text);
+        setMessage(`❌ ${String(error)}`);
       });
-
-      setIsLiveTranscribing(true);
-      setLanguageTip(interviewLanguageTip(getInterviewLanguagePick(), promptMentionsInterviewLanguage(selectedTemplateRef.current)));
-      setIsRecordingAudio(true);
-      setAudioSeconds(0);
-      audioSecondsRef.current = 0;
-      if (audioTimerRef.current) window.clearInterval(audioTimerRef.current);
-      audioTimerRef.current = window.setInterval(() => {
-        setAudioSeconds(s => {
-          const next = s + 1;
-          audioSecondsRef.current = next;
-          return next;
-        });
-      }, 1000);
-      isRecordingAudioRef.current = true;
-      setMessage('');
-
-      startSilenceDetection();
-    } catch (e) {
-      setMessage(`❌ Failed to start transcription: ${e}`);
-      setIsLiveTranscribing(false);
-    }
+    },
+  });
+  const isRecordingAudio = audio.phase === 'listening';
+  const audioSelected = !!selectedTab && isAudio(selectedTab);
+  const audioAction = () => {
+    if (!isProStatus(subscriptionRef.current)) { setMessage(AUDIO_PRO_MESSAGE); return; }
+    if (audio.active()) audio.solve();
+    else audio.start();
   };
-
-  // Manual stop: user clicks Stop or presses hotkey — closes WebSocket
-  // `nativeAlreadyStopped`: the native session ended on its own (reported via live_transcript_error).
-  const stopLiveTranscription = async (opts: { nativeAlreadyStopped?: boolean } = {}) => {
-    if (!claimFinish(finishStateRef.current)) return;
-    setLanguageTip(null);
-    if (silenceTimerRef.current) {
-      window.clearInterval(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
-    setSilenceCountdown(null);
-
-    // Capture session duration before clearing timer
-    const sessionDuration = audioSecondsRef.current;
-
-    try {
-      if (!opts.nativeAlreadyStopped) {
-        try {
-          await invoke<string>('stop_live_transcription');
-        } catch (e) {
-          // The session already ended on its own (racing the native error event): finish normally.
-          if (!String(e).includes('No active transcription session')) throw e;
-        }
-      }
-      setIsLiveTranscribing(false);
-      setIsRecordingAudio(false);
-      isRecordingAudioRef.current = false;
-      if (audioTimerRef.current) {
-        window.clearInterval(audioTimerRef.current);
-        audioTimerRef.current = null;
-      }
-
-      // Log audio usage to backend
-      if (sessionDuration > 0) {
-        const accessToken = getAccessToken();
-        if (accessToken) {
-          const audioResult = await logAudioUsage(sessionDuration, accessToken);
-          if (audioResult) {
-            setUsageStats(prev => prev ? {
-              ...prev,
-              audio_seconds_used: audioResult.audio_seconds_used,
-              audio_seconds_limit: audioResult.audio_seconds_limit,
-            } : prev);
-          }
-        }
-      }
-
-      // Only send transcript that hasn't been auto-sent yet
-      const unsent = liveTranscriptFinalRef.current;
-      if (unsent.trim()) {
-        setLiveTranscriptFinal('');
-        liveTranscriptFinalRef.current = '';
-        setLiveTranscriptInterim('');
-        await sendTranscriptToAI(unsent);
-      } else {
-        setLiveTranscriptFinal('');
-        liveTranscriptFinalRef.current = '';
-        setLiveTranscriptInterim('');
-      }
-    } catch (e) {
-      setIsLiveTranscribing(false);
-      setIsRecordingAudio(false);
-      isRecordingAudioRef.current = false;
-      if (audioTimerRef.current) {
-        window.clearInterval(audioTimerRef.current);
-        audioTimerRef.current = null;
-      }
-      // Still log usage even on error
-      if (sessionDuration > 0) {
-        const accessToken = getAccessToken();
-        if (accessToken) {
-          logAudioUsage(sessionDuration, accessToken).then(audioResult => {
-            if (audioResult) {
-              setUsageStats(prev => prev ? {
-                ...prev,
-                audio_seconds_used: audioResult.audio_seconds_used,
-                audio_seconds_limit: audioResult.audio_seconds_limit,
-              } : prev);
-            }
-          });
-        }
-      }
-      setMessage(`❌ Error stopping transcription: ${e}`);
-    }
-  };
-
-  stopLiveTranscriptionRef.current = stopLiveTranscription;
-
-  const SILENCE_THRESHOLD_MS = 3000;
-  const isSendingRef = useRef(false);
-  const autoSendRef = useRef<() => Promise<void>>();
-
-  // Auto-send: silence detected — send transcript to AI but keep recording
-  // Updated every render so it always has fresh closures
-  autoSendRef.current = async () => {
-    if (isSendingRef.current) return;
-    const transcript = liveTranscriptFinalRef.current;
-    if (!transcript.trim()) {
-      lastTranscriptTimeRef.current = 0;
-      setSilenceCountdown(null);
-      return;
-    }
-
-    isSendingRef.current = true;
-    setSilenceCountdown(null);
-
-    setLiveTranscriptFinal('');
-    liveTranscriptFinalRef.current = '';
-    setLiveTranscriptInterim('');
-    lastTranscriptTimeRef.current = 0;
-
-    try {
-      await sendTranscriptToAI(transcript);
-    } finally {
-      isSendingRef.current = false;
-    }
-  };
-
-  const startSilenceDetection = () => {
-    if (silenceTimerRef.current) window.clearInterval(silenceTimerRef.current);
-
-    silenceTimerRef.current = window.setInterval(() => {
-      if (!isLiveTranscribingRef.current) {
-        if (silenceTimerRef.current) window.clearInterval(silenceTimerRef.current);
-        return;
-      }
-
-      if (isSendingRef.current) return;
-
-      const elapsed = Date.now() - lastTranscriptTimeRef.current;
-      if (elapsed >= SILENCE_THRESHOLD_MS && lastTranscriptTimeRef.current > 0) {
-        const remaining = Math.max(0, Math.ceil((SILENCE_THRESHOLD_MS + 2000 - elapsed) / 1000));
-        if (remaining > 0) {
-          setSilenceCountdown(remaining);
-        } else {
-          setSilenceCountdown(null);
-          autoSendRef.current?.();
-        }
-      } else {
-        setSilenceCountdown(null);
-      }
-    }, 500);
-  };
+  useEffect(() => {
+    if (!audioSelected || !isPro) void audio.stop();
+  }, [audioSelected, isPro]);
 
   /** Messages for a Live Audio send: first turn from the selected prompt; follow-ups reuse the history. */
   const buildLiveAudioMessages = (transcript: string): Array<{role: string; content: string}> => {
@@ -990,12 +686,12 @@ function App() {
       messages.push({ role: 'user', content: transcript });
     }
 
-    // Trim if approaching token limit
-    return trimConversationHistory(messages);
+    return messages;
   };
 
-  /** Streamed Live Audio send (setting "Stream Live Audio answers" on). One answer at a time. */
-  const sendTranscriptStreaming = async (transcript: string) => {
+  /** One queued audio turn, with or without streaming. */
+  const sendTranscriptToAI = async (transcript: string, image?: string) => {
+    const streaming = streamingEnabled();
     const requestId = newRequestId();
     currentStreamIdRef.current = requestId;
     const isCurrent = () => currentStreamIdRef.current === requestId;
@@ -1005,7 +701,7 @@ function App() {
     setStreamingAnswer('');
     setStreamingQuestion(transcript);
     setStreamingFailed(false);
-    setIsStreamingAnswer(true);
+    setIsStreamingAnswer(streaming);
     setSolveFlowType('audio');
     setSolvePhase('asking');
     setMessage('🤖 Sending to AI…');
@@ -1029,10 +725,10 @@ function App() {
       const model = aiConfigRef.current.selected_model || modelConfigRef.current?.default_pro_model || '';
       const messages = buildLiveAudioMessages(transcript);
 
-      const { text: finalText } = await requestLiveAnswer({
-        streaming: true,
+      const { text: finalText, usage } = await requestLiveAnswer({
+        streaming,
         requestId,
-        messagesJson: JSON.stringify(messages),
+        messagesJson: audioPayload(messages, image, recentImage.current),
         model,
         accessToken,
         onDelta: (piece) => {
@@ -1046,12 +742,16 @@ function App() {
       // New Session / sign-out while it was arriving: the late result is ignored, nothing saved.
       if (!isCurrent()) return;
 
-      const newHistory = historyAfterAnswer(messages, finalText);
-      if (newHistory) {
+      const answered = historyAfterAnswer(messages, finalText);
+      if (answered) {
+        const newHistory = trimConversationHistory(answered);
+        if (image) recentImage.current = { question: messages[messages.length - 1], image };
+        if (recentImage.current && !newHistory.includes(recentImage.current.question)) recentImage.current = undefined;
         setConversationHistory(newHistory);
         conversationHistoryRef.current = newHistory;
-        setDisplayTranscripts(prev => [...prev, transcript]);
+        setDisplayTranscripts(prev => [...prev, transcript].slice(-newHistory.filter(m => m.role === 'user').length));
       }
+      if (usage) void subs.applyProxyUsage(usage);
       // The final text replaces the growing one.
       setAiResponse(finalText);
       setStreamingAnswer('');
@@ -1071,14 +771,11 @@ function App() {
     } finally {
       if (isCurrent()) cancelStreamingFrame();
       // Streaming responses carry no usage block.
-      void subs.refreshUsageCounts();
+      if (streaming) void subs.refreshUsageCounts();
       if (isCurrent()) {
         currentStreamIdRef.current = null;
         setIsStreamingAnswer(false);
         setIsLoading(false);
-        const queued = queuedTranscriptRef.current;
-        queuedTranscriptRef.current = null;
-        if (queued) await sendTranscriptToAIRef.current?.(queued);
       }
     }
   };
@@ -1102,7 +799,7 @@ function App() {
   const abandonLiveStream = () => {
     const activeId = currentStreamIdRef.current;
     cancelStreamingFrame();
-    queuedTranscriptRef.current = null;
+    turnQueue.current.clear();
     setStreamingFailed(false);
     setStreamingAnswer('');
     setStreamingQuestion('');
@@ -1119,83 +816,13 @@ function App() {
     setStreamLiveAnswers(on);
   };
 
-  const sendTranscriptToAI = async (transcript: string) => {
-    // No overlap: while an answer streams, a new send waits (queue of one) and goes out when it finishes.
-    if (currentStreamIdRef.current) {
-      queuedTranscriptRef.current = appendToQueue(queuedTranscriptRef.current, transcript);
-      setMessage('⏳ Waiting for the current answer — your next question will be sent right after.');
-      return;
-    }
-    if (streamingEnabled()) {
-      await sendTranscriptStreaming(transcript);
-      return;
-    }
-
-    setStreamingFailed(false);
-    setStreamingQuestion('');
-    setStreamingAnswer('');
-    setIsLoading(true);
-    setAiResponse('');
-    setSolveFlowType('audio');
-    setSolvePhase('asking');
-    setMessage('🤖 Sending to AI…');
-
-    try {
-      const accessToken = getAccessToken();
-      if (!accessToken) {
-        setMessage('❌ Session error. Please sign in again.');
-        setIsLoading(false);
-        return;
-      }
-
-      // An empty/unknown model is replaced server-side by DEFAULT_PRO_MODEL.
-      // Refs, not state: this can run from the once-registered audio hotkey listener (stale closure).
-      const model = aiConfigRef.current.selected_model || modelConfigRef.current?.default_pro_model || '';
-
-      const messages = buildLiveAudioMessages(transcript);
-
-      const messagesJson = JSON.stringify(messages);
-
-      // Setting off: the old non-streaming command (throws its error; usage comes with the response).
-      const proxyResponse = await requestLiveAnswer({
-        streaming: false,
-        requestId: newRequestId(),
-        messagesJson,
-        model,
-        accessToken,
-        onDelta: () => {},
-      });
-
-      // Update conversation history + display transcripts
-      const newHistory = [...messages, { role: 'assistant', content: proxyResponse.text }];
-      setConversationHistory(newHistory);
-      conversationHistoryRef.current = newHistory;
-      setDisplayTranscripts(prev => [...prev, transcript]);
-
-      setAiResponse(proxyResponse.text);
-      setSolvePhase('idle');
-      setMessage('');
-
-      if (proxyResponse.usage) {
-        await subs.applyProxyUsage(proxyResponse.usage);
-      }
-    } catch (e) {
-      setSolvePhase('error');
-      setMessage(`❌ Error: ${String(e)}`);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-  sendTranscriptToAIRef.current = sendTranscriptToAI;
-
   const clearConversationHistory = () => {
     abandonLiveStream();
+    recentImage.current = undefined;
     setConversationHistory([]);
     conversationHistoryRef.current = [];
     setDisplayTranscripts([]);
-    setLiveTranscriptFinal('');
-    liveTranscriptFinalRef.current = '';
-    setLiveTranscriptInterim('');
+    audio.clearDraft();
     setAiResponse('');
     setMessage('Conversation cleared — starting fresh.');
   };
@@ -1267,10 +894,11 @@ function App() {
         const uAudio = await listen('hotkey-audio-toggle', async () => {
           announcementDismissedRef.current = true;
           setShowAnnouncement(false);
-          const audio = (allSourcesRef.current || []).find((s) => isAudio(s) && s.id === 'audio') as any;
-          setSelectedTab(audio || ({ id: 'audio', name: 'Audio (System)', source_type: 'audio' } as any));
-          // Pro check happens inside; the selected prompt is used as is
-          await toggleAudioRecording();
+          const source = (allSourcesRef.current || []).find(isAudio);
+          const chosen: InputSource = source ?? { id: 'audio', name: 'Audio (System)', source_type: 'audio' };
+          selectedTabRef.current = chosen;
+          setSelectedTab(chosen);
+          audioAction();
         });
         if (cancelled) { uAudio(); return; }
         unsubs.push(uAudio);
@@ -1728,7 +1356,8 @@ function App() {
 
   /** Listener "no session" and Sign Out both end here. */
   const handleSignedOut = () => {
-    abandonLiveStream();
+    void audio.stop();
+    clearConversationHistory();
     setBuilderPromptName(null);
     subs.clear();
   };
@@ -1736,6 +1365,7 @@ function App() {
   const handleSignOut = async () => {
     try {
       // Sign Out also removes the "Keep me signed in" token (useAuth.signOut); the email stays remembered.
+      await audio.stop();
       await auth.signOut();
       setAnnouncement(null);
       setShowAnnouncement(false);
@@ -1893,8 +1523,7 @@ function App() {
         );
       }
       
-      // Add Audio source (always available) + combine all sources (Chrome tabs, displays, then Audio)
-      // Audio records BOTH system audio (Zoom/Teams) AND microphone for interview capture
+      // Audio is listed last; only explicit selection or the audio shortcut starts capture.
       const audioSource: AudioSource = {
         id: 'audio',
         name: 'Audio (System)',
@@ -1941,6 +1570,12 @@ function App() {
     announcementDismissedRef.current = true;
     setShowAnnouncement(false);
     
+    if (selectedTabRef.current && isAudio(selectedTabRef.current)) {
+      if (mode === 'auto') audioAction();
+      else if (isProStatus(subscriptionRef.current)) audio.solve(captureAudioContext(mode));
+      else setMessage(AUDIO_PRO_MESSAGE);
+      return;
+    }
     let sourceToUse = selectedTab ?? pickDefaultSource(allSources);
 
     // The user may have switched tabs (or the tab navigated) since the list was refreshed:
@@ -2003,11 +1638,7 @@ function App() {
       }
     }
 
-    // Audio source: toggle recording or stop+solve
-    if (isAudio(sourceToUse)) {
-      await toggleAudioRecording();
-      return;
-    }
+    if (isAudio(sourceToUse)) return;
 
     // Check quota before making request
     const quotaCheck = canUseAIProxy(models.free_call_limit);
@@ -2261,6 +1892,10 @@ function App() {
       return;
     }
 
+    if (selectedTabRef.current && isAudio(selectedTabRef.current) && isPro) {
+      audio.solve(Promise.resolve({ text: `[Selected text]\n${trimmed}` }));
+      return;
+    }
     const models = await ensureModelConfig();
     if (!models) {
       setSolvePhase('idle');
@@ -2444,28 +2079,26 @@ function App() {
   const solveHotkey = formatHotkey(solveHotkeyRaw, isMacPlatform);
   const withHotkey = (label: string, hotkey?: string) =>
     hotkey ? `${label} · solve now with ${formatHotkey(hotkey, runtimePlatform === 'macos')}` : label;
-  const solveActionLabel = solveKind === 'audio' ? 'Start listening / stop & solve' : solveKind === 'screenshot' ? 'Solve from screenshot' : 'Solve from text';
+  const solveActionLabel = solveKind === 'audio' ? (isRecordingAudio ? 'Solve pending speech' : 'Connect to system audio') : solveKind === 'screenshot' ? 'Solve from screenshot' : 'Solve from text';
   const messageActions = getMessageActions(message, { isPro: isPaidUser, isMac: runtimePlatform === 'macos', cdpReady });
 
   const handleSelectSource = (source: InputSource) => {
     const wasAudio = selectedTab && isAudio(selectedTab);
     const nowAudio = isAudio(source);
     
+    selectedTabRef.current = source;
     setSelectedTab(source);
     const rawTitle = isAudio(source) ? source.name : isDisplay(source) ? source.name : (source.title?.trim() || (source as any).url || 'Unknown');
     const titleDiv = document.createElement('div');
     titleDiv.innerHTML = rawTitle;
     const title = titleDiv.textContent || titleDiv.innerText || rawTitle;
-    // Free users: tell them up front instead of waiting for them to press Record
+    // Free users can inspect the source without opening a Deepgram connection.
     setMessage(nowAudio && !isPaidUser ? AUDIO_PRO_MESSAGE : `Selected: ${title}`);
 
-    // Pro users get audio capture warmed up so the start is instant; any prompt can be used.
-    if (nowAudio && !wasAudio) {
-      if (isPaidUser) {
-        invoke('warm_audio_capture').catch(() => {});
-      }
-    } else if (wasAudio && !nowAudio) {
-      invoke('cooldown_audio_capture').catch(() => {});
+    if (nowAudio && isPaidUser) audio.start();
+    if (wasAudio && !nowAudio) {
+      void audio.stop();
+      abandonLiveStream();
     }
   };
 
@@ -2517,6 +2150,7 @@ function App() {
         onRefresh={fetchTabs}
         isRefreshing={isRefreshing}
         onSolve={() => solveWithAI('auto')}
+        audioPhase={audio.phase}
         isLoading={isLoading}
         audioLockedForFree={audioLockedForFree}
         solveHotkey={solveHotkey}
@@ -2530,12 +2164,17 @@ function App() {
 
       <ListeningStrip
         isRecordingAudio={isRecordingAudio}
-        isLiveTranscribing={isLiveTranscribing}
-        audioSeconds={audioSeconds}
-        liveTranscriptInterim={liveTranscriptInterim}
-        liveTranscriptFinal={liveTranscriptFinal}
-        silenceCountdown={silenceCountdown}
-        conversationHistory={conversationHistory}
+        isLiveTranscribing={isRecordingAudio}
+        audioSeconds={audio.remaining}
+        idleWarning={audio.idleWarning}
+        autoSolve={audio.auto}
+        onAutoSolve={audio.setAutoSolve}
+        hotkeys={hotkeys}
+        isMac={isMacPlatform}
+        liveTranscriptInterim={audio.draft.interim}
+        liveTranscriptFinal={audio.draft.final}
+        silenceCountdown={audio.countdown}
+        conversationHistory={audioSelected ? conversationHistory : []}
         onClearConversation={clearConversationHistory}
         languageTip={languageTip}
       />
@@ -2561,7 +2200,7 @@ function App() {
           <SolveProgress
             solvePhase={solvePhase}
             isLoading={isLoading}
-            isRecordingAudio={isRecordingAudio}
+            isRecordingAudio={isRecordingAudio && isStreamingAnswer}
             solveFlowType={solveFlowType}
             modelConfig={modelConfig}
             isPaidUser={isPaidUser}

@@ -1,9 +1,16 @@
 import LiveTranscript from '../LiveTranscript';
+import HotkeyKeys from '../HotkeyKeys';
+import type { HotkeysConfig } from '../../services/hotkeys';
 
 interface Props {
   isRecordingAudio: boolean;
   isLiveTranscribing: boolean;
   audioSeconds: number;
+  idleWarning?: number | null;
+  autoSolve?: boolean;
+  onAutoSolve?: (enabled: boolean) => void;
+  hotkeys?: HotkeysConfig | null;
+  isMac?: boolean;
   liveTranscriptInterim: string;
   liveTranscriptFinal: string;
   silenceCountdown: number | null;
@@ -17,17 +24,38 @@ interface Props {
 export default function ListeningStrip({
   isRecordingAudio, isLiveTranscribing, audioSeconds, liveTranscriptInterim, liveTranscriptFinal,
   silenceCountdown, conversationHistory, onClearConversation, languageTip,
+  idleWarning, autoSolve, onAutoSolve, hotkeys, isMac,
 }: Props) {
+  const remaining = [Math.floor(audioSeconds / 3600), Math.floor(audioSeconds / 60) % 60, audioSeconds % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
   return (
     <>
     {isRecordingAudio && !isLiveTranscribing && (
       <div className="message-box" style={{ margin: '0 20px 12px 20px' }}>
-        🎧 Listening to system audio… <strong>{audioSeconds}s</strong> (press Stop & Solve / Audio hotkey to send)
+        🎧 Listening to system audio… <strong>{audioSeconds}s</strong>
       </div>
     )}
 
     {isLiveTranscribing && (
       <div style={{ margin: '0 20px 12px 20px' }}>
+        <div className="audio-session-row">
+          <span style={{ color: audioSeconds <= 300 ? 'var(--ph-orange)' : undefined }}>
+            {audioSeconds <= 300 && '⚠ '}{remaining} remaining
+          </span>
+          <label>Auto-Solve
+            <input type="checkbox" role="switch" checked={autoSolve ?? true}
+              onChange={e => onAutoSolve?.(e.target.checked)} />
+          </label>
+        </div>
+        {idleWarning != null && <div role="status" style={{ color: 'var(--ph-orange)' }}>
+          No speech detected. Disconnecting in {idleWarning}s.
+        </div>}
+        {hotkeys && <div className="audio-session-row audio-captures">
+          {([[hotkeys.text, 'Chrome'], [hotkeys.screenshot, 'Display'], [hotkeys.capture_selection, 'Selection']] as const)
+            .map(([key, label]) => key && <span key={label}>
+              <HotkeyKeys hotkey={key} isMac={!!isMac} size="compact" /> {label}
+            </span>)}
+        </div>}
         <LiveTranscript
           interimText={liveTranscriptInterim}
           finalText={liveTranscriptFinal}

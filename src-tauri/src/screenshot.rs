@@ -109,6 +109,10 @@ pub fn capture_display_screenshot(display_id: &str) -> Result<Vec<u8>, String> {
     
     let screen = screens.get(index)
         .ok_or("Display not found")?;
+    capture_screen(screen)
+}
+
+pub fn capture_screen(screen: &screenshots::Screen) -> Result<Vec<u8>, String> {
     
     let image = screen.capture()
         .map_err(|e| format!("Failed to capture: {}", e))?;

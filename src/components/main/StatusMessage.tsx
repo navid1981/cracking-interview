@@ -11,7 +11,8 @@ interface Props {
 
 /** Status and error messages outside the solve stepper, with next-step buttons. */
 export default function StatusMessage({ message, isRecordingAudio, solvePhase, messageActions, onMessageAction }: Props) {
-  if (!(message && !isRecordingAudio && (solvePhase === 'idle' || solvePhase === 'error'))) return null;
+  if (!message || (solvePhase !== 'idle' && solvePhase !== 'error')) return null;
+  if (isRecordingAudio && message.startsWith('Selected:')) return null;
   return (
     <div className="message-box">
       {message}

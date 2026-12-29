@@ -5,7 +5,7 @@ export type ChatMessage = { role: string; content: string };
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 
 export const MAX_HISTORY_TOKENS = 100_000;
-export const KEEP_RECENT_MESSAGES = 20; // last 10 Q&A pairs kept in full
+export const KEEP_RECENT_MESSAGES = 40; // 20 complete Q&A pairs
 export const SUMMARY_CHAR_LIMIT = 500;  // chars kept per old message in summary
 
 export const trimConversationHistory = (history: Array<{role: string; content: string}>): Array<{role: string; content: string}> => {
@@ -18,7 +18,8 @@ export const trimConversationHistory = (history: Array<{role: string; content: s
     preserved.push(history[0]);
     trimStart = 1;
   }
-  if (history[trimStart]?.role === 'user') {
+  // A first user message followed by an answer is a real turn, not a separate template.
+  if (history[trimStart]?.role === 'user' && history[trimStart + 1]?.role !== 'assistant') {
     preserved.push(history[trimStart]);
     trimStart++;
   }
@@ -26,37 +27,38 @@ export const trimConversationHistory = (history: Array<{role: string; content: s
   const rest = history.slice(trimStart);
 
   if (totalTokens <= MAX_HISTORY_TOKENS && rest.length <= KEEP_RECENT_MESSAGES) return history;
-  if (rest.length <= KEEP_RECENT_MESSAGES) return history;
+  let keep = Math.min(KEEP_RECENT_MESSAGES, rest.length);
+  let budget = preserved.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+  const recent = rest.slice(-keep);
+  budget += recent.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+  while (budget > MAX_HISTORY_TOKENS && keep > 2) {
+    const removed = recent.splice(0, recent[0].role === 'system' ? 1 : 2);
+    for (const m of removed) budget -= estimateTokens(m.content);
+    keep -= removed.length;
+  }
 
-  const oldMessages = rest.slice(0, rest.length - KEEP_RECENT_MESSAGES);
-  const recentMessages = rest.slice(rest.length - KEEP_RECENT_MESSAGES);
+  const oldMessages = rest.slice(0, rest.length - keep);
+  const recentMessages = recent;
+  if (!oldMessages.length) return history;
 
   const summaryText = oldMessages
     .map(m => {
+      if (m.role === 'system') return m.content.split('\n').slice(1).join('\n');
       const prefix = m.role === 'user' ? 'Q' : 'A';
       const truncated = m.content.length > SUMMARY_CHAR_LIMIT
         ? m.content.substring(0, SUMMARY_CHAR_LIMIT) + '…'
         : m.content;
       return `${prefix}: ${truncated}`;
     })
-    .join('\n');
+    .join('\n').slice(-20_000);
 
   const summaryMsg = {
     role: 'system' as const,
     content: `Previous conversation summary (earlier exchanges):\n${summaryText}`,
   };
 
-  let result = [...preserved, summaryMsg, ...recentMessages];
-
-  // Safety: if still over token limit, progressively drop oldest summaries
-  let resultTokens = result.reduce((sum, msg) => sum + estimateTokens(msg.content), 0);
-  while (resultTokens > MAX_HISTORY_TOKENS && result.length > KEEP_RECENT_MESSAGES + preserved.length) {
-    const dropIdx = preserved.length;
-    result.splice(dropIdx, 1);
-    resultTokens = result.reduce((sum, msg) => sum + estimateTokens(msg.content), 0);
-  }
-
-  return result;
+  return budget + estimateTokens(summaryMsg.content) <= MAX_HISTORY_TOKENS
+    ? [...preserved, summaryMsg, ...recentMessages] : [...preserved, ...recentMessages];
 };
 
 /**

@@ -804,6 +804,26 @@ async fn capture_preview_frame(window: tauri::WebviewWindow, exclude: bool) -> R
 }
 
 #[tauri::command]
+async fn audio_display_image(window: tauri::WebviewWindow) -> Result<String, String> {
+    let (x, y) = preview_pointer(window).ok_or("Cannot locate the pointer.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if setup::screen_recording_granted() == Some(false) {
+            return Err("Allow Screen Recording and try again.".to_string());
+        }
+        let target = screenshots::Screen::from_point(x.floor() as i32, y.floor() as i32)
+            .map_err(|e| e.to_string())?;
+        let bytes = screenshot::capture_screen(&target)?;
+        Ok(format!("data:image/jpeg;base64,{}", general_purpose::STANDARD.encode(bytes)))
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn audio_tab_image(tab_id: String) -> Result<String, String> {
+    let bytes = chrome::capture_screenshot(&tab_id).await?;
+    Ok(format!("data:image/jpeg;base64,{}", general_purpose::STANDARD.encode(bytes)))
+}
+
+#[tauri::command]
 async fn capture_display_screenshot(display_id: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let screenshot_bytes = screenshot::capture_display_screenshot(&display_id)?;
@@ -2179,6 +2199,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_chrome_tabs,
             get_active_chrome_tabs,
+            chrome::active_tab::audio_chrome_tab,
+            audio_display_image,
+            audio_tab_image,
             get_cdp_status,
             open_chrome_cdp,
             get_chrome_connection_mode,

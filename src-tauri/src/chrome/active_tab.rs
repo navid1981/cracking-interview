@@ -14,6 +14,7 @@ const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500
 lazy_static::lazy_static! {
     /// window id -> id of the tab last seen visible in it (fallback for minimized windows).
     static ref LAST_KNOWN: std::sync::Mutex<HashMap<i64, String>> = std::sync::Mutex::new(HashMap::new());
+    static ref LAST_FOCUSED_WINDOW: std::sync::Mutex<Option<i64>> = std::sync::Mutex::new(None);
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -136,7 +137,7 @@ async fn tab_ws_urls() -> HashMap<String, String> {
 
 /// Reads `document.visibilityState` of one tab. Runs as its own task so the session is always
 /// closed (detached in WS mode), even when the caller stopped waiting for it.
-async fn visibility_task(id: String, ws_url: Option<String>, tx: mpsc::UnboundedSender<(String, bool)>) {
+async fn visibility_task(id: String, window_id: i64, ws_url: Option<String>, tx: mpsc::UnboundedSender<(String, bool)>) {
     let session = match ws_url {
         Some(url) => tokio::time::timeout(PROBE_TIMEOUT, TabSession::open_ws_url(&url)).await,
         None => tokio::time::timeout(PROBE_TIMEOUT, TabSession::open(&id)).await,
@@ -149,13 +150,34 @@ async fn visibility_task(id: String, ws_url: Option<String>, tx: mpsc::Unbounded
         PROBE_TIMEOUT,
         session.call(
             "Runtime.evaluate",
-            serde_json::json!({"expression": "document.visibilityState", "returnByValue": true}),
+            serde_json::json!({"expression": "document.hasFocus() ? 'focused' : document.visibilityState", "returnByValue": true}),
         ),
     )
     .await;
     session.close().await;
-    let visible = matches!(vis, Ok(Ok(v)) if v["result"]["value"].as_str() == Some("visible"));
+    let visible = match vis {
+        Ok(Ok(v)) if v["result"]["value"] == "focused" => {
+            *LAST_FOCUSED_WINDOW.lock().unwrap() = Some(window_id);
+            true
+        }
+        Ok(Ok(v)) => v["result"]["value"] == "visible",
+        _ => false,
+    };
     let _ = tx.send((id, visible));
+}
+
+/// Never guess between multiple windows when Chrome hasn't reported focus.
+#[tauri::command]
+pub async fn audio_chrome_tab() -> Result<String, String> {
+    let tabs = get_active_tabs(None).await?;
+    let visible: Vec<_> = tabs.iter().filter(|t| t.visible).collect();
+    if let [tab] = visible.as_slice() {
+        return Ok(tab.id.clone());
+    }
+    let focused = *LAST_FOCUSED_WINDOW.lock().unwrap();
+    visible.iter().find(|t| Some(t.window_id) == focused)
+        .map(|t| t.id.clone())
+        .ok_or_else(|| "Focus the Chrome tab you want to capture and try again.".into())
 }
 
 /// Gathers visibility reports until every window in `windows` (tab id -> window id) has a
@@ -196,8 +218,8 @@ pub async fn get_active_tabs(window_id: Option<i64>) -> Result<Vec<ActiveTab>, S
 
     let ws_urls = if super::get_ws_browser_handle().is_none() { tab_ws_urls().await } else { HashMap::new() };
     let (tx, rx) = mpsc::unbounded_channel();
-    for id in windows.keys() {
-        tokio::spawn(visibility_task(id.clone(), ws_urls.get(id).cloned(), tx.clone()));
+    for (id, &window) in &windows {
+        tokio::spawn(visibility_task(id.clone(), window, ws_urls.get(id).cloned(), tx.clone()));
     }
     drop(tx);
     // Probes time out at PROBE_TIMEOUT each (open + evaluate); small margin on top.

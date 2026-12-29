@@ -124,9 +124,10 @@ describe('StatusMessage', () => {
     const html = r({ messageActions: ['upgrade'] });
     expect(html).toContain('message-action-btn');
   });
-  it('hidden_when_empty_recording_or_solving', () => {
+  it('keeps errors visible while recording, but hides selection messages', () => {
     expect(r({ message: '' })).toBe('');
-    expect(r({ isRecordingAudio: true })).toBe('');
+    expect(r({ isRecordingAudio: true })).toContain('Free trial expired');
+    expect(r({ isRecordingAudio: true, message: 'Selected: Audio' })).toBe('');
     expect(r({ solvePhase: 'asking' })).toBe('');
   });
 });

@@ -18,9 +18,9 @@ describe('conversationHistory', () => {
   });
 
   it('long_history_summarized', () => {
-    const rest = turns(30);
+    const rest = turns(50);
     const out = trimConversationHistory([sys, first, ...rest]);
-    expect(out).toHaveLength(2 + 1 + 20);
+    expect(out).toHaveLength(2 + 1 + 40);
     expect(out[0]).toBe(sys);
     expect(out[1]).toBe(first);
     expect(out[2].role).toBe('system');
@@ -31,7 +31,7 @@ describe('conversationHistory', () => {
   });
 
   it('old_messages_cut_at_500_chars', () => {
-    const rest = turns(30);
+    const rest = turns(50);
     rest[0] = { role: 'user', content: 'y'.repeat(600) };
     const out = trimConversationHistory([sys, first, ...rest]);
     expect(out[2].content).toContain(`Q: ${'y'.repeat(500)}…`);
@@ -39,9 +39,20 @@ describe('conversationHistory', () => {
   });
 
   it('over_token_limit_drops_summary', () => {
-    const rest = turns(30, 25_000); // last 20 alone = 500,000 chars = 125,000 tokens
+    const rest = turns(50, 20_000); // 20 messages use the entire budget
     const out = trimConversationHistory([sys, first, ...rest]);
-    expect(out).toEqual([sys, first, ...rest.slice(10)]);
+    expect(out.slice(-18)).toEqual(rest.slice(-18));
+    expect(out.reduce((n, m) => n + estimateTokens(m.content), 0)).toBeLessThanOrEqual(100_000);
+  });
+
+  it('keeps exactly twenty complete exchanges after repeated appends', () => {
+    const all = turns(64);
+    let history = [sys];
+    for (let i = 0; i < all.length; i += 2) {
+      history = trimConversationHistory([...history, all[i], all[i + 1]]);
+    }
+    expect(history.filter(m => m.role !== 'system')).toEqual(all.slice(-40));
+    expect(history[1].content).toContain('Q: 0');
   });
 });
 

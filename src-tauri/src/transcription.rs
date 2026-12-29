@@ -66,6 +66,7 @@ impl SessionRegistry {
 pub struct TranscriptEvent {
     pub text: String,
     pub is_final: bool,
+    words: Vec<SpeechWord>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -86,6 +87,16 @@ struct DeepgramChannel {
 #[derive(Debug, Deserialize)]
 struct DeepgramAlternative {
     transcript: String,
+    #[serde(default)]
+    words: Vec<SpeechWord>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+struct SpeechWord {
+    start: f64,
+    end: f64,
+    word: String,
+    punctuated_word: Option<String>,
 }
 
 /// Extra seconds the audio recorder may run past the session limit (the app stops at the limit).
@@ -109,7 +120,7 @@ pub fn unexpected_end_error(stopped_by_user: bool) -> Option<String> {
     if stopped_by_user {
         None
     } else {
-        Some("Live listening stopped unexpectedly. Press Listen to start again.".to_string())
+        Some("Live listening stopped unexpectedly. Press Reconnect to try again.".to_string())
     }
 }
 
@@ -136,9 +147,10 @@ pub async fn start_live_transcription(
     }
 
     tokio::spawn(async move {
-        let result = run_transcription_session(app_handle.clone(), deepgram_key, model, language, max_session_secs, stop_signal).await;
+        let result = run_transcription_session(app_handle.clone(), deepgram_key, model, language, max_session_secs, stop_signal.clone()).await;
+        let stopped = stop_signal.swap(true, Ordering::Relaxed);
         // A late-ending older session must not report errors for, or reset, the current one.
-        if SESSIONS.finish_if_current(generation, &TRANSCRIPTION_ACTIVE) {
+        if SESSIONS.finish_if_current(generation, &TRANSCRIPTION_ACTIVE) && !stopped {
             if let Err(e) = result {
                 println!("[Transcription] Session error: {}", e);
                 let _ = app_handle.emit("live_transcript_error", e.clone());
@@ -212,9 +224,14 @@ async fn run_transcription_session(
         .body(())
         .map_err(|e| format!("Failed to build WebSocket request: {}", e))?;
 
-    let (ws_stream, _) = connect_async(request)
+    let (ws_stream, _) = tokio::time::timeout(std::time::Duration::from_secs(12), connect_async(request))
         .await
+        .map_err(|_| "Deepgram connection timed out".to_string())?
         .map_err(|e| format!("Failed to connect to Deepgram: {}", e))?;
+    if stop_signal.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let _ = app_handle.emit("live_transcript_connected", ());
 
     println!("[Transcription] Connected to Deepgram");
     let _ = app_handle.emit("live_transcript_status", "connected");
@@ -266,7 +283,24 @@ async fn run_transcription_session(
     let stop_recv = stop_signal.clone();
     let app_recv = app_handle.clone();
 
-    while let Some(msg) = ws_receiver.next().await {
+    let started = std::time::Instant::now();
+    let mut last_speech = started;
+    let mut watchdog = tokio::time::interval(std::time::Duration::from_millis(250));
+    loop {
+        let msg = tokio::select! {
+            _ = watchdog.tick() => {
+                if stop_recv.load(Ordering::Relaxed) || send_handle.is_finished() { break; }
+                // Enforce the same limits even when the webview's timers are throttled.
+                let idle = last_speech.elapsed().as_secs() >= 360;
+                if idle || max_session_secs.is_some_and(|limit| limit > 0 && started.elapsed().as_secs() >= limit) {
+                    send_handle.abort();
+                    let _ = app_recv.emit("live_transcript_limit", idle);
+                    return Ok(());
+                }
+                continue;
+            }
+            incoming = ws_receiver.next() => match incoming { Some(msg) => msg, None => break },
+        };
         if stop_recv.load(Ordering::Relaxed) {
             break;
         }
@@ -282,6 +316,7 @@ async fn run_transcription_session(
                             }
 
                             let is_final = resp.is_final.unwrap_or(false);
+                            last_speech = std::time::Instant::now();
 
                             if is_final {
                                 if let Ok(mut t) = FINAL_TRANSCRIPT.lock() {
@@ -295,6 +330,7 @@ async fn run_transcription_session(
                             let event = TranscriptEvent {
                                 text: transcript_text,
                                 is_final,
+                                words: alt.words.clone(),
                             };
                             let _ = app_recv.emit("live_transcript", &event);
                         }
