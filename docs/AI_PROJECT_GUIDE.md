@@ -10,7 +10,7 @@ CrackingInterview is a **Tauri (Rust) + React** desktop app that helps a softwar
 - **Extracting content** from the selected source either as:
   - **Text** (run `src-tauri/src/chrome/extract.js` in the tab: a structure-aware page reader that returns the question text, code-editor contents, and question images; images/charts are sent to the AI along with the text), or
   - **Screenshot** (CDP tab screenshot or OS display capture)
-  - **Audio** (system audio recording sent directly to AI models that support audio input)
+  - **Audio (System)** (Pro): Deepgram transcribes system sound. The selected LLM receives text and optional captures, never raw audio. See flow D.
   - **Selected text** (`Cmd+4` / `Alt+4`: reads the text highlighted in the frontmost app via macOS Accessibility / Windows UI Automation, clipboard fallback; no Input Source needed — see "Selected-text capture")
 - Sending that content into an **LLM** (via OpenRouter proxy or user's own API key)
 - Showing the **AI response** inside the app UI
@@ -56,10 +56,13 @@ The primary source code is:
   - `src/hooks/useSubscription.ts`: `subscription`, `subscriptionRef` (read by hotkey handlers), `usageStats`, `isPro`; `loadForUser`, `refreshUsageCounts` (after builder calls), `applyProxyUsage` (after a solve), `clear`, `loadStatsIfMissing`. `refreshUsageCounts` and the free-user re-fetch in `applyProxyUsage` re-check the current user id and drop results for a previous user (`loadForUser`, `loadStatsIfMissing` and the `requests_used` update are not guarded). `isProStatus(sub)` = `active` or `cancelling`. Model config comes in through a `getModelConfig` callback (still owned by App)
   - Hooks are tested with `src/hooks/testing/renderHook.tsx` (`createRoot` + `act`, no testing-library)
   - `src/services/inputSources.ts`: input-source types (`ChromeTab`, `DisplayInfo`, `AudioSource`, `InputSource`), guards (`isDisplay`/`isChromeTab`/`isAudio`), `pickDefaultSource`, `activeTabForSelection`, `decodeHtmlEntities`, `CHROME_HIDDEN_MESSAGE`
-  - `src/services/conversationHistory.ts`: `trimConversationHistory` (keeps system + first user message, summarizes older turns once more than 20 recent messages, 500-char cut, drops the summary when still over 100,000 estimated tokens), `estimateTokens`
+  - `src/hooks/useAudioSession.ts`: listening lifecycle, connected-time accounting, draft, Auto-Solve, reconnects and timeouts
+  - `src/services/audioTurns.ts`: `SpeechBuffer`, `TurnQueue`, `captureAudioContext` and multimodal `audioPayload`
+  - `src/services/conversationHistory.ts`: `trimConversationHistory`, `estimateTokens` and `withCurrentSystemPrompt` (up to 20 recent Q&A pairs plus a bounded summary)
+  - `src/components/StealthPreview.tsx` + `.css`: Settings → App live display preview for both plans; independent of saved Stealth Mode
   - `src/services/proxyQuota.ts`: `checkProxyQuota({ subscription, usageStats, geminiApiKey, freeCallLimit })` — the pre-solve quota check (App's `canUseAIProxy` wraps it)
   - `src/services/sessionToken.ts`: `getStoredAccessToken()` (App's `getAccessToken`)
-  - `src/components/main/`: presentational pieces of the main screen — `AppHeader` (mode segment, quota badge, setup badge, Chrome status, settings button), `SourceBar` (input source dropdown, refresh, Solve button; App's `handleSelectSource` handles a selection), `ListeningStrip` (listening message, live transcript, conversation controls), `AnnouncementCard`, `SolveProgress` (stepper), `StatusMessage` (message + next-step buttons), `ResponseArea` (conversation view or `AIResponseDisplay`), `SettingsModal` (overlay + tab buttons; App passes the active tab as children). App keeps all state, refs, effects and handlers; the scroll container (`contentScrollRef`) stays in App
+  - `src/components/main/`: presentational pieces of the main screen — `AppHeader` (mode segment, quota badge, setup badge, Chrome status, settings button), `SourceBar` (input source dropdown, refresh or Listen/Stop, Solve button; App's `handleSelectSource` handles a selection), `ListeningStrip` (listening message, live transcript, conversation controls), `AnnouncementCard`, `SolveProgress` (capture steps or Thinking…), `StatusMessage` (message + next-step buttons), `ResponseArea` (conversation view or `AIResponseDisplay`), `SettingsModal` (overlay + tab buttons; App passes the active tab as children). App coordinates source selection and AI requests; `useAudioSession` owns listening state; the scroll container (`contentScrollRef`) stays in App
   - The settings tab components are tested with `renderToStaticMarkup` (`*.test.tsx`; `vitest.config.ts` includes `.test.ts` and `.test.tsx`)
   - `src/hooks/useSetupStatus.ts`: setup status state, focus re-check, grant/hide/show, "all set" flash
   - `src/services/hotkeys.ts`: `HotkeysConfig` type + `formatHotkey` ("Cmd+Shift+1" → "⌘⇧1" on macOS). Solve button and Text/Screenshot segment tooltips show the saved hotkeys (`activeHotkeys`, loaded at startup)
@@ -125,11 +128,11 @@ App composition (current):
 - `src/App.tsx`
   - imports `TabDropdown` for Input Source selection
   - imports `AIResponseDisplay` to render the final LLM output
-  - imports `LiveTranscript` to render the real-time transcription panel
+  - renders `LiveTranscript` through `ListeningStrip` using the draft from `useAudioSession`
   - imports `PromptEditor` / `PromptListView` for prompt-template UX
   - imports `AuthScreen` for sign in/sign up flow
   - calls Tauri commands using `invoke(...)` for CDP, screenshots, AI, auth
-  - listens for backend-emitted hotkey events (`hotkey-solve-text`, `hotkey-solve-screenshot`, `hotkey-audio-toggle`)
+  - listens for backend-emitted hotkey events (`hotkey-solve-text`, `hotkey-solve-screenshot`, `hotkey-audio-toggle`, `hotkey-solve-selection`)
 
 Component responsibilities:
 
@@ -199,7 +202,7 @@ Component responsibilities:
   - API key authentication only (`?key=` query param)
 - `src-tauri/src/audio.rs`
   - macOS audio helper management for live transcription: locates/compiles the Swift helper (`audio_recorder.swift`, ScreenCaptureKit) used by `transcription.rs`
-  - Warm mode (`warm_audio_capture` / `cooldown_audio_capture`) pre-initializes the helper while the Audio source is selected (macOS only; no-ops on Windows)
+  - `warm_audio_capture` / `cooldown_audio_capture` are native helper commands, not triggered by selecting Audio.
   - Windows audio capture lives in `transcription.rs` (WASAPI)
 - `src-tauri/src/screenshot.rs`
   - OS display enumeration + capture (screenshots crate)
@@ -437,25 +440,16 @@ Backend:
 
 ### D) Solve (live transcription mode — audio flow)
 
-Frontend:
+**Audio (System)** is a Pro input source. Selecting it does not start capture, connect to Deepgram or consume audio time. The selected prompt stays in effect. Listen, Solve and capture actions dismiss the welcome announcement.
 
-- Select "Audio (System)" from Input Source dropdown → triggers `warm_audio_capture()` (macOS only)
-- Click record or press hotkey → `toggleAudioRecording()` → `startLiveTranscription()`
-  1. Checks Pro subscription status
-  2. `fetchDeepgramKey()` — fetches Deepgram API key from `deepgram-key` edge function
-  3. `invoke('start_live_transcription', { deepgramKey, language: 'auto' })`
-  4. Starts audio timer and silence detection polling
-- Live transcript appears in `LiveTranscript` component as user speaks
-- Auto-stop after 5s silence (3s threshold + 2s countdown), or user clicks Stop / presses hotkey
-- `stopLiveTranscription()`:
-  1. `invoke('stop_live_transcription')` — returns accumulated transcript
-  2. `sendTranscriptToAI(transcript)`:
-     - Builds `messages[]` array with the system prompt from `getConversationPrompts()` (first turn) or conversation history (subsequent turns)
-     - `trimConversationHistory()` (keeps last 20 messages in full, summarizes older ones, 100K-token cap)
-     - Setting **"Stream Live Audio answers"** on (default): `streamConversation()` → `invoke('query_ai_via_proxy_conversation_stream', { requestId, messagesJson, model, accessToken })`; the answer appears as it arrives (see "Streaming Live Audio answers" below)
-     - Setting off: `invoke('query_ai_via_proxy_conversation', { messagesJson, model, accessToken })` (the old non-streaming call)
-     - Appends the final AI response to `conversationHistory`
-- Conversation view shows full multi-turn Q&A history (an answer still arriving is the top "Latest" entry)
+- **Listen** replaces Refresh. It starts listening and becomes **Stop**. Manual Stop disconnects and records usage without sending. Unsent speech remains available to Solve or resume. No shortcut stops listening.
+- **Solve** is a separate button, disabled for an empty draft. It submits immediately, even during the Auto-Solve countdown, without disconnecting.
+- **Audio shortcut** (default `Cmd+3` on macOS): outside Audio, no action in the frontend. In Audio, submit pending speech first, even after Stop. With no draft, start only if idle; while listening, do nothing. `hotkey-audio-toggle` is the historical event name, not a start/stop toggle. Native hotkey handling is unchanged.
+- **Auto-Solve** defaults on (`audio_auto_solve` in local storage). After 3 seconds of silence, show a 2-second countdown. New speech resets it. At 5 seconds submit once and keep listening. Off disables automatic sends, not inactivity limits. The adjacent ⓘ explains timing and shows the configured shortcut. Toggle the help button, click outside or press Esc to dismiss without changing listening or countdown state.
+- **Capture while Audio is selected:** no second dropdown and no need to start listening. `Cmd+1` extracts Chrome content, `Cmd+2` captures the display under the pointer, and `Cmd+4` sends selected text. Each includes any pending speech in the same turn. Outside Audio these remain standalone solves. Shortcuts are configurable; see the platform defaults below.
+- **New Session** clears the conversation, image context, draft and pending answers without stopping listening. Switching away stops listening, clears unsent speech and abandons in-flight/queued turns; completed Audio history is separate from standalone solves. Sign-out stops listening and clears history.
+
+See **Real-time Transcription & Conversation Context** for limits, retries, queue ordering and history trimming.
 
 Backend:
 
@@ -511,8 +505,11 @@ AI (Proxy calls - via Supabase Edge Function):
 
 Audio:
 
-- `warm_audio_capture() -> ()` - (macOS only) pre-initializes ScreenCaptureKit when the Audio source is selected
+- `warm_audio_capture() -> ()` — optional macOS helper warm-up; not used on source selection
 - `cooldown_audio_capture() -> ()` - (macOS only) releases warm audio capture resources
+- `audio_chrome_tab()` — resolves the single visible Chrome tab or the visible tab in the last focused window; asks the user to focus Chrome if ambiguous
+- `audio_tab_image(tabId)` — captures the resolved tab for visual context
+- `audio_display_image()` — captures the display under the pointer; requires screen recording permission where applicable
 
 Live Transcription (Deepgram):
 
@@ -550,6 +547,7 @@ Utility:
 App Settings & Stealth:
 
 - `set_window_opacity(opacity: f64) -> ()` (sets window transparency, 0.1–1.0)
+- `capture_preview_frame(exclude)` and `preview_pointer()` — local display frame and cursor position for the Settings preview; neither changes the saved setting
 - `set_stealth_mode(enabled: bool) -> ()` (toggles stealth protections + saves preference to stealth.json). macOS: turning it off makes the window capturable immediately (`restore_macos_screen_capture_visibility`, on the main thread); turning it on is applied by the self-healer; Dock/non-activating-panel changes only take effect at the next launch (changing them at runtime can terminate the process). The app calls it via `stealthSyncAction` (`src/services/stealthPolicy.ts`) only once the plan is known: free users always get `false` (the native side may still hold stealth from an earlier session), Pro gets `true` once by default
 - `get_stealth_status() -> StealthStatus` (returns `{ swallowing_active, blur_prevention_active, macos_accessibility_granted }`)
 - `request_accessibility() -> bool` (triggers native macOS accessibility permission prompt; macOS shows it only once per app, so when still not granted it also opens System Settings → Privacy & Security → Accessibility via `setup::pane_after_accessibility_request`)
@@ -592,7 +590,7 @@ The backend registers global hotkeys on startup (customizable in Settings → Ho
 |--------|---------------|-----------------|---------------|
 | Chrome content → Solve | `Cmd+1` | `Alt+1` | `Ctrl+1` |
 | Screenshot → Solve | `Cmd+2` | `Alt+2` | `Ctrl+2` |
-| Start Listening / Stop & Solve | `Cmd+3` | `Alt+3` | `Ctrl+3` |
+| Audio only: Start Listening / Solve draft | `Cmd+3` | `Alt+3` | `Ctrl+3` |
 | Capture Selected Text → Solve | `Cmd+4` | `Alt+4` | `Ctrl+4` |
 | Scroll Up | `Cmd+Up` | `Ctrl+Up` | `Ctrl+Up` |
 | Scroll Down | `Cmd+Down` | `Ctrl+Down` | `Ctrl+Down` |
@@ -883,7 +881,7 @@ Audio is only used by live transcription (Deepgram); there is no record-to-file 
 - Bundled as `audio_recorder_bin` (built by `build.rs`); falls back to compiling from source in dev
 - Uses `ScreenCaptureKit` (macOS 13+) for system audio and streams PCM to `transcription.rs`
 - `prewarm_audio_recorder()` (Tauri setup) verifies/compiles the helper in the background
-- `warm_audio_capture()` spawns the helper with `--warm` when the Audio source is selected; `cooldown_audio_capture()` stops it (also called by `transcription.rs` before starting its own capture)
+- `warm_audio_capture()` can spawn the helper with `--warm`; `cooldown_audio_capture()` releases it. Preparing the binary at startup is distinct from listening.
 
 **Windows**: WASAPI loopback capture lives in `transcription.rs`; the `audio.rs` functions are no-ops.
 
@@ -893,56 +891,10 @@ The app supports a **real-time live transcription mode** that streams system aud
 
 #### Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                   Real-time Transcription Flow                          │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│  User clicks Start Listening / Cmd+3 →  fetchDeepgramKey()              │
-│                                  ├── POST /functions/v1/deepgram-key    │
-│                                  ├── Headers: Authorization (JWT),      │
-│                                  │   apikey (anon)                      │
-│                                  └── Returns: { key: "dg-..." }        │
-│                                                                         │
-│  invoke('start_live_transcription')                                     │
-│    ├── Rust spawns async task (transcription.rs)                        │
-│    ├── Opens WebSocket to wss://api.deepgram.com/v1/listen              │
-│    │     Model: nova-3, encoding: linear16, 16kHz mono                  │
-│    ├── Spawns platform-specific audio capture thread:                   │
-│    │     macOS: Swift helper (--stream-pcm) → ScreenCaptureKit          │
-│    │     Windows: WASAPI loopback capture                               │
-│    └── Streams PCM chunks → Deepgram, receives transcripts              │
-│                                                                         │
-│  Deepgram responses → Tauri events:                                     │
-│    ├── "live_transcript" { text, is_final }                             │
-│    │     ├── is_final=true  → append to liveTranscriptFinal             │
-│    │     └── is_final=false → set liveTranscriptInterim                 │
-│    ├── "live_transcript_utterance_end" → silence detection trigger      │
-│    └── "live_transcript_error" → error display                          │
-│                                                                         │
-│  Silence detection (frontend polling every 500ms):                      │
-│    ├── 3s no speech → show countdown (2s)                               │
-│    └── 5s total silence → auto-stop and send to AI                      │
-│                                                                         │
-│  User clicks Stop / auto-stop → stopLiveTranscription()                 │
-│    ├── invoke('stop_live_transcription') → returns final transcript     │
-│    └── sendTranscriptToAI(transcript)                                   │
-│         ├── Builds messages[] array with conversation history           │
-│         │   First turn: [system prompt, user transcript]                │
-│         │   Subsequent: [system, ...history, user transcript]           │
-│         ├── trimConversationHistory() (100K-token cap)                  │
-│         ├── invoke('query_ai_via_proxy_conversation')                   │
-│         │     → Supabase ai-proxy → OpenRouter                         │
-│         ├── Appends AI response to conversationHistory                  │
-│         └── Displays response in conversation view                      │
-│                                                                         │
-│  Conversation UI:                                                       │
-│    ├── LiveTranscript component (during recording)                      │
-│    ├── Conversation view (multi-turn Q&A with AIResponseDisplay)        │
-│    └── "New Session" button to clear history                            │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+1. `App.tsx` checks Pro status and obtains a temporary Deepgram JWT, model, language and remaining allowance. `useAudioSession.start()` connects through `start_live_transcription`.
+2. Rust sends system PCM to Deepgram. `live_transcript_connected` starts the usage clock; `live_transcript` updates the draft. The hook uses speech timing, not `UtteranceEnd`, to decide when to submit.
+3. Manual, automatic and capture turns share one ordered queue. Solving does not end transcription. `sendTranscriptToAI` sends the combined prompt and optional image through the conversation proxy, with streaming on by default.
+4. Only completed answers enter conversation history. The UI keeps speech separate from the model prompt. See flow D for controls and session boundaries.
 
 #### Backend: `src-tauri/src/transcription.rs`
 
@@ -950,7 +902,7 @@ New module handling the Deepgram WebSocket session and audio streaming. Key comp
 
 **Global state:**
 - `TRANSCRIPTION_ACTIVE` (`AtomicBool`) — whether a session is running
-- `STOP_SIGNAL` (`Arc<AtomicBool>`) — signals the async task to stop
+- `SessionRegistry` — per-session stop flag and generation, so stale tasks cannot finish a newer session
 - `FINAL_TRANSCRIPT` (`Mutex<String>`) — accumulates all final transcript text server-side
 
 **Functions:**
@@ -963,8 +915,8 @@ New module handling the Deepgram WebSocket session and audio streaming. Key comp
   3. Spawns a native thread for audio capture, connected via `tokio::sync::mpsc::channel`
   4. Forwards audio chunks to Deepgram as binary WebSocket messages
   5. Parses Deepgram JSON responses (`Results` with `channel.alternatives[0].transcript`, `is_final`, and `UtteranceEnd` events)
-  6. A session that ends without the user pressing Stop (audio capture ended, Deepgram closed) returns `unexpected_end_error` → `live_transcript_error` ("Live listening stopped unexpectedly…"). Each session has its own stop flag and generation (`SessionRegistry`): an older session that ends late (Stop then Listen again quickly) is not "current", so it can't report an error for, or clear `TRANSCRIPTION_ACTIVE` of, the new session (`finish_if_current` checks and clears under the registry lock; start calls `begin()` before setting the flag). The app then finishes the session itself: `stopLiveTranscription({ nativeAlreadyStopped: true })` (timers off, audio usage logged, unsent transcript sent to the AI) and shows the error. Only the first finish of a session runs (`claimFinish`, `finishStateRef`, reset on start), so a Stop racing the native error doesn't log usage twice; a Stop that gets "No active transcription session" finishes normally.
-  7. Emits Tauri events: `live_transcript`, `live_transcript_utterance_end`, `live_transcript_error`, and `live_transcript_status` (`"connected"` after the handshake; the frontend does not currently listen for it)
+  6. Unexpected termination emits `live_transcript_error` for the current session only. `finish_if_current` prevents a late finish after Stop → Listen from clearing a new session.
+  7. Emits `live_transcript_connected` after handshake and `live_transcript_limit` on native timeout (boolean: idle vs session cap). `live_transcript_status` and `live_transcript_utterance_end` are not the frontend timer signals.
   8. On stop: sends `{"type":"CloseStream"}` to Deepgram
 
 **Deepgram URL format:**
@@ -1002,7 +954,7 @@ The existing `audio_recorder.swift` was extended with a `--stream-pcm` argument:
 
 | Command | Signature | Description |
 |---------|-----------|-------------|
-| `start_live_transcription` | `(deepgramKey: string, language: string) → ()` | Start streaming audio to Deepgram |
+| `start_live_transcription` | `(deepgramKey: string, model: string, language: string, maxSessionSecs?: number) → ()` | Start streaming audio to Deepgram |
 | `stop_live_transcription` | `() → string` | Stop transcription, return accumulated transcript |
 | `query_ai_via_proxy_conversation` | `(messagesJson: string, model: string, accessToken: string) → AIProxyResponse` | Send multi-turn conversation to AI via proxy |
 
@@ -1021,7 +973,7 @@ Flow:
 2. Checks `subscription_status` in the `users` table (must be `active` or `cancelling`) → 403 otherwise
 3. Sums audio usage for the current billing period via `sum_audio_seconds` RPC (falls back to a manual `audio_usage` query) → 429 if ≥ `PRO_MONTHLY_AUDIO_SECONDS`
 4. Calls Deepgram's `POST /v1/auth/grant` (`Authorization: Token <permanent key>`) to get a temporary JWT
-5. Returns `{ key, remaining_seconds, audio_seconds_used, audio_seconds_limit }`
+5. Returns `{ key, model, remaining_seconds, audio_seconds_used, audio_seconds_limit }`
 
 The Rust backend uses `Authorization: Bearer <jwt>` (not `Token`) to open the WebSocket. Per Deepgram docs, the WebSocket connection stays open beyond the JWT's TTL — the token only needs to be valid during the initial handshake.
 
@@ -1037,52 +989,14 @@ supabase secrets set DEEPGRAM_API_KEY=your-deepgram-api-key
 supabase functions deploy deepgram-key
 ```
 
-#### Frontend Integration (`src/App.tsx`)
+#### Frontend integration and turn ordering
 
-**State variables:**
-
-| Variable | Type | Purpose |
-|----------|------|---------|
-| `isLiveTranscribing` | `boolean` | Whether live transcription is active |
-| `liveTranscriptFinal` | `string` | Accumulated final (confirmed) transcript text |
-| `liveTranscriptInterim` | `string` | Current interim (in-progress) transcript text |
-| `conversationHistory` | `Array<{role, content}>` | Full multi-turn conversation messages |
-| `silenceCountdown` | `number \| null` | Seconds remaining before auto-stop |
-| `silenceTimerRef` | `useRef` | Interval ID for silence detection polling |
-| `lastTranscriptTimeRef` | `useRef` | Timestamp of last transcript event (for silence detection) |
-| `isLiveTranscribingRef` | `useRef` | Ref mirror of `isLiveTranscribing` for use in hotkey callbacks |
-
-**Key functions:**
-
-- **`fetchDeepgramKey()`**: Fetches the Deepgram API key from the `deepgram-key` edge function. Includes both `Authorization` and `apikey` headers.
-- **`startLiveTranscription()`**: Checks Pro status, fetches key, clears transcript state, invokes `start_live_transcription`, starts audio timer, begins silence detection.
-- **`stopLiveTranscription(autoTriggered)`**: Clears silence timer, invokes `stop_live_transcription`, calls `sendTranscriptToAI` with the accumulated transcript.
-- **`sendTranscriptToAI(transcript)`**: Builds the `messages` array:
-  - First turn: `[{system: systemPrompt}, {user: userMessage}]` from `getConversationPrompts(template, interviewLanguage, transcript)`
-  - Subsequent turns: `[...conversationHistory, {user: transcript}]`
-  - Calls `trimConversationHistory()` to keep within token limits
-  - Streaming on (default): `sendTranscriptStreaming` → `query_ai_via_proxy_conversation_stream`; off: invokes `query_ai_via_proxy_conversation` with the JSON-serialized messages
-  - Appends the final AI response to `conversationHistory`
-- **`autoSendTranscript()`**: Called by silence detection — snapshots and clears the current transcript, sends it to AI, but keeps the WebSocket and recording active for the next question. Guarded by `isSendingRef` to prevent overlapping sends.
-- **`startSilenceDetection()`**: Polls every 500ms. If no transcript event for 3s (`SILENCE_THRESHOLD_MS`), starts a 2s countdown. At 5s total, calls `autoSendTranscript()` (recording continues). Skips polling while a send is in progress.
-- **`estimateTokens(text)`**: Approximates token count as `text.length / 4`.
-- **`trimConversationHistory(messages)`**: Hybrid trimming strategy — keeps the last 10 Q&A pairs (20 messages) in full, summarizes older exchanges (first 500 chars each), with a 100K token safety cap. If still over the limit, progressively drops oldest summaries.
-- **`clearConversationHistory()`**: Resets all conversation and transcript state.
-
-**Event listeners** (in a `useEffect`):
-
-| Tauri Event | Handler |
-|-------------|---------|
-| `live_transcript` | Updates `lastTranscriptTimeRef`; if `is_final`, appends to `liveTranscriptFinal`; otherwise sets `liveTranscriptInterim` |
-| `live_transcript_utterance_end` | Updates `lastTranscriptTimeRef` (triggers silence detection) |
-| `live_transcript_error` | Sets error message, clears `isLiveTranscribing` |
-
-**`toggleAudioRecording` integration:**
-- When audio source is selected and user clicks Start Listening / presses Cmd+3:
-  - If not recording → calls `startLiveTranscription()` (streams to Deepgram)
-  - If recording → calls `stopLiveTranscription()` (closes WebSocket, sends any remaining transcript to AI)
-- Debounced with a 1-second cooldown to prevent rapid toggling
-- During recording, silence auto-sends transcript to AI without stopping — the user only needs to click Start Listening once and Stop & Solve once for the entire interview
+- **Connection:** `src/hooks/useAudioSession.ts` moves through `offline`, `connecting`, `listening` and `reconnecting`. A 250 ms tick drives countdowns and limits. On disconnection, pause the usage clock, retain pending speech and retry after 1, 2 and 4 seconds with fresh credentials and the remaining session budget. Speech resets the retry counter. Exhaustion stops the session with an error.
+- **Draft:** `SpeechBuffer` in `src/services/audioTurns.ts` combines final and interim speech. `solve()` snapshots and clears the draft and countdown at submission. Word timestamps (or a word-count fallback) prevent late finals from resending an already submitted interim segment. Stop keeps the unsent draft rather than replaying the native cumulative transcript.
+- **Capture:** `captureAudioContext` starts at keypress. Chrome uses `audio_chrome_tab` → `extract_tab_text` and adds `audio_tab_image` when text is empty or images/drawings are present. Display uses `audio_display_image`. Selection uses the existing `hotkey-solve-selection` payload. Capture-only turns are valid.
+- **Queue:** `TurnQueue` waits for each turn in submission order, even if captures resolve out of order. Failure to capture restores the submitted speech. Clearing the queue invalidates old callbacks. At send time `buildLiveAudioMessages` uses the latest completed history and current prompt. `audioPayload` attaches the current image or reuses at most one recent image on its original question while retained. Image bytes are not copied into text history or summaries.
+- **History:** `trimConversationHistory` keeps up to 40 recent messages (20 complete pairs) under a 100,000 estimated-token target, retaining the system prompt. Older messages contribute up to 500 characters each to a summary capped at the last 20,000 characters; omit it if it does not fit. A first answered user prompt counts as a turn. This is not persistent cross-session memory.
+- **Regression tests:** `useAudioSession.test.tsx`, `audioTurns.test.ts`, `conversationHistory.test.ts`, `SourceBar.test.tsx`, `ListeningStrip.test.tsx` and `MainContent.test.tsx` cover lifecycle, queue, context and presentation.
 
 #### `LiveTranscript` Component
 
@@ -1097,32 +1011,30 @@ Displays the real-time transcription during recording:
 #### Conversation View (UI)
 
 When `conversationHistory.length > 1` and the selected source is audio:
-- Renders a scrollable conversation view with alternating user/assistant messages
-- User messages show `🎤 You` label with plain text
-- Assistant messages show `🤖 AI` label with full `AIResponseDisplay` (markdown, code highlighting, Mermaid diagrams)
-- System messages are filtered out
-- **"New Session" button**: Shows exchange count and a button to clear conversation history
+- `ResponseArea` shows newest exchanges first. Each **🤖 AI** answer appears above its **🎤 Interviewer** transcript. The Latest badge shares the AI label line. System messages and raw user prompts are never rendered as speech.
+- `sendTranscriptToAI(prompt, transcript, image?)` separates model input from speech. `displayTranscripts` retains one entry per retained turn, including empty entries for capture-only answers. Never fall back to prompt text for a missing transcript.
+- `ListeningStrip` groups **HH:MM:SS session remaining**, **New Session** (when history exists) and **Auto-Solve ⓘ** in one compact, wrapping row. Hover New Session for the retained exchange count; hover the timer for the session cap and monthly allowance explanation. The live transcript stays visible while listening and unsent speech stays visible after Stop.
 - **Prompt changes mid-conversation**: follow-up turns resend the history, but its first (system) message is replaced with the **currently selected** prompt's system prompt (`withCurrentSystemPrompt` in `src/services/conversationHistory.ts`), so a prompt change — or a change of variables / interview language — applies to the next answer without "New Session"; earlier questions and answers are kept (the first question stays in the history in its original wording). Prompt and model are read through refs (`selectedTemplateRef`, `aiConfigRef`) because the audio hotkey listener is registered once
 
 When not in conversation mode (single response):
 - Falls back to standard `AIResponseDisplay` rendering
 
 While a Live Audio answer streams (`ResponseArea` props `streamingQuestion` / `streamingAnswer` / `isStreamingAnswer`):
-- Conversation view: the in-progress exchange (question + growing answer) is the top entry and carries the "Latest" badge, above the completed pairs. It is shown only while `isStreamingAnswer` and `streamingQuestion` is set; App clears the question in the same update that puts the final answer into the history, so the finished answer never appears twice.
+- Conversation view: the growing answer appears above its speech, if any. Capture-only streams need no `streamingQuestion`. The Latest badge moves to the new AI label when text arrives. App clears the streaming fields when committing the answer so it never appears twice.
 - Single-answer view (first answer of a session): the growing answer is shown in `AIResponseDisplay` with `streaming`.
 - `AIResponseDisplay` `streaming={true}`: closed ```mermaid blocks are shown as plain source text (`.mermaid-streaming`, no diagram render, no auto-fix); the diagram renders normally when the answer is complete. A missing `SOLUTION_END` is handled by `parseResponse`. `AIResponseDisplay` is memoized, so completed answers don't re-render per delta, and App batches delta updates with `requestAnimationFrame`.
 
 #### Streaming Live Audio answers
 
-Scope: only `sendTranscriptToAI` (Live Audio conversation through the proxy). Screenshot/text solves, the non-streaming conversation command, direct Gemini and the prompt builder are unchanged.
+Scope: all Audio conversation turns, including captures. Standalone screenshot/text solves, direct Gemini and the prompt builder are unchanged.
 
 - **Setting:** Settings → App → Setup & Permissions → **"Stream Live Audio answers"** (below the setup checklist) (default **on**, stored per machine in `localStorage` key `stream_live_answers`, helpers in `src/services/liveAnswerStream.ts`; `requestLiveAnswer({ streaming, … })` picks the command, tested for both values). Off = the old non-streaming `query_ai_via_proxy_conversation` (usage from the response), for networks/corporate proxies that break streaming. There is no automatic fallback from streaming to non-streaming (it would charge twice).
 - **Rust (`src-tauri/src/ai_stream.rs`):** `query_ai_via_proxy_conversation_stream` POSTs to `{SUPABASE_URL}/functions/v1/ai-proxy` with `stream: true` on a dedicated client (same TLS settings as `AI_PROXY_CLIENT`). A pure `SseParser` handles lines split across chunks, `\r\n`/`\n`, blank and `:` comment lines (OpenRouter's `: OPENROUTER PROCESSING`), `data: [DONE]`, `choices[0].delta.content`, `data: {"error": …}` and skips invalid JSON; UTF-8 is decoded safely across chunk boundaries. Each delta is emitted as `ai_stream_delta` `{ request_id, text }`. A cancel registry (`register_stream` / `cancel_stream` / `unregister_stream`) backs `cancel_ai_stream`. A cancel that arrives before its stream registered leaves a **tombstone**, and `register_stream` then returns an already-set flag, so that stream ends at once with `cancelled` (instead of running up to 180 s and keeping the send pipeline busy in the new session). Tombstones are dropped after 5 minutes and capped at 100. No user text is logged (lengths/timings only).
 - **Timeouts:** connect 15 s; response headers 50 s (`❌ AI request timed out after 50 seconds…`); idle between chunks 30 s (`❌ The answer stopped arriving. Please try again.`); whole stream capped at 180 s (`❌ The answer took longer than 3 minutes and was stopped…`).
 - **Errors:** non-2xx → `❌ AI Proxy Error (<status>): <error>` (same format as the non-streaming command); an SSE error event → `❌ AI Proxy Error: <message>`; HTTP 200 that isn't `text/event-stream` (non-stream) → the JSON error if present, else `❌ AI Proxy returned an unexpected response`; a stream with no content delta (empty) → `❌ AI Proxy returned no answer…`; a stream that ends without `[DONE]` or a `finish_reason` (cut-off) → `❌ The answer was cut off…`. In the app an error shows the message, keeps the partial text visible and adds nothing to the history: the single-answer view (first answer) shows it via `aiResponse`; the conversation view shows the question + partial as a top entry marked **"Answer failed"** (`streamingFailed`; "Latest" stays on the newest completed answer). That entry is cleared when the next send starts, when a page/screenshot solve starts, or on New Session / sign-out.
-- **App (`sendTranscriptStreaming` in `src/App.tsx`):** each send gets a `newRequestId()`; deltas for other ids are ignored. The growing text is shown live; when the stream ends the **final** text replaces it and goes into the conversation history (`historyAfterAnswer`) — the history only ever gets the final answer, never a partial or failed one.
-- **No cancel button:** every answer that starts runs to the end and is saved. Only **New Session** or **sign-out** while an answer is arriving cancels it (`cancel_ai_stream`), drops the partial and saves nothing; a late result is ignored, so the new session starts empty.
-- **No overlap:** while an answer streams, silence auto-send is held back by `isSendingRef` (the transcript keeps accumulating and goes out at the next silence after the answer finishes). The **queue of one** serves Stop & Solve: its transcript waits and goes out when the current answer finishes; a second waiting transcript is appended to the first with a space (`appendToQueue`).
+- **App (`sendTranscriptToAI` in `src/App.tsx`):** each send gets a `newRequestId()`; deltas for other ids are ignored. The growing text is shown live; when the stream ends the **final** text replaces it and goes into the conversation history (`historyAfterAnswer`) — the history only ever gets the final answer, never a partial or failed one.
+- **Cancellation:** New Session, switching away from Audio or signing out calls `abandonLiveStream`, invalidates queued turns and ignores late results. Manual Stop affects listening, not an answer already requested.
+- **No overlap:** `TurnQueue` serializes AI calls without merging distinct submissions or pausing transcription.
 - **Counts:** streaming responses carry no usage block, so `subs.refreshUsageCounts()` runs after every streamed send (success or error).
 - **Server:** no server change — `ai-proxy` already has the `stream: true` branch (make sure the deployed function is the current repo version). It logs/counts the request when the stream starts (before any text arrives), so a failed or cancelled stream still counts as a request.
 
@@ -1130,7 +1042,7 @@ Scope: only `sendTranscriptToAI` (Live Audio conversation through the proxy). Sc
 
 File: `src/services/prompts.ts`
 
-`getConversationPrompts(template, content)` returns the system prompt and first user message. By default this is the Verbal Interview template (`VERBAL_INTERVIEW_SYSTEM_PROMPT`, user-overridable in the Prompts tab):
+`getConversationPrompts(template, content)` returns the system prompt and first user message. For example, the Verbal Interview template (`VERBAL_INTERVIEW_SYSTEM_PROMPT`, user-overridable in the Prompts tab):
 - Role: expert interview coach in a live conversation; expects transcribed text (not audio)
 - Uses previous exchanges for context on follow-ups
 - Same EXPLANATION_START/END and SOLUTION_START/END markers as other prompts
@@ -1153,34 +1065,11 @@ The interview language is the built-in variable `{INTERVIEW_LANGUAGE}`, chosen o
 
 Pro users have a **10-hour/month** audio recording limit and a **90-minute per-session** timeout.
 
-**Tracking Architecture:**
+**Accounting and inactivity**
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                   Audio Usage Tracking Flow                              │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│  fetchDeepgramKey()                                                     │
-│    ├── deepgram-key edge function checks monthly audio usage           │
-│    ├── Returns: { key, remaining_seconds, audio_seconds_used,          │
-│    │             audio_seconds_limit }                                  │
-│    └── Returns 429 if limit exceeded                                   │
-│                                                                         │
-│  During recording:                                                      │
-│    ├── Frontend tracks elapsed seconds (audioSeconds state)            │
-│    ├── 90-minute session timeout → auto-stops recording                │
-│    └── Header shows: "🎙️ Xh Ym / 10h 0m"                             │
-│                                                                         │
-│  On stop (stopLiveTranscription):                                      │
-│    └── logAudioUsage(durationSeconds, accessToken)                     │
-│         └── POST /functions/v1/log-audio-usage                         │
-│              └── Inserts into audio_usage table                        │
-│                                                                         │
-│  Settings → Account tab:                                               │
-│    └── Shows audio usage bar alongside AI call usage bar               │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+- The effective session budget is the smaller of the configured session cap and monthly seconds remaining. The timer shows available time before Listen and counts down while connected. Reconnecting does not reset the budget.
+- After **5 minutes without speech**, show a warning for the final minute. At **6 minutes** disconnect, even with Auto-Solve disabled. Rust also enforces limits. This is separate from the **5-second Auto-Solve** rule, which never disconnects. At a limit, `finishLimit` submits pending speech only if Auto-Solve is enabled.
+- On stop, the hook rounds connected time up to seconds, caps it at the budget and records positive usage through `log-audio-usage`. A new connection waits for previous shutdown and accounting to settle. The header and Settings → Account show billing-period usage.
 
 **Database:**
 - `audio_usage` table: `id`, `user_id`, `duration_seconds`, `created_at`
@@ -1214,16 +1103,16 @@ Pro users have a **10-hour/month** audio recording limit and a **90-minute per-s
 | `.conversation-msg` | Individual message wrapper |
 | `.conversation-msg-user` | User message styling |
 | `.conversation-msg-assistant` | AI message styling |
-| `.conversation-msg-label` | "🎤 You" / "🤖 AI" label |
+| `.conversation-msg-label` | "🎤 Interviewer" / "🤖 AI" label |
 | `.conversation-msg-text` | Plain text content for user messages |
 | `.new-session-btn` | "New Session" button styling |
-| `.conversation-controls` | Controls bar (exchange count + new session) |
+| `.audio-session-row` / `.auto-solve-controls` | Compact timer, New Session and Auto-Solve controls |
 
 #### Model Selection
 
 Live transcription uses two separate models:
 - **Speech-to-text:** Deepgram `nova-3` (`TRANSCRIPTION_MODEL` in `supabase/functions/_shared/models.ts`, returned by the `deepgram-key` function). Not user-selectable. Raw audio goes only to Deepgram, never to an LLM.
-- **Answering the transcript:** `sendTranscriptToAI()` in `src/App.tsx` sends `aiConfig.selected_model` (or `default_pro_model` if empty) via `query_ai_via_proxy_conversation`. The user's model selection is respected — any Pro model (GPT-5.2 Codex, Claude Sonnet 5, Gemini 3 Flash, Grok 4.3) works, since it only receives text.
+- **Answering:** `sendTranscriptToAI` uses `aiConfig.selected_model` or `default_pro_model` through the streaming or non-streaming conversation command. Captures can include an image; speech alone requires only text input.
 - `ai-proxy` applies the usual tier rules: free users → `FREE_MODEL`; unknown/empty Pro model → `DEFAULT_PRO_MODEL`.
 
 #### Prompts for Live Audio
@@ -1232,22 +1121,22 @@ Live Audio uses **whatever prompt is selected** — there is no automatic switch
 
 - Transcription always uses the `{INTERVIEW_LANGUAGE}` choice from Variables (default Auto-detect → `multi`).
 - The AI is only told the language when the selected prompt contains `{INTERVIEW_LANGUAGE}` (no hidden instructions). When it doesn't, a tip is shown under the live transcript while listening: "Tip: add {INTERVIEW_LANGUAGE} to this prompt so the AI answers in <language>." (`interviewLanguageTip` in `src/services/liveAudio.ts`, `promptMentionsInterviewLanguage` in `src/services/prompts.ts`, shown by `ListeningStrip`; set when listening starts, cleared when it stops).
-- Selecting Audio only warms audio capture (`warm_audio_capture`) for Pro users; switching away cools it down.
+- Selecting Audio does not start listening. See flow D.
 - `selectedTemplateRef` mirrors `selectedTemplate` every render so the once-registered `hotkey-audio-toggle` listener reads the current prompt.
 
 ### Stealth Mode & Anti-Detection Architecture
 
-The app includes an advanced **Stealth Mode & Anti-Detection System** that provides three distinct protection layers:
+#### Test Stealth Mode (Settings → App)
 
-1. **Blur Prevention (Always Active):** Prevents browser tabs from losing active window focus, stopping `window.blur` from firing on online assessment platforms.
-2. **Hotkey Hiding (Stealth Mode Only):** Drops/swallows shortcut chords at the OS kernel level so Chrome's DOM and assessment event listeners (`keydown`) never see the keys.
-3. **Screen Capture & System Protection (Stealth Mode Only):** Makes the window invisible to screen-sharing and recording software (Zoom, Teams, Meet, Discord, OBS, OS screenshots) and hides the app from the Dock (macOS) and Taskbar (Windows).
+- `AppSettingsTab` opens `StealthPreview` as a dialog for **Free and Pro** users. There is no main-header Stealth icon. The local Test switch starts from the effective setting and compares On/Off without changing permissions, saved preferences or the actual window protection. Only Free users see Upgrade to Pro.
+- Opening starts a real display preview automatically. `capture_preview_frame` returns the frame, display bounds, app rectangle and overlay type. Frames stay on-device and are not saved. The next frame is scheduled 200 ms after the previous one completes. Hiding the document drops the frame and pauses updates; closing with × or Escape cleans up. Capture errors offer Retry.
+- `preview_pointer` updates the scaled pointer independently via `requestAnimationFrame`; it is hidden outside the display. A labeled mask or example window illustrates differences when direct comparison is unavailable. The preview is not a guarantee of what every sharing app captures.
+- The dialog explains supported screen-sharing exclusions, hidden hotkeys, Dock/Taskbar visibility (macOS restart required) and focus protection. See `StealthPreview.test.tsx` and `AppSettingsTab.test.tsx`.
 
 #### Pro Subscription Gating & Defaults
 
 - **Pro Users:** Stealth Mode is unlocked and **defaulted to ON** (`true`).
-- **Free Users:** Stealth Mode is disabled and locked (`Disabled (Pro Only)`). The toggle is rendered with a high-contrast disabled track and a card directing the user to upgrade to Pro. An automated `useEffect` enforces that if a non-Pro user logs in, Stealth Mode is disengaged in both local storage and the backend.
-- **Blur Prevention:** Remains **always active** for both Free and Pro users — the window will never steal OS focus regardless of subscription tier or stealth toggle state.
+- **Free users:** the real setting is locked off via `stealthSyncAction`; the preview remains available. Focus protection for hotkey-driven shows depends on actual Stealth Mode, not the preview.
 
 #### Configuration & Persistence
 
@@ -1597,13 +1486,9 @@ Implementation in `src/App.tsx`:
 
 ### Free User Audio Restriction
 
-Free users cannot use audio recording (it's a Pro feature). The "Verbal Interview (Audio)" prompt is visually disabled for free users:
-
-- `PromptListView.tsx` receives `isPro` prop from `App.tsx`
-- When `!isPro`: prompt item gets `.disabled` class (dimmed, no pointer events) and a purple "PRO" badge
-- Audio recording in `toggleAudioRecording()` checks `subscriptionRef.current` for active/cancelling status
+Free users can choose prompts, including Verbal Interview, but cannot start system audio transcription. Listen and the Audio shortcut check Pro eligibility; `deepgram-key` also enforces the subscription.
 - **On select** (dropdown `onSelect`): free users immediately get `AUDIO_PRO_MESSAGE` ("⚠️ Audio input requires Pro subscription.", which `messageActions` maps to an **Upgrade to Pro** button) instead of "Selected: …"
-- `audioLockedForFree` disables the Listen button (tooltip explains why) and hides its hotkey badge
+- `SourceBar` disables Audio controls for free users.
 - The Audio item in the Input Source dropdown and the Live audio row in the ⓘ panel show a `PRO` badge for free users
 - **Important**: Uses `useRef` (`subscriptionRef`) instead of direct state to avoid stale closures in the global hotkey listener. A `useEffect` keeps `subscriptionRef.current` in sync with the `subscription` state.
 
@@ -1926,22 +1811,11 @@ The builder prompt describes the app's prompt-related features. When any of thes
 
 #### Unified Progress Stepper
 
-During the solve flow, a 2-step progress stepper replaces separate status messages:
+`SolveProgress` renders while loading, except during idle/error or once answer text starts streaming. Listening does not suppress capture feedback.
 
-| Flow Type | Step 1 | Step 2 |
-|-----------|--------|--------|
-| Text | 📝 Extract | 🤖 Asking AI |
-| Screenshot | 📸 Screenshot | 🤖 Asking AI |
-| Audio | 🎧 Listen | 🤖 Asking AI |
-
-Implementation in `src/App.tsx`:
-- `solvePhase` state: `'idle' | 'extract' | 'screenshot' | 'capture' | 'audio' | 'asking' | 'error'`
-- `solveFlowType` state: `'text' | 'screenshot' | 'audio' | null`
-- Stepper renders only when `solvePhase !== 'idle' && solvePhase !== 'error' && isLoading && !isRecordingAudio`
-- Steps light up as `active` (pulsing animation) or `completed` (green)
-- **No "Done" step** — stepper disappears immediately when AI responds (`solvePhase → 'idle'`)
-- **Model + Prompt info**: When `solvePhase === 'asking'`, a subtitle line appears below the stepper showing the AI model name and selected prompt (e.g., "🧠 Claude Sonnet 5 · 📋 Algorithm - Optimal"). Fades in with animation.
-- Styled via `.solve-stepper`, `.stepper-track`, `.stepper-step`, `.stepper-connector`, `.stepper-info` in `App.css`
+- **Speech only** (manual or Auto-Solve): compact `🤖 Thinking…` status, no model or prompt subtitle. The icon pulses unless reduced motion is preferred.
+- **Captures:** `Extracting Chrome`, `Screenshot` or `Selected Text` → `Asking AI`, including when bundled with speech. Standalone text uses `Extract`. The asking step shows the model and prompt. The queue starts progress for the active turn and scrolls to the newest answer.
+- `solveFlowType` distinguishes `audio`, `chrome`, `screenshot`, `selection`, `text` and `null`. `answerStarted` hides feedback on the first streamed text; non-streaming feedback ends when the request finishes.
 
 #### Mermaid Diagram Rendering (System Design)
 
@@ -1980,12 +1854,12 @@ When the AI returns Mermaid diagram syntax in the SOLUTION block (System Design 
 
 The "Solve" button dynamically shows the current capture mode:
 
-- **Audio source selected**: `🎧 Listen` (or `⏹️ Stop & Solve` while listening — seconds and hotkey are shown in the status bar, not the button). Tooltips, stepper and Hotkeys tab keep the long names "Start Listening / Stop & Solve".
+- **Audio source selected**: Listen/Stop replaces Refresh; the separate Solve button shows the configured Audio shortcut and requires a draft.
 - **Display source selected**: `📸 Solve` (always screenshot)
 - **Chrome tab selected**: `📝 Solve` (text mode) or `📸 Solve` (screenshot mode, based on `useScreenshot` setting)
 - Shows the current hotkey as compact key boxes (`<HotkeyKeys size="compact">`).
 
-**Constant width:** all three labels are rendered stacked in one grid cell (`.solve-button-labels` / `.solve-button-label`, non-current ones `visibility: hidden`), so the button is always as wide as its widest label and never resizes when switching sources or starting/stopping. Size: `padding 6px 12px`, `13px` text.
+`SourceBar` renders the current `.solve-button-label`; the Audio connection phase controls the separate `.listen-button`.
 
 #### Usage Badge (Header)
 
@@ -2030,7 +1904,7 @@ HTML entities (e.g., `&#39;`) in source titles are decoded using `DOMParser`:
 
 #### Refresh Button (Input Source)
 
-The refresh button for input sources includes visual feedback:
+The refresh button for non-Audio sources includes visual feedback:
 - **Hover**: Blue border, light blue background, slight lift (`translateY(-2px)`)
 - **Active/Click**: Press-down effect
 - **Refreshing**: Spinning animation (`.refreshing` class with `@keyframes spin`)
@@ -2082,7 +1956,7 @@ INPUT SOURCE
 ```
 
 - Header: icon, capture toggle (Chrome tabs only), ⓘ; right side: merged usage chip, setup badge (when needed), icon-only Chrome status, settings.
-- Controls card (`.top-bar`): one row — dropdown (flex), refresh, Solve (standard size).
+- Controls card (`.top-bar`): dropdown, Refresh (Listen/Stop for Audio) and Solve.
 
 #### Selected-text capture (`Cmd+4` / `Alt+4`)
 
