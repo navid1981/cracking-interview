@@ -59,6 +59,39 @@ it('does not start on mount, sends at 3+2 seconds, and never resets from Utteran
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 
+it('the shortcut starts when idle, never stops, and sends immediately during countdown', async () => {
+  await act(async () => session.shortcut());
+  emit('live_transcript_connected');
+  act(() => session.shortcut());
+  expect(opts.submit).not.toHaveBeenCalled();
+  say('question');
+  await advance(4000);
+  expect(session.countdown).toBe(1);
+  act(() => session.shortcut());
+  expect(session.countdown).toBeNull();
+  expect(opts.submit).toHaveBeenCalledWith({ transcript: 'question' });
+  await advance(5000);
+  expect(opts.submit).toHaveBeenCalledTimes(1);
+  expect(session.phase).toBe('listening');
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it.each(['solve', 'shortcut'] as const)('keeps stopped speech for %s without reconnecting', async action => {
+  await connect();
+  say('first');
+  say('last', false);
+  await advance(3000);
+  await act(async () => { await session.stop(); });
+  await advance(6000);
+  expect(session.draft.final).toBe('first last');
+  expect(opts.submit).not.toHaveBeenCalled();
+  act(() => session[action]());
+  expect(opts.submit).toHaveBeenCalledWith({ transcript: 'first last' });
+  expect(session.phase).toBe('offline');
+  expect(session.draft.final).toBe('');
+  expect(opts.credentials).toHaveBeenCalledTimes(1);
+});
+
 it('bundles pending speech with the capture and does not resend late final results', async () => {
   await connect();
   say('explain this', false);

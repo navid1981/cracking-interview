@@ -367,20 +367,24 @@ button.chrome-status:hover:not(:disabled) {
   cursor: not-allowed;
 }
 
-/* All labels share one grid cell, so the button keeps the widest label's size */
-.solve-button-labels {
-  display: inline-grid;
+.listen-button {
+  flex: 0 0 80px;
+  border: 1px solid var(--primary-blue);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary-blue);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
+.listen-button.is-active { background: #c93440; border-color: #c93440; color: white; }
+.listen-button:hover:not(:disabled) { box-shadow: 0 2px 8px var(--shadow-blue); }
+.listen-button:disabled { opacity: .55; cursor: not-allowed; }
 
 .solve-button-label {
-  grid-area: 1 / 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.solve-button-label.is-hidden {
-  visibility: hidden;
 }
 
 /* Hotkey hint inside the Solve button */
@@ -1390,14 +1394,13 @@ button.chrome-status:hover:not(:disabled) {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.audio-session-row label, .audio-captures > span {
+.audio-session-row label {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 .audio-session-row label { cursor: pointer; }
 .audio-session-row input { accent-color: var(--primary-blue); }
-.audio-captures { color: var(--text-secondary); font-size: 12px; }
 .live-transcript {
   background: var(--transcript-bg);
   border: 1px solid var(--border);

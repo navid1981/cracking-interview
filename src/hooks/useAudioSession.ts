@@ -27,6 +27,7 @@ export function useAudioSession(options: Options) {
   const latest = useRef(options);
   latest.current = options;
   const active = useRef<ReturnType<typeof newSession> | null>(null);
+  const stoppedDraft = useRef('');
   const closing = useRef(Promise.resolve());
   const [phase, setPhase] = useState<Phase>('offline');
   const [auto, setAuto] = useState(() => localStorage.getItem(AUTO) !== 'false');
@@ -48,20 +49,31 @@ export function useAudioSession(options: Options) {
     if (session) session.pendingAt = 0;
     setCountdown(null);
     setDraft({ final: '', interim: '' });
-    return session?.speech.take() ?? '';
+    const text = session?.speech.take() ?? stoppedDraft.current;
+    stoppedDraft.current = '';
+    return text;
   }
 
   function restore(text: string) {
     const session = active.current;
-    if (!session || !text) return;
+    if (!text) return;
+    if (!session) {
+      stoppedDraft.current = [text, stoppedDraft.current].filter(Boolean).join(' ');
+      setDraft({ final: stoppedDraft.current, interim: '' });
+      return;
+    }
     session.speech.final = [text, session.speech.final].filter(Boolean).join(' ');
     setDraft({ final: session.speech.final, interim: session.speech.interim });
   }
 
-  function solve(capture?: AudioTurn['capture']) {
+  function solve(capture?: AudioTurn['capture'], kind?: AudioTurn['kind']) {
     const transcript = clearDraft();
-    if (transcript || capture) latest.current.submit({ transcript, capture });
-    else latest.current.message('Waiting for speech. Nothing to solve yet.');
+    if (transcript || capture) latest.current.submit({ transcript, capture, kind });
+  }
+
+  function shortcut() {
+    if (active.current || stoppedDraft.current) solve();
+    else start();
   }
 
   function pauseClock(s: ReturnType<typeof newSession>) {
@@ -78,7 +90,9 @@ export function useAudioSession(options: Options) {
     pauseClock(s);
     setPhase('offline');
     setIdleWarning(null);
-    clearDraft();
+    setCountdown(null);
+    stoppedDraft.current = s.speech.take();
+    setDraft({ final: stoppedDraft.current, interim: '' });
     if (reason) latest.current.message(reason);
     const seconds = Math.min(s.max, Math.ceil(s.spent / 1000));
     const usage = seconds > 0 ? latest.current.recordUsage(seconds) : Promise.resolve();
@@ -165,6 +179,8 @@ export function useAudioSession(options: Options) {
   function start() {
     if (active.current) return;
     const session = newSession();
+    session.speech.final = stoppedDraft.current;
+    stoppedDraft.current = '';
     active.current = session;
     setPhase('connecting');
     latest.current.message('');
@@ -214,5 +230,5 @@ export function useAudioSession(options: Options) {
   }, []);
 
   return { phase, auto, setAutoSolve, countdown, remaining, idleWarning, draft,
-    start, stop, solve, clearDraft, restore, active: () => !!active.current };
+    start, stop, solve, shortcut, clearDraft, restore, active: () => !!active.current };
 }

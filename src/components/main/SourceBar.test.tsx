@@ -31,12 +31,14 @@ const base: Props = {
   solveActionLabel: 'Solve from text',
   useScreenshot: false,
   hotkeys: null,
-  isRecordingAudio: false,
+  onListen: noop,
+  audioPhase: 'offline',
+  hasDraft: false,
   isMacPlatform: true,
 };
 const render = (p: Partial<Props> = {}) => renderToStaticMarkup(<SourceBar {...base} {...p} />);
 const visibleLabel = (html: string) =>
-  [...html.matchAll(/<span class="solve-button-label ([^"]*)"[^>]*>([^<]*)/g)].filter(m => !m[1].includes('is-hidden')).map(m => m[2]);
+  [...html.matchAll(/<span class="solve-button-label">([^<]*)/g)].map(m => m[1]);
 
 describe('SourceBar', () => {
   it('selected_source_passed_to_dropdown', () => {
@@ -47,9 +49,18 @@ describe('SourceBar', () => {
     expect(visibleLabel(render())).toEqual(['📝 Solve']);
     expect(visibleLabel(render({ useScreenshot: true }))).toEqual(['📸 Solve']);
     expect(visibleLabel(render({ selectedTab: display }))).toEqual(['📸 Solve']);
-    expect(visibleLabel(render({ selectedTab: audio }))).toEqual(['Reconnect']);
-    expect(visibleLabel(render({ selectedTab: audio, audioPhase: 'connecting' }))).toEqual(['Connecting…']);
-    expect(visibleLabel(render({ selectedTab: audio, isRecordingAudio: true }))).toEqual(['🎧 Solve']);
+    expect(visibleLabel(render({ selectedTab: audio }))).toEqual(['Solve']);
+  });
+
+  it('replaces refresh with Listen or Stop and enables Solve only for pending speech', () => {
+    const idle = render({ selectedTab: audio });
+    expect(idle).toContain('🎙 Listen');
+    expect(idle).not.toContain('Refresh Input Sources');
+    expect(idle).toContain('disabled="" class="solve-button"');
+    for (const audioPhase of ['listening', 'connecting', 'reconnecting'] as const) {
+      expect(render({ selectedTab: audio, audioPhase })).toContain('■ Stop');
+    }
+    expect(render({ selectedTab: audio, hasDraft: true })).not.toContain('disabled="" class="solve-button"');
   });
 
   it('solve_title_with_hotkey', () => {

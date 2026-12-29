@@ -26,7 +26,7 @@ const ai = (c: string) => ({ role: 'assistant', content: c });
 describe('ListeningStrip', () => {
   type P = ComponentProps<typeof ListeningStrip>;
   const base: P = {
-    isRecordingAudio: false, isLiveTranscribing: false, audioSeconds: 0,
+    audioSelected: false, isLiveTranscribing: false, audioSeconds: 0,
     liveTranscriptInterim: '', liveTranscriptFinal: '', silenceCountdown: null,
     conversationHistory: [], onClearConversation: noop,
   };
@@ -36,15 +36,19 @@ describe('ListeningStrip', () => {
     expect(r()).toBe('');
   });
   it('live_shows_the_language_tip', () => {
-    const html = r({ isRecordingAudio: true, isLiveTranscribing: true, languageTip: 'Tip: add {INTERVIEW_LANGUAGE}' });
+    const html = r({ audioSelected: true, isLiveTranscribing: true, languageTip: 'Tip: add {INTERVIEW_LANGUAGE}' });
     expect(html).toContain('Tip: add {INTERVIEW_LANGUAGE}');
-    expect(r({ isRecordingAudio: true, isLiveTranscribing: true, languageTip: null })).not.toContain('Tip:');
+    expect(r({ audioSelected: true, isLiveTranscribing: true, languageTip: null })).not.toContain('Tip:');
   });
-  it('recording_without_transcription_shows_seconds', () => {
-    expect(r({ isRecordingAudio: true, audioSeconds: 7 })).toContain('🎧 Listening to system audio… <strong>7s</strong>');
+  it('shows session allowance and Auto-Solve before listening, and keeps stopped drafts visible', () => {
+    const idle = r({ audioSelected: true, audioSeconds: 5400 });
+    expect(idle).toContain('01:30:00 session remaining');
+    expect(idle).toContain('Auto-Solve');
+    expect(idle).not.toContain('data-stub="live"');
+    expect(r({ audioSelected: true, liveTranscriptFinal: 'draft' })).toContain('draft');
   });
   it('live_shows_transcript', () => {
-    const html = r({ isRecordingAudio: true, isLiveTranscribing: true, liveTranscriptFinal: 'hello', liveTranscriptInterim: 'wor', silenceCountdown: 2 });
+    const html = r({ audioSelected: true, isLiveTranscribing: true, liveTranscriptFinal: 'hello', liveTranscriptInterim: 'wor', silenceCountdown: 2 });
     expect(html).toContain('<div data-stub="live">hello|wor|2</div>');
     expect(html).not.toContain('Listening to system audio');
   });
@@ -77,16 +81,16 @@ describe('SolveProgress', () => {
     pro_models: [{ id: 'p1', name: 'Pro One', provider: 'O' }],
   } as ModelConfig;
   const base: P = {
-    solvePhase: 'extract', isLoading: true, isRecordingAudio: false, solveFlowType: 'text',
+    solvePhase: 'extract', isLoading: true, answerStarted: false, solveFlowType: 'text',
     modelConfig: models, isPaidUser: true, usingByoKey: false, selectedModel: 'p1', selectedTemplate: 'exam_quiz',
   };
   const r = (p: Partial<P> = {}) => renderToStaticMarkup(<SolveProgress {...base} {...p} />);
 
-  it('hidden_when_idle_error_not_loading_or_recording', () => {
+  it('hidden_when_idle_error_not_loading_or_streaming_text', () => {
     expect(r({ solvePhase: 'idle' })).toBe('');
     expect(r({ solvePhase: 'error' })).toBe('');
     expect(r({ isLoading: false })).toBe('');
-    expect(r({ isRecordingAudio: true })).toBe('');
+    expect(r({ answerStarted: true })).toBe('');
   });
   it('text_flow_steps', () => {
     const html = r();
@@ -107,7 +111,9 @@ describe('SolveProgress', () => {
     expect(r({ solvePhase: 'asking', isPaidUser: false, usingByoKey: true })).toContain('🧠 BYO M');
   });
   it('audio_flow_steps', () => {
-    expect(r({ solveFlowType: 'audio', solvePhase: 'asking' })).toContain('Listen');
+    expect(r({ solveFlowType: 'audio', solvePhase: 'asking' })).toContain('Transcript');
+    expect(r({ solveFlowType: 'selection', solvePhase: 'asking' })).toContain('Selected Text');
+    expect(r({ solveFlowType: 'chrome', solvePhase: 'asking' })).toContain('Extracting Chrome');
   });
 });
 

@@ -33,7 +33,7 @@ const MODES = [
     name: 'Live audio',
     hotkey: 'audio',
     worksWith: 'System audio from calls (Zoom, Teams, Meet)',
-    desc: 'Selecting Audio starts transcription. Press Solve to send now or let Auto-Solve wait for five seconds of silence. Switch sources to disconnect. Capture shortcuts include pending speech.',
+    desc: 'In Audio mode, choose Listen to start. Stop keeps unsent speech. Solve sends immediately; Auto-Solve waits for five seconds of silence. The audio shortcut sends pending speech or starts listening when idle. Capture shortcuts include pending speech.',
     proOnly: true,
   },
   {

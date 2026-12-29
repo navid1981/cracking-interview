@@ -2,7 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { ChatMessage } from './conversationHistory';
 
 export type Attachment = { text: string; image?: string };
-export type AudioTurn = { transcript: string; capture?: Promise<Attachment> };
+export type AudioSourceKind = 'audio' | 'chrome' | 'screenshot' | 'selection';
+export type AudioTurn = { transcript: string; capture?: Promise<Attachment>; kind?: AudioSourceKind };
 
 export async function captureAudioContext(mode: 'text' | 'screenshot'): Promise<Attachment> {
   if (mode === 'screenshot') {
@@ -42,12 +43,14 @@ export class TurnQueue {
   }
 
   push(turn: AudioTurn, send: (text: string, image?: string) => Promise<void>,
-       fail: (error: unknown, transcript: string) => void) {
+       fail: (error: unknown, transcript: string) => void, onStart?: () => void) {
     const generation = this.generation;
     const ready = Promise.resolve(turn.capture).then(
       attachment => ({ attachment }), error => ({ error }),
     );
     this.tail = this.tail.then(async () => {
+      if (generation !== this.generation) return;
+      onStart?.();
       const result = await ready;
       if (generation !== this.generation) return;
       if ('error' in result) return fail(result.error, turn.transcript);

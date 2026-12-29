@@ -1,13 +1,14 @@
 import { getTemplateLabel } from '../../services/prompts';
 import type { ModelConfig } from '../../services/modelConfig';
+import type { AudioSourceKind } from '../../services/audioTurns';
 
 export type SolvePhase = 'idle' | 'extract' | 'screenshot' | 'capture' | 'audio' | 'asking' | 'error';
-export type SolveFlowType = 'text' | 'screenshot' | 'audio' | null;
+export type SolveFlowType = 'text' | AudioSourceKind | null;
 
 interface Props {
   solvePhase: SolvePhase;
   isLoading: boolean;
-  isRecordingAudio: boolean;
+  answerStarted: boolean;
   solveFlowType: SolveFlowType;
   modelConfig: ModelConfig | null;
   isPaidUser: boolean;
@@ -19,10 +20,10 @@ interface Props {
 
 /** Progress stepper during a solve (2 steps; disappears when the AI responds). */
 export default function SolveProgress({
-  solvePhase, isLoading, isRecordingAudio, solveFlowType, modelConfig, isPaidUser, usingByoKey,
+  solvePhase, isLoading, answerStarted, solveFlowType, modelConfig, isPaidUser, usingByoKey,
   selectedModel, selectedTemplate,
 }: Props) {
-  if (!(solvePhase !== 'idle' && solvePhase !== 'error' && isLoading && !isRecordingAudio)) return null;
+  if (!isLoading || answerStarted || solvePhase === 'idle' || solvePhase === 'error') return null;
   return (
     <div className="solve-stepper">
       {(() => {
@@ -30,7 +31,7 @@ export default function SolveProgress({
         let steps: Step[];
         if (solveFlowType === 'audio') {
           steps = [
-            { label: 'Listen', icon: '🎧', key: 'audio' },
+            { label: 'Transcript', icon: '🎧', key: 'audio' },
             { label: 'Asking AI', icon: '🤖', key: 'asking' },
           ];
         } else if (solveFlowType === 'screenshot') {
@@ -40,7 +41,8 @@ export default function SolveProgress({
           ];
         } else {
           steps = [
-            { label: 'Extract', icon: '📝', key: 'extract' },
+            { label: solveFlowType === 'selection' ? 'Selected Text' : solveFlowType === 'chrome' ? 'Extracting Chrome' : 'Extract',
+              icon: solveFlowType === 'selection' ? '✂️' : '📝', key: 'extract' },
             { label: 'Asking AI', icon: '🤖', key: 'asking' },
           ];
         }

@@ -1,16 +1,14 @@
 import LiveTranscript from '../LiveTranscript';
-import HotkeyKeys from '../HotkeyKeys';
-import type { HotkeysConfig } from '../../services/hotkeys';
 
 interface Props {
-  isRecordingAudio: boolean;
+  audioSelected: boolean;
+  sessionLimit?: number;
+  connectionStatus?: string;
   isLiveTranscribing: boolean;
   audioSeconds: number;
   idleWarning?: number | null;
   autoSolve?: boolean;
   onAutoSolve?: (enabled: boolean) => void;
-  hotkeys?: HotkeysConfig | null;
-  isMac?: boolean;
   liveTranscriptInterim: string;
   liveTranscriptFinal: string;
   silenceCountdown: number | null;
@@ -22,25 +20,21 @@ interface Props {
 
 /** Listening status, live transcript and the conversation controls above the main content. */
 export default function ListeningStrip({
-  isRecordingAudio, isLiveTranscribing, audioSeconds, liveTranscriptInterim, liveTranscriptFinal,
+  audioSelected, sessionLimit, connectionStatus, isLiveTranscribing, audioSeconds, liveTranscriptInterim, liveTranscriptFinal,
   silenceCountdown, conversationHistory, onClearConversation, languageTip,
-  idleWarning, autoSolve, onAutoSolve, hotkeys, isMac,
+  idleWarning, autoSolve, onAutoSolve,
 }: Props) {
-  const remaining = [Math.floor(audioSeconds / 3600), Math.floor(audioSeconds / 60) % 60, audioSeconds % 60]
-    .map(n => String(n).padStart(2, '0')).join(':');
+  const remaining = Number.isFinite(audioSeconds)
+    ? [Math.floor(audioSeconds / 3600), Math.floor(audioSeconds / 60) % 60, audioSeconds % 60]
+      .map(n => String(n).padStart(2, '0')).join(':') : '--:--:--';
   return (
     <>
-    {isRecordingAudio && !isLiveTranscribing && (
-      <div className="message-box" style={{ margin: '0 20px 12px 20px' }}>
-        🎧 Listening to system audio… <strong>{audioSeconds}s</strong>
-      </div>
-    )}
-
-    {isLiveTranscribing && (
+    {audioSelected && (
       <div style={{ margin: '0 20px 12px 20px' }}>
         <div className="audio-session-row">
-          <span style={{ color: audioSeconds <= 300 ? 'var(--ph-orange)' : undefined }}>
-            {audioSeconds <= 300 && '⚠ '}{remaining} remaining
+          <span style={{ color: audioSeconds <= 300 ? 'var(--ph-orange)' : undefined }}
+            title={sessionLimit ? `Up to ${Math.ceil(sessionLimit / 60)} minutes per session, subject to your remaining monthly audio allowance.` : undefined}>
+            {audioSeconds <= 300 && '⚠ '}{remaining} session remaining
           </span>
           <label>Auto-Solve
             <input type="checkbox" role="switch" checked={autoSolve ?? true}
@@ -50,19 +44,14 @@ export default function ListeningStrip({
         {idleWarning != null && <div role="status" style={{ color: 'var(--ph-orange)' }}>
           No speech detected. Disconnecting in {idleWarning}s.
         </div>}
-        {hotkeys && <div className="audio-session-row audio-captures">
-          {([[hotkeys.text, 'Chrome'], [hotkeys.screenshot, 'Display'], [hotkeys.capture_selection, 'Selection']] as const)
-            .map(([key, label]) => key && <span key={label}>
-              <HotkeyKeys hotkey={key} isMac={!!isMac} size="compact" /> {label}
-            </span>)}
-        </div>}
-        <LiveTranscript
+        {connectionStatus && <div role="status">{connectionStatus}</div>}
+        {(isLiveTranscribing || liveTranscriptFinal || liveTranscriptInterim) && <LiveTranscript
           interimText={liveTranscriptInterim}
           finalText={liveTranscriptFinal}
           isTranscribing={isLiveTranscribing}
           silenceCountdown={silenceCountdown}
-        />
-        {languageTip && <div className="listening-tip">{languageTip}</div>}
+        />}
+        {isLiveTranscribing && languageTip && <div className="listening-tip">{languageTip}</div>}
       </div>
     )}
 

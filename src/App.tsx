@@ -26,7 +26,7 @@ import AppHeader from './components/main/AppHeader';
 import SourceBar from './components/main/SourceBar';
 import ListeningStrip from './components/main/ListeningStrip';
 import AnnouncementCard, { type Announcement } from './components/main/AnnouncementCard';
-import SolveProgress from './components/main/SolveProgress';
+import SolveProgress, { type SolveFlowType } from './components/main/SolveProgress';
 import StatusMessage from './components/main/StatusMessage';
 import ResponseArea from './components/main/ResponseArea';
 import SettingsModal, { type SettingsTab } from './components/main/SettingsModal';
@@ -108,7 +108,7 @@ function App() {
   const [message, setMessage] = useState('');
   // Solve progress stepper: tracks which phase we're in
   const [solvePhase, setSolvePhase] = useState<'idle' | 'extract' | 'screenshot' | 'capture' | 'audio' | 'asking' | 'error'>('idle');
-  const [solveFlowType, setSolveFlowType] = useState<'text' | 'screenshot' | 'audio' | null>(null);
+  const [solveFlowType, setSolveFlowType] = useState<SolveFlowType>(null);
   
   const [selectedTemplate, setSelectedTemplate] = useState<string>(() => {
     // A saved id of a removed template (code_review) becomes the default; store the fixed value.
@@ -647,21 +647,34 @@ function App() {
       }
     },
     submit: turn => {
+      const kind = turn.kind ?? 'audio';
       void turnQueue.current.push(turn, sendTranscriptToAI, (error, text) => {
+        setIsLoading(false);
+        setSolvePhase('error');
         audio.restore(text);
         setMessage(`❌ ${String(error)}`);
+      }, () => {
+        setIsLoading(true);
+        setSolveFlowType(kind);
+        setSolvePhase(kind === 'screenshot' ? 'screenshot' : kind === 'audio' ? 'audio' : 'extract');
+        if (contentScrollRef.current) contentScrollRef.current.scrollTop = 0;
       });
     },
   });
   const isRecordingAudio = audio.phase === 'listening';
   const audioSelected = !!selectedTab && isAudio(selectedTab);
-  const audioAction = () => {
+  const toggleListening = () => {
+    if (audio.active()) { void audio.stop(); return; }
     if (!isProStatus(subscriptionRef.current)) { setMessage(AUDIO_PRO_MESSAGE); return; }
-    if (audio.active()) audio.solve();
-    else audio.start();
+    announcementDismissedRef.current = true;
+    setShowAnnouncement(false);
+    audio.start();
   };
   useEffect(() => {
-    if (!audioSelected || !isPro) void audio.stop();
+    if (!audioSelected || !isPro) {
+      void audio.stop();
+      audio.clearDraft();
+    }
   }, [audioSelected, isPro]);
 
   /** Messages for a Live Audio send: first turn from the selected prompt; follow-ups reuse the history. */
@@ -702,7 +715,6 @@ function App() {
     setStreamingQuestion(transcript);
     setStreamingFailed(false);
     setIsStreamingAnswer(streaming);
-    setSolveFlowType('audio');
     setSolvePhase('asking');
     setMessage('🤖 Sending to AI…');
 
@@ -804,9 +816,8 @@ function App() {
     setStreamingAnswer('');
     setStreamingQuestion('');
     setIsStreamingAnswer(false);
-    if (!activeId) return;
     currentStreamIdRef.current = null;
-    void cancelConversationStream(activeId);
+    if (activeId) void cancelConversationStream(activeId);
     setIsLoading(false);
     setSolvePhase('idle');
   };
@@ -892,13 +903,11 @@ function App() {
         unsubs.push(uShot);
 
         const uAudio = await listen('hotkey-audio-toggle', async () => {
+          if (!selectedTabRef.current || !isAudio(selectedTabRef.current)) return;
+          if (!isProStatus(subscriptionRef.current)) { setMessage(AUDIO_PRO_MESSAGE); return; }
           announcementDismissedRef.current = true;
           setShowAnnouncement(false);
-          const source = (allSourcesRef.current || []).find(isAudio);
-          const chosen: InputSource = source ?? { id: 'audio', name: 'Audio (System)', source_type: 'audio' };
-          selectedTabRef.current = chosen;
-          setSelectedTab(chosen);
-          audioAction();
+          audio.shortcut();
         });
         if (cancelled) { uAudio(); return; }
         unsubs.push(uAudio);
@@ -1571,9 +1580,9 @@ function App() {
     setShowAnnouncement(false);
     
     if (selectedTabRef.current && isAudio(selectedTabRef.current)) {
-      if (mode === 'auto') audioAction();
-      else if (isProStatus(subscriptionRef.current)) audio.solve(captureAudioContext(mode));
-      else setMessage(AUDIO_PRO_MESSAGE);
+      if (!isProStatus(subscriptionRef.current)) setMessage(AUDIO_PRO_MESSAGE);
+      else if (mode === 'auto') audio.solve();
+      else audio.solve(captureAudioContext(mode), mode === 'text' ? 'chrome' : 'screenshot');
       return;
     }
     let sourceToUse = selectedTab ?? pickDefaultSource(allSources);
@@ -1893,7 +1902,7 @@ function App() {
     }
 
     if (selectedTabRef.current && isAudio(selectedTabRef.current) && isPro) {
-      audio.solve(Promise.resolve({ text: `[Selected text]\n${trimmed}` }));
+      audio.solve(Promise.resolve({ text: `[Selected text]\n${trimmed}` }), 'selection');
       return;
     }
     const models = await ensureModelConfig();
@@ -2079,7 +2088,9 @@ function App() {
   const solveHotkey = formatHotkey(solveHotkeyRaw, isMacPlatform);
   const withHotkey = (label: string, hotkey?: string) =>
     hotkey ? `${label} · solve now with ${formatHotkey(hotkey, runtimePlatform === 'macos')}` : label;
-  const solveActionLabel = solveKind === 'audio' ? (isRecordingAudio ? 'Solve pending speech' : 'Connect to system audio') : solveKind === 'screenshot' ? 'Solve from screenshot' : 'Solve from text';
+  const solveActionLabel = solveKind === 'audio' ? 'Solve pending speech' : solveKind === 'screenshot' ? 'Solve from screenshot' : 'Solve from text';
+  const availableSession = Math.min(modelConfig?.audio_session_max_seconds ?? Infinity,
+    usageStats ? Math.max(0, usageStats.audio_seconds_limit - usageStats.audio_seconds_used) : Infinity);
   const messageActions = getMessageActions(message, { isPro: isPaidUser, isMac: runtimePlatform === 'macos', cdpReady });
 
   const handleSelectSource = (source: InputSource) => {
@@ -2095,7 +2106,6 @@ function App() {
     // Free users can inspect the source without opening a Deepgram connection.
     setMessage(nowAudio && !isPaidUser ? AUDIO_PRO_MESSAGE : `Selected: ${title}`);
 
-    if (nowAudio && isPaidUser) audio.start();
     if (wasAudio && !nowAudio) {
       void audio.stop();
       abandonLiveStream();
@@ -2150,6 +2160,8 @@ function App() {
         onRefresh={fetchTabs}
         isRefreshing={isRefreshing}
         onSolve={() => solveWithAI('auto')}
+        onListen={toggleListening}
+        hasDraft={!!(audio.draft.final.trim() || audio.draft.interim.trim())}
         audioPhase={audio.phase}
         isLoading={isLoading}
         audioLockedForFree={audioLockedForFree}
@@ -2158,19 +2170,18 @@ function App() {
         solveActionLabel={solveActionLabel}
         useScreenshot={useScreenshot}
         hotkeys={hotkeys}
-        isRecordingAudio={isRecordingAudio}
         isMacPlatform={isMacPlatform}
       />
 
       <ListeningStrip
-        isRecordingAudio={isRecordingAudio}
+        audioSelected={audioSelected && isPaidUser}
+        connectionStatus={audio.phase === 'connecting' ? 'Connecting…' : audio.phase === 'reconnecting' ? 'Reconnecting…' : undefined}
         isLiveTranscribing={isRecordingAudio}
-        audioSeconds={audio.remaining}
+        audioSeconds={isRecordingAudio || (audio.phase === 'reconnecting' && audio.remaining > 0) ? audio.remaining : availableSession}
+        sessionLimit={modelConfig?.audio_session_max_seconds}
         idleWarning={audio.idleWarning}
         autoSolve={audio.auto}
         onAutoSolve={audio.setAutoSolve}
-        hotkeys={hotkeys}
-        isMac={isMacPlatform}
         liveTranscriptInterim={audio.draft.interim}
         liveTranscriptFinal={audio.draft.final}
         silenceCountdown={audio.countdown}
@@ -2200,7 +2211,7 @@ function App() {
           <SolveProgress
             solvePhase={solvePhase}
             isLoading={isLoading}
-            isRecordingAudio={isRecordingAudio && isStreamingAnswer}
+            answerStarted={isStreamingAnswer && !!streamingAnswer}
             solveFlowType={solveFlowType}
             modelConfig={modelConfig}
             isPaidUser={isPaidUser}
