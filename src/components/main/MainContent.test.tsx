@@ -52,10 +52,14 @@ describe('ListeningStrip', () => {
     expect(html).toContain('<div data-stub="live">hello|wor|2</div>');
     expect(html).not.toContain('Listening to system audio');
   });
-  it('conversation_controls_plural', () => {
-    expect(r({ conversationHistory: [{ role: 'system', content: 's' }, user('q'), ai('a')] })).toContain('1 exchange in this session');
-    expect(r({ conversationHistory: [user('q'), ai('a'), user('q2')] })).toContain('2 exchanges in this session');
-    expect(r({ conversationHistory: [user('q')] })).toContain('New Session');
+  it('shows exchange counts only in the New Session tooltip beside Auto-Solve', () => {
+    expect(r({ audioSelected: true })).not.toContain('New Session');
+    const html = r({ audioSelected: true, conversationHistory: [user('q'), ai('a')] });
+    expect(html).toContain('title="1 exchange in this session.');
+    expect(html).toMatch(/New Session<\/button><label>Auto-Solve/);
+    expect(html).not.toContain('>1 exchange');
+    expect(r({ audioSelected: true, conversationHistory: [user('q'), ai('a'), user('q2'), ai('a2')] }))
+      .toContain('title="2 exchanges in this session.');
   });
 });
 
@@ -162,7 +166,7 @@ describe('ResponseArea', () => {
     });
     expect(html).not.toContain('SYS');
     expect(html.indexOf('a2')).toBeLessThan(html.indexOf('a1'));
-    expect(html).toContain('Latest');
+    expect(html).toContain('🤖 AI<span class="conversation-latest-badge">Latest</span>');
     expect(html).toContain('spoken1');
     expect(html).not.toContain('q2');
     expect(html.indexOf('a1')).toBeLessThan(html.indexOf('spoken1'));

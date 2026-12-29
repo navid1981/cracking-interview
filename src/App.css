@@ -1399,13 +1399,17 @@ button.chrome-status:hover:not(:disabled) {
 
 /* ========== LIVE TRANSCRIPT ========== */
 
+.top-bar:has(+ .listening-strip) { margin-bottom: 8px; }
+.listening-strip { margin: 0 20px; }
+.listening-strip + .content { padding-top: 8px; }
+.audio-session-row:not(:last-child) { margin-bottom: 8px; }
+
 .audio-session-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 8px;
   color: var(--text-primary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -1423,6 +1427,8 @@ button.chrome-status:hover:not(:disabled) {
   align-items: center;
   margin-left: auto;
 }
+
+.auto-solve-controls .new-session-btn { margin-right: 12px; }
 
 .auto-solve-help { position: relative; }
 
@@ -1551,7 +1557,7 @@ button.chrome-status:hover:not(:disabled) {
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: #64b5f6;
-  margin-bottom: 6px;
+  margin-left: 6px;
   padding: 2px 8px;
   background: rgba(100, 181, 246, 0.1);
   border-radius: 4px;
@@ -1564,6 +1570,8 @@ button.chrome-status:hover:not(:disabled) {
 }
 
 .conversation-msg-label {
+  display: flex;
+  align-items: center;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -1607,14 +1615,6 @@ button.chrome-status:hover:not(:disabled) {
   background: var(--surface-alt);
   border-color: var(--border);
   color: var(--text-primary);
-}
-
-/* ========== CONVERSATION CONTROLS ========== */
-
-.conversation-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* ========== APP SETTINGS TAB ========== */

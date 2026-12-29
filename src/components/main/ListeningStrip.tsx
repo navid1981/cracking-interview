@@ -66,19 +66,25 @@ export default function ListeningStrip({
   silenceCountdown, conversationHistory, onClearConversation, languageTip,
   idleWarning, autoSolve, onAutoSolve, solveHotkey,
 }: Props) {
+  if (!audioSelected) return null;
+  const exchanges = conversationHistory.filter(message => message.role === 'user').length;
   const remaining = Number.isFinite(audioSeconds)
     ? [Math.floor(audioSeconds / 3600), Math.floor(audioSeconds / 60) % 60, audioSeconds % 60]
       .map(n => String(n).padStart(2, '0')).join(':') : '--:--:--';
   return (
-    <>
-    {audioSelected && (
-      <div style={{ margin: '0 20px 12px 20px' }}>
+      <div className="listening-strip">
         <div className="audio-session-row">
           <span style={{ color: audioSeconds <= 300 ? 'var(--ph-orange)' : undefined }}
             title={sessionLimit ? `Up to ${Math.ceil(sessionLimit / 60)} minutes per session, subject to your remaining monthly audio allowance.` : undefined}>
             {audioSeconds <= 300 && '⚠ '}{remaining} session remaining
           </span>
           <div className="auto-solve-controls">
+            {exchanges > 0 && (
+              <button type="button" className="new-session-btn" onClick={onClearConversation}
+                title={`${exchanges} exchange${exchanges === 1 ? '' : 's'} in this session. Clear conversation and start fresh.`}>
+                New Session
+              </button>
+            )}
             <label>Auto-Solve
               <input type="checkbox" role="switch" checked={autoSolve ?? true}
                 onChange={e => onAutoSolve?.(e.target.checked)} />
@@ -98,22 +104,5 @@ export default function ListeningStrip({
         />}
         {isLiveTranscribing && languageTip && <div className="listening-tip">{languageTip}</div>}
       </div>
-    )}
-
-    {conversationHistory.length > 0 && (
-      <div className="conversation-controls" style={{ margin: '0 20px 8px 20px', display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <span style={{ fontSize: '12px', color: '#888' }}>
-          {Math.floor(conversationHistory.filter(m => m.role === 'user').length)} exchange{conversationHistory.filter(m => m.role === 'user').length !== 1 ? 's' : ''} in this session
-        </span>
-        <button
-          onClick={onClearConversation}
-          className="new-session-btn"
-          title="Clear conversation and start fresh"
-        >
-          New Session
-        </button>
-      </div>
-    )}
-    </>
   );
 }

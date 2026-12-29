@@ -36,12 +36,15 @@ export default function ResponseArea({
 
   // User messages contain the full model prompt, not necessarily spoken words.
   const answers = conversationHistory.filter(msg => msg.role === 'assistant').reverse();
-  const exchange = (answer: string, speech?: string, streaming = false) => (
+  const exchange = (answer: string, speech?: string, state?: 'streaming' | 'latest') => (
     <>
       {answer && (
         <div className="conversation-msg conversation-msg-assistant">
-          <div className="conversation-msg-label">🤖 AI</div>
-          <AIResponseDisplay response={answer} language={codeLanguage} streaming={streaming} />
+          <div className="conversation-msg-label">
+            🤖 AI
+            {state && <span className="conversation-latest-badge">Latest</span>}
+          </div>
+          <AIResponseDisplay response={answer} language={codeLanguage} streaming={state === 'streaming'} />
         </div>
       )}
       {speech && (
@@ -57,8 +60,7 @@ export default function ResponseArea({
     <div className="conversation-view">
       {inProgress && (
         <div key="in-progress" className="conversation-pair conversation-pair-streaming">
-          <div className="conversation-latest-badge">Latest</div>
-          {exchange(streamingAnswer, streamingQuestion, true)}
+          {exchange(streamingAnswer, streamingQuestion, 'streaming')}
         </div>
       )}
       {failed && (
@@ -69,8 +71,8 @@ export default function ResponseArea({
       )}
       {answers.map((answer, pairIdx) => (
         <div key={answers.length - 1 - pairIdx} className="conversation-pair">
-          {pairIdx === 0 && !inProgress && <div className="conversation-latest-badge">Latest</div>}
-          {exchange(answer.content, displayTranscripts[answers.length - 1 - pairIdx])}
+          {exchange(answer.content, displayTranscripts[answers.length - 1 - pairIdx],
+            pairIdx === 0 && !(inProgress && streamingAnswer) ? 'latest' : undefined)}
         </div>
       ))}
     </div>
