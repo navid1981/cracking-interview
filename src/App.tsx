@@ -648,7 +648,8 @@ function App() {
     },
     submit: turn => {
       const kind = turn.kind ?? 'audio';
-      void turnQueue.current.push(turn, sendTranscriptToAI, (error, text) => {
+      const send = (prompt: string, image?: string) => sendTranscriptToAI(prompt, turn.transcript, image);
+      void turnQueue.current.push(turn, send, (error, text) => {
         setIsLoading(false);
         setSolvePhase('error');
         audio.restore(text);
@@ -703,7 +704,7 @@ function App() {
   };
 
   /** One queued audio turn, with or without streaming. */
-  const sendTranscriptToAI = async (transcript: string, image?: string) => {
+  const sendTranscriptToAI = async (prompt: string, transcript: string, image?: string) => {
     const streaming = streamingEnabled();
     const requestId = newRequestId();
     currentStreamIdRef.current = requestId;
@@ -735,7 +736,7 @@ function App() {
       }
       // Refs, not state: this can run from the once-registered audio hotkey listener (stale closure).
       const model = aiConfigRef.current.selected_model || modelConfigRef.current?.default_pro_model || '';
-      const messages = buildLiveAudioMessages(transcript);
+      const messages = buildLiveAudioMessages(prompt);
 
       const { text: finalText, usage } = await requestLiveAnswer({
         streaming,

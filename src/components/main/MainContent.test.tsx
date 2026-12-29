@@ -158,7 +158,29 @@ describe('ResponseArea', () => {
     expect(html.indexOf('a2')).toBeLessThan(html.indexOf('a1'));
     expect(html).toContain('Latest');
     expect(html).toContain('spoken1');
-    expect(html).toContain('q2'); // no transcript for the 2nd turn -> raw content
+    expect(html).not.toContain('q2');
+    expect(html.indexOf('a1')).toBeLessThan(html.indexOf('spoken1'));
+  });
+  it('shows only speech for mixed turns and no interviewer for capture-only turns', () => {
+    const html = r({
+      selectedTab: audio,
+      conversationHistory: [user('spoken\n\n[Chrome content]\npage'), ai('first answer'),
+        user('[Display screenshot]'), ai('second answer')],
+      displayTranscripts: ['spoken', ''],
+    });
+    expect(html).not.toMatch(/Chrome content|Display screenshot|page/);
+    expect(html.match(/Interviewer/g)).toHaveLength(1);
+    expect(html).toContain('spoken');
+    expect(html.indexOf('second answer')).toBeLessThan(html.indexOf('first answer'));
+    expect(html.indexOf('first answer')).toBeLessThan(html.indexOf('spoken'));
+  });
+  it('streams a capture-only answer without an interviewer card', () => {
+    const html = r({
+      selectedTab: audio, conversationHistory: [user('capture'), ai('previous')],
+      displayTranscripts: [''], isStreamingAnswer: true, streamingAnswer: 'partial',
+    });
+    expect(html).toContain('partial|java|streaming');
+    expect(html).not.toContain('Interviewer');
   });
   it('conversation_view_needs_audio_and_more_than_one_message', () => {
     expect(r({ conversationHistory: [user('q'), ai('a')] })).toBe('<div data-stub="answer">ANSWER|java</div>');
@@ -174,6 +196,7 @@ describe('ResponseArea', () => {
       isStreamingAnswer: true,
     });
     // The in-progress exchange is the top entry, above the completed pair.
+    expect(html.indexOf('partial ans')).toBeLessThan(html.indexOf('pending question'));
     expect(html.indexOf('pending question')).toBeLessThan(html.indexOf('spoken1'));
     expect(html.indexOf('partial ans')).toBeLessThan(html.indexOf('a1'));
     expect(html).toContain('<div data-stub="answer">partial ans|java|streaming</div>');

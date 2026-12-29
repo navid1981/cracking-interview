@@ -21,10 +21,10 @@ export default function ResponseArea({
   conversationHistory, selectedTab, displayTranscripts, codeLanguage, aiResponse,
   streamingQuestion = '', streamingAnswer = '', isStreamingAnswer = false, streamingFailed = false,
 }: Props) {
-  // In progress only while streaming AND the question is set: App clears the question in the same
-  // update that adds the final answer to the history, so the finished answer is never shown twice.
-  const inProgress = isStreamingAnswer && streamingQuestion !== '';
-  const failed = !inProgress && streamingFailed && streamingQuestion !== '';
+  // A capture-only turn has no speech. Both fields clear when the answer enters history.
+  const hasExchange = Boolean(streamingQuestion || streamingAnswer);
+  const inProgress = isStreamingAnswer && hasExchange;
+  const failed = !inProgress && streamingFailed && hasExchange;
 
   if (!(conversationHistory.length > 1 && selectedTab && isAudio(selectedTab))) {
     // Single-answer view (also the first answer of a Live Audio session while it streams;
@@ -34,66 +34,43 @@ export default function ResponseArea({
       : <AIResponseDisplay response={aiResponse} language={codeLanguage} />;
   }
 
-  const visible = conversationHistory.filter(msg => msg.role !== 'system');
-  // Group into Q&A pairs (user + assistant), reverse so newest is on top
-  // pairIndex maps to displayTranscripts index (0-based)
-  const pairs: Array<{ messages: typeof visible; transcriptIdx: number }> = [];
-  let userCount = 0;
-  for (let i = 0; i < visible.length; i += 2) {
-    pairs.push({ messages: visible.slice(i, i + 2), transcriptIdx: userCount });
-    userCount++;
-  }
-  pairs.reverse();
+  // User messages contain the full model prompt, not necessarily spoken words.
+  const answers = conversationHistory.filter(msg => msg.role === 'assistant').reverse();
+  const exchange = (answer: string, speech?: string, streaming = false) => (
+    <>
+      {answer && (
+        <div className="conversation-msg conversation-msg-assistant">
+          <div className="conversation-msg-label">🤖 AI</div>
+          <AIResponseDisplay response={answer} language={codeLanguage} streaming={streaming} />
+        </div>
+      )}
+      {speech && (
+        <div className="conversation-msg conversation-msg-user">
+          <div className="conversation-msg-label">🎤 Interviewer</div>
+          <div className="conversation-msg-text">{speech}</div>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="conversation-view">
       {inProgress && (
         <div key="in-progress" className="conversation-pair conversation-pair-streaming">
           <div className="conversation-latest-badge">Latest</div>
-          <div className="conversation-msg conversation-msg-user">
-            <div className="conversation-msg-label">🎤 Interviewer</div>
-            <div className="conversation-msg-text">{streamingQuestion}</div>
-          </div>
-          {streamingAnswer && (
-            <div className="conversation-msg conversation-msg-assistant">
-              <div className="conversation-msg-label">🤖 AI</div>
-              <AIResponseDisplay response={streamingAnswer} language={codeLanguage} streaming />
-            </div>
-          )}
+          {exchange(streamingAnswer, streamingQuestion, true)}
         </div>
       )}
       {failed && (
         <div key="failed" className="conversation-pair conversation-pair-failed">
           <div className="conversation-failed-note">Answer failed</div>
-          <div className="conversation-msg conversation-msg-user">
-            <div className="conversation-msg-label">🎤 Interviewer</div>
-            <div className="conversation-msg-text">{streamingQuestion}</div>
-          </div>
-          {streamingAnswer && (
-            <div className="conversation-msg conversation-msg-assistant">
-              <div className="conversation-msg-label">🤖 AI</div>
-              <AIResponseDisplay response={streamingAnswer} language={codeLanguage} />
-            </div>
-          )}
+          {exchange(streamingAnswer, streamingQuestion)}
         </div>
       )}
-      {pairs.map((pair, pairIdx) => (
-        <div key={pairs.length - 1 - pairIdx} className="conversation-pair">
+      {answers.map((answer, pairIdx) => (
+        <div key={answers.length - 1 - pairIdx} className="conversation-pair">
           {pairIdx === 0 && !inProgress && <div className="conversation-latest-badge">Latest</div>}
-          {pair.messages.map((msg, msgIdx) => (
-            <div key={msgIdx} className={`conversation-msg conversation-msg-${msg.role}`}>
-              <div className="conversation-msg-label">
-                {msg.role === 'user' ? '🎤 Interviewer' : '🤖 AI'}
-              </div>
-              {msg.role === 'assistant' ? (
-                <AIResponseDisplay response={msg.content} language={codeLanguage} />
-              ) : (
-                <div className="conversation-msg-text">
-                  {displayTranscripts[pair.transcriptIdx] || msg.content}
-                </div>
-              )}
-            </div>
-          ))}
+          {exchange(answer.content, displayTranscripts[answers.length - 1 - pairIdx])}
         </div>
       ))}
     </div>
