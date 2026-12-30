@@ -1,3 +1,4 @@
+import Icon from './Icon';
 // Custom Dropdown with Thumbnails - Supports Chrome tabs and Displays
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 import './TabDropdown.css';
@@ -61,8 +62,8 @@ function ChromeIcon() {
 
 /** Dropdown sections, in display order. */
 const SOURCE_GROUPS: ReadonlyArray<{ key: 'displays' | 'audio' | 'chrome'; icon: ReactNode; label: string }> = [
-  { key: 'displays', icon: '🖥', label: 'Displays' },
-  { key: 'audio', icon: '🎧', label: 'Audio' },
+  { key: 'displays', icon: <Icon name="display" />, label: 'Displays' },
+  { key: 'audio', icon: <Icon name="headphones" />, label: 'Audio' },
   { key: 'chrome', icon: <ChromeIcon />, label: 'Active Chrome Tab' },
 ];
 
@@ -139,7 +140,7 @@ export default function TabDropdown({ sources, selectedSource, onSelect, disable
                 <img src={selectedSource.thumbnail} alt="" className="trigger-thumbnail" />
               )}
               {!selectedSource.thumbnail && isAudio(selectedSource) && (
-                <span className="trigger-audio-icon">🎧</span>
+                <span className="trigger-audio-icon"><Icon name="headphones" /></span>
               )}
               <span className="trigger-text">{getSourceTitle(selectedSource)}</span>
             </>
@@ -198,7 +199,7 @@ export default function TabDropdown({ sources, selectedSource, onSelect, disable
                           <img src={source.thumbnail} alt="" className="item-thumbnail" />
                         )}
                         {!source.thumbnail && isAudio(source) && (
-                          <span className="item-audio-icon" aria-hidden="true">🎧</span>
+                          <span className="item-audio-icon" aria-hidden="true"><Icon name="headphones" /></span>
                         )}
                         <div className="item-content">
                           <div className="item-title">
@@ -208,7 +209,7 @@ export default function TabDropdown({ sources, selectedSource, onSelect, disable
                           <div className="item-url">{getSourceSubtitle(source)}</div>
                         </div>
                         {selectedSource?.id === source.id && (
-                          <span className="checkmark">✓</span>
+                          <span className="checkmark"><Icon name="check" /></span>
                         )}
                       </div>
                     ))

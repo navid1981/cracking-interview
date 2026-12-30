@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import { MESSAGE_ACTION_LABELS, type MessageActionKind } from '../../services/messageActions';
 import type { SolvePhase } from './SolveProgress';
 
@@ -13,9 +14,11 @@ interface Props {
 export default function StatusMessage({ message, isRecordingAudio, solvePhase, messageActions, onMessageAction }: Props) {
   if (!message || (solvePhase !== 'idle' && solvePhase !== 'error')) return null;
   if (isRecordingAudio && message.startsWith('Selected:')) return null;
+  const prefix = message.match(/^(❌|⚠️?|✅|🤖)\s*/u);
+  const icon = prefix?.[1] === '✅' ? 'check' : prefix?.[1] === '🤖' ? 'bot' : 'alert';
   return (
     <div className="message-box">
-      {message}
+      {prefix ? <><Icon name={icon} /> {message.slice(prefix[0].length)}</> : message}
       {messageActions.length > 0 && (
         <div className="message-actions">
           {messageActions.map(kind => (

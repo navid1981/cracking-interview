@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import { useEffect, useId, useRef, useState } from 'react';
 import LiveTranscript from '../LiveTranscript';
 
@@ -47,7 +48,7 @@ function AutoSolveHelp({ shortcut }: { shortcut?: string }) {
     <div className="auto-solve-help" ref={anchor}>
       <button type="button" className="mode-help-btn" aria-label="How Auto-Solve works"
         aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(value => !value)}>
-        ⓘ
+        <Icon name="info" />
       </button>
       {open && (
         <div className="auto-solve-popover" id={id} role="note">
@@ -76,7 +77,7 @@ export default function ListeningStrip({
         <div className="audio-session-row">
           <span style={{ color: audioSeconds <= 300 ? 'var(--ph-orange)' : undefined }}
             title={sessionLimit ? `Up to ${Math.ceil(sessionLimit / 60)} minutes per session, subject to your remaining monthly audio allowance.` : undefined}>
-            {audioSeconds <= 300 && '⚠ '}{remaining} session remaining
+            {audioSeconds <= 300 && <Icon name="alert" />}{remaining} session remaining
           </span>
           <div className="auto-solve-controls">
             {exchanges > 0 && (
@@ -86,8 +87,11 @@ export default function ListeningStrip({
               </button>
             )}
             <label>Auto-Solve
-              <input type="checkbox" role="switch" checked={autoSolve ?? true}
-                onChange={e => onAutoSolve?.(e.target.checked)} />
+              <span className="toggle-switch">
+                <input type="checkbox" role="switch" checked={autoSolve ?? true}
+                  onChange={e => onAutoSolve?.(e.target.checked)} />
+                <span className="toggle-switch-slider" />
+              </span>
             </label>
             <AutoSolveHelp shortcut={solveHotkey} />
           </div>

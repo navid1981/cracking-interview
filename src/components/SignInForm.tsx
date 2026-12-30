@@ -1,3 +1,4 @@
+import Icon from './Icon';
 /**
  * SignInForm - Email/password sign in component
  */
@@ -101,7 +102,7 @@ export default function SignInForm({ onSuccess, onSwitchToSignUp, onForgotPasswo
             tabIndex={-1}
             title={showPassword ? 'Hide password' : 'Show password'}
           >
-            {showPassword ? '🙈' : '👁️'}
+            <Icon name={showPassword ? "eyeOff" : "eye"} size={18} />
           </button>
         </div>
       </div>

@@ -6,19 +6,36 @@
 
 .list-header {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
 }
 
-/* Uses global `.action-btn.primary` from App.css; keep a tiny local tweak for this view */
-.prompt-new-btn {
+.list-header .prompt-new-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
   flex: 1;
-  padding: 8px 16px;
+  padding: 8px 10px;
   font-size: 13px;
-  border-radius: 8px;
-  text-align: center;
+  white-space: nowrap;
+}
+
+.list-header .prompt-new-btn.secondary {
+  border-color: var(--border);
+  color: var(--text-secondary);
+  background: var(--surface);
+}
+
+.list-header .prompt-new-btn.secondary:hover {
+  color: var(--primary-blue);
+  background: var(--stepper-active-bg);
+  border-color: var(--primary-blue);
+}
+
+@media (max-width: 455px) {
+  .list-header .prompt-new-btn.primary { flex-basis: 100%; }
 }
 
 .language-selector {
@@ -41,24 +58,27 @@
 .prompt-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 10px 10px 10px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-primary);
-  border-radius: 8px;
-  transition: all 0.2s;
+  border-radius: var(--control-radius);
+  transition: background 0.15s, border-color 0.15s;
 }
 
-.prompt-item:hover {
+.prompt-item:hover { background: var(--surface-alt); }
+
+.prompt-item.is-active {
   border-color: var(--primary-blue);
-  box-shadow: 0 2px 8px rgba(51, 128, 230, 0.15);
+  background: var(--stepper-active-bg);
 }
 
 .prompt-radio {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
   cursor: pointer;
 }
 
@@ -68,12 +88,16 @@
 
 .prompt-info {
   flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .prompt-name {
+  overflow-wrap: anywhere;
   font-size: 14px;
   font-weight: 500;
 }
@@ -81,62 +105,83 @@
 .active-badge {
   font-size: 11px;
   padding: 2px 8px;
-  background: var(--accent-green);
-  color: white;
+  background: color-mix(in srgb, var(--primary-blue) 12%, transparent);
+  color: var(--primary-blue);
   border-radius: 12px;
   font-weight: 600;
 }
 
 .prompt-actions {
-  display: grid;
-  grid-template-columns: repeat(3, 92px);
-  gap: 8px;
-  flex-shrink: 0;
+  position: relative;
 }
 
 /* Prompt-row actions: match app button language (clean border, subtle hover), but compact */
 .prompt-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  flex-shrink: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-secondary);
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  min-width: 92px;
-  text-align: center;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
 }
 
-.prompt-action-btn:hover:not(:disabled) {
+.prompt-more {
+  width: 32px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.prompt-action-btn:hover, .prompt-more[aria-expanded="true"] {
   border-color: var(--primary-blue);
   color: var(--primary-blue);
   background: var(--stepper-active-bg);
-  transform: translateY(-1px);
 }
 
-.prompt-action-btn:active:not(:disabled) {
-  transform: translateY(0);
+.prompt-options {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 2;
+  width: max-content;
+  min-width: 150px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  box-shadow: 0 6px 18px var(--shadow);
 }
 
-.prompt-action-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.prompt-options.above {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
-.prompt-action-btn.danger {
-  border-color: #ef9a9a;
-  color: #c62828;
-  background: rgba(198, 40, 40, 0.06);
+.prompt-options button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
 }
 
-.prompt-action-btn.danger:hover:not(:disabled) {
-  background: #c62828;
-  border-color: #c62828;
-  color: white;
-}
+.prompt-options button:hover { background: var(--surface-alt); }
+.prompt-options .danger { color: var(--ph-red); }
 
 .action-icon-btn {
   background: var(--surface);
@@ -253,7 +298,7 @@
 }
 
 .dialog-btn.confirm {
-  background: var(--primary-blue);
+  background: var(--action);
   color: white;
 }
 
@@ -261,26 +306,15 @@
   opacity: 0.9;
 }
 
-/* Dark mode: brighter red so the Delete button stays readable */
-[data-theme="dark"] .prompt-action-btn.danger {
-  border-color: rgba(248, 113, 113, 0.5);
-  color: #f87171;
-  background: rgba(248, 113, 113, 0.08);
-}
-
-[data-theme="dark"] .prompt-action-btn.danger:hover:not(:disabled) {
-  background: #c62828;
-  border-color: #c62828;
-  color: white;
-}
-
 .placeholder-summary {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-secondary);
-  padding: 0 2px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+  border-radius: var(--control-radius);
 }
 .placeholder-summary-row {
   display: flex;

@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import AIResponseDisplay from '../AIResponseDisplay';
 import { isAudio, type InputSource } from '../../services/inputSources';
 
@@ -41,7 +42,7 @@ export default function ResponseArea({
       {answer && (
         <div className="conversation-msg conversation-msg-assistant">
           <div className="conversation-msg-label">
-            🤖 AI
+            <Icon name="bot" /> AI
             {state && <span className="conversation-latest-badge">Latest</span>}
           </div>
           <AIResponseDisplay response={answer} language={codeLanguage} streaming={state === 'streaming'} />
@@ -49,7 +50,7 @@ export default function ResponseArea({
       )}
       {speech && (
         <div className="conversation-msg conversation-msg-user">
-          <div className="conversation-msg-label">🎤 Interviewer</div>
+          <div className="conversation-msg-label"><Icon name="mic" /> Interviewer</div>
           <div className="conversation-msg-text">{speech}</div>
         </div>
       )}

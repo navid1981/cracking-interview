@@ -13,7 +13,7 @@
   justify-content: space-between;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface);
   cursor: pointer;
   font-size: 14px;
@@ -87,7 +87,7 @@
   right: 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   box-shadow: 0 4px 12px var(--shadow);
   max-height: 400px;
   overflow-y: auto;
@@ -269,7 +269,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #fff;
-  background: linear-gradient(135deg, var(--primary-blue), var(--accent-green));
+  background: var(--action);
   border-radius: 4px;
   vertical-align: 1px;
 }

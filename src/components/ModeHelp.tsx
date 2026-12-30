@@ -1,3 +1,4 @@
+import Icon from './Icon';
 // ⓘ button beside the Content / Screenshot toggle. Opens a panel comparing the three ways to solve.
 import { useEffect, useState } from 'react';
 import HotkeyKeys from './HotkeyKeys';
@@ -15,21 +16,21 @@ interface Props {
 
 const MODES = [
   {
-    icon: '📝',
+    icon: 'file',
     name: 'Content',
     hotkey: 'text',
     worksWith: 'Chrome tabs only',
     desc: 'Reads the whole page, including text, frames and images (diagrams, charts), even past what fits on screen. Exact text, fast, low cost.',
   },
   {
-    icon: '📸',
+    icon: 'camera',
     name: 'Screenshot',
     hotkey: 'screenshot',
     worksWith: "Any display or Chrome tab, including apps Chrome can't open",
     desc: "Captures exactly what's visible on a display or Chrome tab, from any app. Only the visible area is read.",
   },
   {
-    icon: '🎧',
+    icon: 'headphones',
     name: 'Live audio',
     hotkey: 'audio',
     worksWith: 'System audio from calls (Zoom, Teams, Meet)',
@@ -37,7 +38,7 @@ const MODES = [
     proOnly: true,
   },
   {
-    icon: '✂️',
+    icon: 'selection',
     name: 'Selected text',
     hotkey: 'selection',
     worksWith: 'Any app where you can highlight text, even if it hides its window from screen capture',
@@ -65,7 +66,7 @@ export default function ModeHelp({ isMac, textHotkey, screenshotHotkey, selectio
         aria-label="Ways to solve"
         title="Ways to solve"
       >
-        ⓘ
+        <Icon name="info" />
       </button>
       {open && (
         <div className="mode-help-backdrop" onClick={() => setOpen(false)}>
@@ -78,12 +79,12 @@ export default function ModeHelp({ isMac, textHotkey, screenshotHotkey, selectio
           >
             <div className="mode-help-header">
               <h4 id="mode-help-title">Ways to solve</h4>
-              <button type="button" className="mode-help-close" onClick={() => setOpen(false)} aria-label="Close">✕</button>
+              <button type="button" className="mode-help-close" onClick={() => setOpen(false)} aria-label="Close"><Icon name="close" /></button>
             </div>
             {MODES.map(m => (
               <div className="mode-help-row" key={m.name}>
                 <div className="mode-help-row-title">
-                  <span>{m.icon} {m.name}</span>
+                  <span><Icon name={m.icon} /> {m.name}</span>
                   <span className="mode-help-row-meta">
                     {hotkeyFor[m.hotkey] && <HotkeyKeys hotkey={hotkeyFor[m.hotkey]!} isMac={isMac} />}
                     {'proOnly' in m && !isPro && <span className="source-pro-badge">PRO</span>}

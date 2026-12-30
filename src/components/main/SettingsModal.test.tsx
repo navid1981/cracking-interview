@@ -9,10 +9,10 @@ describe('SettingsModal', () => {
     const html = renderToStaticMarkup(
       <SettingsModal tab="prompts" onTabChange={noop} onClose={noop}><p>TAB BODY</p></SettingsModal>,
     );
-    for (const label of ['👤 Account', '🤖 AI Models', '📝 Prompts', '⌨️ HotKeys', '🖥️ App']) expect(html).toContain(label);
-    expect(html).toContain('⚙️ Settings');
+    for (const label of ['</svg> Account', '</svg> AI Models', '</svg> Prompts', '</svg> HotKeys', '</svg> App']) expect(html).toContain(label);
+    expect(html).toContain('</svg> Settings');
     expect(html.match(/tab-btn active/g)).toHaveLength(1);
-    expect(html).toMatch(/tab-btn active">\s*📝 Prompts/);
+    expect(html).toMatch(/tab-btn active">\s*<svg[^>]*ui-icon-file.*?<\/svg> Prompts/);
     expect(html).toContain('<div class="modal-body"><p>TAB BODY</p></div>');
   });
 });

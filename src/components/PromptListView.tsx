@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import Icon from './Icon';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAllTemplates, CustomPromptsManager, PromptTemplate, newCustomPrompt, getDefaultSystemPromptForTemplate, getDefaultUserTemplate } from '../services/prompts';
 import { getVariables, getChosenValues, summarizeVariables, summarizeDocuments } from '../services/variables';
 import { checkNewPrompt, MAX_CUSTOM_PROMPTS } from '../services/newPromptRules';
@@ -36,7 +37,28 @@ export default function PromptListView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const variablesSummary = useMemo(() => summarizeVariables(getVariables(), getChosenValues()), [variablesVersion]);
   const documentsSummary = summarizeDocuments(documents);
-  const [templates, setTemplates] = useState(getAllTemplates());
+  const [templates, setTemplates] = useState(getAllTemplates);
+  const [menu, setMenu] = useState<{ id: string; above: boolean } | null>(null);
+  const openActions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const dismiss = (event: Event) => {
+      if (!openActions.current?.contains(event.target as Node)) setMenu(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      openActions.current?.querySelector('button')?.focus();
+      setMenu(null);
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [menu]);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
@@ -265,21 +287,21 @@ export default function PromptListView({
           className="action-btn primary prompt-new-btn"
           disabled={!canAddMore}
         >
-          New Prompt
+          <Icon name="plus" /> New Prompt
         </button>
         <button
           onClick={onOpenDocuments}
-          className="action-btn primary prompt-new-btn"
+          className="action-btn secondary prompt-new-btn"
           title="Upload documents and use them as placeholders, e.g. {MY_RESUME}"
         >
-          Upload Docs
+          <Icon name="upload" /> Upload Docs
         </button>
         <button
           onClick={onOpenVariables}
-          className="action-btn primary prompt-new-btn"
+          className="action-btn secondary prompt-new-btn"
           title="Create placeholders with dropdown values, e.g. {LANGUAGE}"
         >
-          Variables
+          <Icon name="variables" /> Variables
         </button>
       </div>
 
@@ -300,83 +322,56 @@ export default function PromptListView({
         </div>
       )}
 
-      <div className="prompts-list">
-        {templates.map(template => {
-          
+      <div className="prompts-list" role="group" aria-label="Prompts">
+        {templates.map(({ id, label, isCustom }) => {
+          const active = selectedTemplate === id;
+          const name = label.replace(/^📝\s*/, '');
+          const open = menu?.id === id;
           return (
-          <div key={template.id} className="prompt-item">
-            <input
-              type="radio"
-              name="active-prompt"
-              checked={selectedTemplate === template.id}
-              onChange={() => onSelectTemplate(template.id)}
-              className="prompt-radio"
-            />
-
-            <div className="prompt-info">
-              <span className="prompt-name">
-                {template.label}
-              </span>
-              {selectedTemplate === template.id && (
-                <span className="active-badge">Active</span>
-              )}
+            <div key={id} className={`prompt-item${active ? ' is-active' : ''}`}>
+              <label className="prompt-info">
+                <input type="radio" name="active-prompt" checked={active}
+                  onChange={() => onSelectTemplate(id)} className="prompt-radio" />
+                <span className="prompt-name">{name}</span>
+                {active && <span className="active-badge" aria-hidden="true">Active</span>}
+              </label>
+              <button type="button" className="prompt-action-btn" aria-label={`Edit ${name}`}
+                onClick={() => onEditPrompt(id)}>
+                <Icon name="edit" size={14} /> Edit
+              </button>
+              <div className="prompt-actions" ref={open ? openActions : null}>
+                <button type="button" className="prompt-action-btn prompt-more"
+                  aria-label={`More actions for ${name}`} aria-expanded={open}
+                  onClick={({ currentTarget }) => {
+                    if (open) return setMenu(null);
+                    const bounds = currentTarget.getBoundingClientRect();
+                    const bottom = currentTarget.closest('.modal-body')?.getBoundingClientRect().bottom ?? window.innerHeight;
+                    setMenu({ id, above: bottom - bounds.bottom < 96 });
+                  }}>
+                  <Icon name="more" size={18} />
+                </button>
+                {open && (
+                  <div className={`prompt-options${menu.above ? ' above' : ''}`} role="group"
+                    aria-label={`Actions for ${name}`}>
+                    <button type="button" onClick={() => {
+                      setMenu(null);
+                      if (isCustom) handleRename(id);
+                      else handleDuplicate(id);
+                    }}>
+                      <Icon name={isCustom ? 'edit' : 'copy'} /> {isCustom ? 'Rename' : 'Duplicate'}
+                    </button>
+                    <button type="button" className={isCustom ? 'danger' : undefined} onClick={() => {
+                      setMenu(null);
+                      if (isCustom) handleDelete(id);
+                      else handleRestore(id);
+                    }}>
+                      <Icon name={isCustom ? 'trash' : 'refresh'} /> {isCustom ? 'Delete' : 'Restore to default'}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-
-            <div className="prompt-actions">
-              {!template.isCustom ? (
-                <>
-                  <button
-                    onClick={() => handleDuplicate(template.id)}
-                    className="prompt-action-btn"
-                    title="Duplicate"
-                  >
-                    📋 Duplicate
-                  </button>
-
-                  <button
-                    onClick={() => onEditPrompt(template.id)}
-                    className="prompt-action-btn"
-                    title="Edit"
-                  >
-                    ✏️ Edit
-                  </button>
-
-                  <button
-                    onClick={() => handleRestore(template.id)}
-                    className="prompt-action-btn"
-                    title="Restore to default"
-                  >
-                    🔄 Restore
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    onClick={() => handleRename(template.id)}
-                    className="prompt-action-btn"
-                    title="Rename"
-                  >
-                    📝 Rename
-                  </button>
-                  <button
-                    onClick={() => onEditPrompt(template.id)}
-                    className="prompt-action-btn"
-                    title="Edit"
-                  >
-                    ✏️ Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(template.id)}
-                    className="prompt-action-btn danger"
-                    title="Delete"
-                  >
-                    🗑️ Delete
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        );
+          );
         })}
       </div>
 
@@ -516,7 +511,7 @@ export default function PromptListView({
       {showErrorDialog && (
         <div className="dialog-overlay" onClick={() => setShowErrorDialog(false)}>
           <div className="dialog-box" onClick={(e) => e.stopPropagation()}>
-            <h3>⚠️ Error</h3>
+            <h3><Icon name="alert" /> Error</h3>
             <p>{errorMessage}</p>
             <div className="dialog-actions">
               <button onClick={() => setShowErrorDialog(false)} className="dialog-btn confirm">

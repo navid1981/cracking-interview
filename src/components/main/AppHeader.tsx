@@ -1,10 +1,12 @@
-import type { KeyboardEvent } from 'react';
+import Icon from '../Icon';
+import type { KeyboardEvent, ReactNode } from 'react';
 import ModeHelp from '../ModeHelp';
 import { isChromeTab, type InputSource } from '../../services/inputSources';
 import type { HotkeysConfig } from '../../services/hotkeys';
 import type { UserSubscription, UsageStats } from '../../services/supabase';
 
 interface Props {
+  quickSelector?: ReactNode;
   selectedTab: InputSource | null;
   useScreenshot: boolean;
   onUseScreenshotChange: (screenshot: boolean) => void;
@@ -30,6 +32,7 @@ interface Props {
 }
 
 export default function AppHeader({
+  quickSelector,
   selectedTab, useScreenshot, onUseScreenshotChange, isLoading, withHotkey, hotkeys, isMacPlatform,
   isPaidUser, subscription, usageStats, proRequestLimitLabel, usingByoKey, freeCallsUsed, freeCallLimitLabel,
   onOpenSettings, setup, onShowSetup, cdpReady, chromeConnectionMode, isOpeningChrome, onOpenChrome,
@@ -58,10 +61,7 @@ export default function AppHeader({
                 disabled={isLoading}
                 title={withHotkey('Content Capture', hotkeys?.text)}
               >
-                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-                  <path d="M14 3v5h5M9 13h6M9 17h4" />
-                </svg>
+                <Icon name="file" size={17} />
               </button>
               <button
                 type="button"
@@ -73,10 +73,7 @@ export default function AppHeader({
                 disabled={isLoading}
                 title={withHotkey('Screenshot Capture', hotkeys?.screenshot)}
               >
-                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 8a2 2 0 0 1 2-2h1.5l1.5-2h6l1.5 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
-                  <circle cx="12" cy="12.5" r="3.5" />
-                </svg>
+                <Icon name="camera" size={17} />
               </button>
             </div>
           );
@@ -91,6 +88,7 @@ export default function AppHeader({
           isPro={isPaidUser}
         />
       </div>
+      {quickSelector}
       <div className="header-right">
         {/* Quota Display */}
         {subscription && (
@@ -117,11 +115,11 @@ export default function AppHeader({
             })}
           >
             {isPaidUser ? (
-              <>📊 {usageStats ? <>{usageStats.requests_used}/{usageStats.requests_limit} · 🎧 {(usageStats.audio_seconds_used / 3600).toFixed(1)}/{usageStats.audio_seconds_limit / 3600}h</> : '...'}</>
+              <><Icon name="usage" size={14} /> {usageStats ? <>{usageStats.requests_used}/{usageStats.requests_limit} · <Icon name="headphones" size={14} /> {(usageStats.audio_seconds_used / 3600).toFixed(1)}/{usageStats.audio_seconds_limit / 3600}h</> : '...'}</>
             ) : usingByoKey ? (
-              <>🔑 BYO Key</>
+              <><Icon name="key" size={14} /> BYO Key</>
             ) : (
-              <>🎁 {freeCallsUsed}/{freeCallLimitLabel} calls</>
+              <><Icon name="gift" size={14} /> {freeCallsUsed}/{freeCallLimitLabel} calls</>
             )}
           </span>
         )}
@@ -131,7 +129,7 @@ export default function AppHeader({
             onClick={onShowSetup}
             title="Some setup steps are missing. Click to see them."
           >
-            ⚠ Setup {setup.steps.filter(s => s.done).length}/{setup.steps.length}
+            <Icon name="alert" size={14} /> Setup {setup.steps.filter(s => s.done).length}/{setup.steps.length}
           </button>
         )}
         {/* Chrome status as an icon: green dot = connected, grey = click to open */}
@@ -175,9 +173,9 @@ export default function AppHeader({
         )}
         <button 
           onClick={onOpenSettings}
-          className="settings-btn"
+          className="settings-btn" aria-label="Settings" title="Settings"
         >
-          ⚙️
+          <Icon name="settings" size={20} />
         </button>
       </div>
     </header>

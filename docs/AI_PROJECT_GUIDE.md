@@ -48,7 +48,7 @@ The primary source code is:
   - `src/components/SetupChecklist.tsx` + `.css`: setup steps (main-screen card + compact Settings → App panel)
   - `src/components/settings/AppSettingsTab.tsx`: Settings → App (Transparency, Stealth Mode, Setup & Permissions incl. the Dark mode switch and the Live Audio streaming switch); Stealth boxes use `.stealth-box.is-active|is-inactive|is-locked` (theme-aware via `--tone` + `color-mix`)
   - `src/components/settings/HotkeysSettingsTab.tsx`: Settings → HotKeys, data-driven field list (`SECTIONS`)
-  - `src/components/settings/AccountSettingsTab.tsx`: Settings → Account (tier badge, usage bars, Upgrade / Manage Subscription, Sign Out); presentational, App passes values and callbacks (`handleManageSubscription` opens the billing portal)
+  - `src/components/settings/AccountSettingsTab.tsx`: Settings → Account (usage, upgrade, early renewal invoice review, billing portal and sign out)
   - `src/components/settings/ModelsSettingsTab.tsx`: Settings → AI Models (Pro model select, free/BYO model line, Bring Your Own API Key box, Free Tier Limitations / Pro Features); BYO draft/error/verifying state stays in App
   - `src/components/settings/PromptsSettingsTab.tsx`: Settings → Prompts; renders `PromptListView` (remount key `prompt-list-${promptSyncVersion}`) or `PromptEditor` (key = editing prompt id)
   - `src/components/settings/usageBar.ts`: `usageBarBackground(pct)` gradient (<50 green, <80 green→amber, else orange→red)
@@ -82,12 +82,9 @@ The primary source code is:
 - **Supabase Edge Functions**: `supabase/functions/`
   - `ai-proxy/index.ts`: OpenRouter proxy with quota enforcement (supports single prompt + multi-turn messages array)
   - `deepgram-key/index.ts`: Securely provides a temporary Deepgram key to authenticated Pro users, plus `remaining_seconds` and the transcription `model` (`TRANSCRIPTION_MODEL`)
-  - `create-checkout/index.ts`: Stripe checkout session creation (**production** — app calls this)
-  - `create-checkout-test/index.ts`: Stripe checkout (test mode, kept for development)
-  - `create-billing-portal/index.ts`: Stripe Customer Portal (**production** — app calls this)
-  - `create-billing-portal-test/index.ts`: Stripe Customer Portal (test mode, kept for development)
-  - `stripe-webhook/index.ts`: Stripe webhook handler (**production** — Stripe calls this)
-  - `stripe-webhook-test/index.ts`: Stripe webhook handler (test mode, kept for development)
+  - App v1: `create-checkout`, `create-billing-portal` and their `-test` variants remain unchanged.
+  - App v2: `create-checkout-v2`, `create-billing-portal-v2`, `renew-subscription-v2` and their `-v2-test` counterparts require signed-in users.
+  - `stripe-webhook` and `stripe-webhook-test`: one Stripe destination per mode for both desktop versions. See rollout below.
   - `notification/index.ts`: Announcement system (returns announcements based on user type + app version). Versions older than `LATEST_APP_VERSION` (numeric semver compare) get "Update Available"; Pro welcome lists `PRO_MODELS` names
   - `prompt-builder/index.ts`: "Create with AI" for custom prompts (actions `questions`, `generate`, `messages_only`; session-based charging; see "AI Prompt Builder")
   - `get-models/index.ts`: Returns LLM model configuration (pro models, free model, BYO model, default) from shared constants; `?v=2` gets the current shape, no version gets the frozen legacy shape for older releases
@@ -118,6 +115,13 @@ In this repo, most runtime wiring is via **imports**:
 Example: `TabDropdown.tsx` is imported by `src/App.tsx`, and `TabDropdown.css` is imported by `TabDropdown.tsx`, so both are in the runtime bundle.
 
 ## Frontend file map (what calls what)
+
+### Desktop controls (2.0.0)
+
+- `src/components/Icon.tsx` maps shared actions to `lucide-react` SVGs. The header, source controls, listening strip, solve progress, results, settings, sign-in, onboarding and prompt tools use these icons alongside labels or accessible button names. Keep icon-only actions named and test behavior rather than emoji characters.
+- `App.tsx` supplies `QuickSelector` to `AppHeader`. The trigger shows the active prompt. The panel contains only **Prompt** and **AI Model**. Opening it does not change the selection. Escape restores trigger focus; outside clicks and focus changes dismiss it. Both choices are locked during a solve.
+- Quick settings and full Settings share `selectPrompt` and `selectModel`. The prompt persists as `prompt_template` and refreshes the interview-language tip while recording. Model changes are restricted to configured Pro models. Free and BYO users see their fixed model. Changes apply to the next question; manage language placeholders under **Prompts → Variables**.
+- Regression tests: `src/components/main/QuickSelector.test.tsx`, `src/components/PromptListView.test.tsx`, and the component tests beside the header, source bar, model settings and account panel.
 
 Entry:
 
@@ -164,7 +168,7 @@ Component responsibilities:
   - Auto-fills email (always); the password is never stored
   - "Keep me signed in" checkbox (default on) — keeps the session in the app's data folder (see Auth Flow)
   - Show/hide password toggle (eye icon)
-  - "Forgot password" link
+  - "Forgot password" calls `resetPasswordForEmail` with `https://crackinginterview.org/reset-password`. Keep this URL in the Supabase redirect allowlist. The separate website repo serves `reset-password.html` and `reset-password.js` (commit `673f197`) to complete recovery in the browser. Test with a fresh link; never record the recovery URL or its tokens.
 - `src/components/SignUpForm.tsx`
   - Email/password sign up with confirmation
   - Show/hide password toggle (eye icon)
@@ -719,9 +723,9 @@ The app includes a full authentication and subscription system using Supabase an
 │  api_usage table (tracks each AI request)                                │
 │                                                                          │
 │  Edge Functions:                                                         │
-│    - create-checkout / create-checkout-test (Stripe checkout)            │
-│    - create-billing-portal / create-billing-portal-test (manage sub)     │
-│    - stripe-webhook / stripe-webhook-test (subscription lifecycle)       │
+│    - create-checkout-v2 / create-billing-portal-v2                       │
+│    - renew-subscription-v2 (early renewal)                               │
+│    - stripe-webhook / stripe-webhook-test (shared across app versions)   │
 │    - ai-proxy (OpenRouter proxy with quota enforcement)                  │
 │    - notification (announcement system based on user attributes)         │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -740,7 +744,7 @@ The app includes a full authentication and subscription system using Supabase an
 |------|------|----------|--------------|-------------------|
 | Free | $0 | `FREE_LIFETIME_CALL_LIMIT` lifetime calls (currently 4) | Chrome tabs, Displays, Selected text (`Cmd+4`) — no Audio | `FREE_TIER_ALLOWED_DOMAINS` (currently `['all']` = none) |
 | Free + BYO Key | $0 | Unlimited (own key) | Same as Free | Same as Free |
-| Pro | $10/month | `PRO_MONTHLY_REQUEST_LIMIT` requests/billing period (currently 150) | All sources incl. Audio | No restriction |
+| Pro | $15/month | `PRO_MONTHLY_REQUEST_LIMIT` requests/billing period (currently 150) | All sources incl. Audio | No restriction |
 
 Still Pro-only: Stealth Mode, premium models, Audio/live transcription. **Not** Pro-only anymore (opened to free users): Display screenshot capture, Selected-text capture, and Windows **Run as Administrator** (Settings → App). Displays have no URL, so the site check skips them. Free users who used up their calls and added a Gemini key get BYO-key paths for display screenshots (`query_ai_with_image`) and selected text (`query_ai`). Pro feature lists (Account tab, sign-up form, `notification` welcome text) no longer mention screen/display capture — the `notification` change needs `supabase functions deploy notification`.
 
@@ -1326,18 +1330,38 @@ This is enforced at:
 2. **Rust backend** (`src-tauri/src/main.rs`): `validate_source_url()` for BYO API key users
 3. **Edge Function** (`supabase/functions/ai-proxy/index.ts`): Server-side validation
 
+### Early Pro renewal
+
+Settings → Account offers **Renew early** after either 150 requests or 10 hours of system audio. Stop listening first. A cancelling user must resume in Manage Subscription; past-due users can fix payment there. Waiting until the scheduled reset is always an option.
+
+`billingRequest` sends the signed-in user's JWT to `_shared/billing.ts`. The server resolves Stripe IDs from `users`, checks actual period usage (`api_usage` and `sum_audio_seconds` from migration 003), and verifies one eligible USD monthly subscription matching the configured Stripe price ID. Early renewal opens a **one-time** card Checkout session for the subscription's unit price, with automatic tax if enabled. No rollover, credit, or subscription discount is applied. Retries reopen the same period's session. Checkout expires before the scheduled debit; renewal is unavailable in the last ~41 minutes.
+
+The sandbox webhook must receive `checkout.session.completed`. Only a signed, paid renewal event moves the usage window. The webhook defers the existing subscription's next debit with `trial_end` one calendar month from payment and `proration_behavior=none`. Stripe displays `trialing` during this prepaid month; only a marked renewal maps to active Pro. Never delete usage rows. The app refreshes on focus and polls for up to two minutes. Verify Checkout payment, next invoice, trial notifications and portal wording in the sandbox before enabling production.
+
+**Rollout:** Release builds always use live v2 billing. Only a development server started with `VITE_STRIPE_TEST=true` selects sandbox endpoints on the same Supabase project. Use a dedicated account without a live Stripe customer. Configure `STRIPE_TEST_USER_ID` and the three `_TEST` Stripe secrets. Enable `STRIPE_TEST_ENABLED=true` only during testing, then set it to `false` and restart development without the flag. The sandbox webhook remains available for pending events. Require JWT authentication except on the Stripe webhook, which verifies Stripe signatures. Verify success, decline, authentication, repeated clicks, cancellation and normal renewal, including both usage windows and a single subscription.
+
+App v1 keeps using the unversioned live checkout and portal. The legacy sandbox checkout and portal were retired. Stripe events are **not** separated by app version. Keep the existing destinations and signing secrets. `stripe-webhook-test` only updates `STRIPE_TEST_USER_ID`. Verify checkout and subscription lifecycle for both versions before replacing the original production `stripe-webhook` implementation in place. Keep `EARLY_RENEWAL_ENABLED` off until the production replacement is verified.
+
 ### Stripe Webhook Events
 
-The webhook handler (`stripe-webhook` / `stripe-webhook-test`) processes:
+**Deployment checkpoint (2026-12-30):** `create-checkout-v2`, `create-billing-portal-v2` and `renew-subscription-v2` are deployed with JWT verification. Live early renewal remains **off**; the live webhook still runs the original implementation. The v2 sandbox endpoints remain deployed with new billing requests disabled. The two unversioned sandbox checkout/portal functions were removed. Do not delete live v1 checkout/portal or either Stripe webhook.
+
+**Verification before live cutover:**
+
+1. The sandbox checkout and 150-call early-renewal happy path were exercised. Repeat with the 10-hour limit alone. Simulate usage only for a dedicated sandbox account and the current period. Check both allowances reset only after a paid event, including after returning to the app or restarting it.
+2. Test a declined card, required authentication, abandoned/reopened Checkout, simultaneous clicks, duplicate webhook delivery and cancellation during payment. Verify one payment, one subscription and no reset on an unpaid session. Check the refund and retry paths in Stripe, not just the desktop message.
+3. Verify the prepaid month in the portal, next scheduled invoice, month-end dates, normal renewal, cancellation and failed-payment recovery for existing v1 and new v2 subscribers. Verify production event subscriptions and signing secret before replacing `stripe-webhook` in place. Enable `EARLY_RENEWAL_ENABLED` only after approval and verification. To pause new renewals, disable the flag but keep processing already-paid sessions.
+4. Run `npm test`, `npm run build`, and `deno test supabase/functions/_shared`. The renewal tests mock Stripe and the database; they cannot verify real webhook delivery or the next automatic debit.
+
+The shared handler (currently deployed only as `stripe-webhook-test`) processes:
 
 | Event | Action |
 |-------|--------|
-| `checkout.session.completed` | Create/update user, set `subscription_status: active`, `subscription_tier: pro` |
-| `customer.subscription.created` | Set `subscription_status: active`, save subscription dates |
-| `customer.subscription.updated` | Detect cancellation (`cancel_at` timestamp), set `subscription_status: cancelling` |
+| `checkout.session.completed`, `customer.subscription.created` | Re-fetch subscription and expanded latest invoice; link a paid plan to the existing customer |
+| `customer.subscription.updated`, `customer.subscription.pending_update_applied` | Reconcile current paid dates and cancellation state |
 | `customer.subscription.deleted` | Set `subscription_status: cancelled`, `subscription_tier: free` |
-| `invoice.payment_succeeded` | Renew subscription, reset billing period dates |
-| `invoice.payment_failed` | Set `subscription_status: past_due` (grace period) |
+| `invoice.payment_succeeded`, `invoice.paid` | Refresh the paid period from Stripe, not an arbitrary invoice line |
+| `invoice.payment_failed` | Reconcile Stripe status; pending early changes preserve the existing paid period |
 
 ### Database Schema
 
@@ -1422,6 +1446,7 @@ Or manually via Supabase Dashboard → SQL Editor
 - `DEEPGRAM_API_KEY`: Deepgram API key for live transcription (used by `deepgram-key` edge function)
 - `STRIPE_SECRET_KEY`: Stripe secret key (production)
 - `STRIPE_SECRET_KEY_TEST`: Stripe secret key (test mode)
+- `STRIPE_PRICE_ID`, `STRIPE_PRICE_ID_TEST`: monthly USD Pro price IDs for each environment. Changing the ID does not migrate existing subscriptions; subscriptions on a different price ID cannot renew early.
 - `STRIPE_WEBHOOK_SECRET`: Stripe webhook signing secret (production)
 - `STRIPE_WEBHOOK_SECRET_TEST`: Stripe webhook signing secret (test mode)
 
@@ -1596,7 +1621,7 @@ File input (HTML) → JS reads as ArrayBuffer → base64 → invoke('extract_doc
 | `src-tauri/src/documents.rs` | Text extraction + JSON persistence |
 | `src-tauri/src/main.rs` | 4 Tauri commands (`extract_document_text`, `save_document_placeholder`, `get_document_placeholders`, `delete_document_placeholder`) |
 | `src/components/DocumentManager.tsx` + `.css` | Upload UI with 3 slots, file picker, name input, extraction status |
-| `src/components/PromptListView.tsx` | "Documents" button in the Prompts tab header |
+| `src/components/PromptListView.tsx` | "Upload Docs" button in the Prompts tab header |
 | `src/services/prompts.ts` | `fillPlaceholders()` (documents + `{CONTENT}`) integrated into `buildPrompt()` and `getConversationPrompts()` |
 | `src/App.tsx` | State management, startup loading, localStorage sync |
 
@@ -2029,8 +2054,8 @@ The "App" tab in the Settings modal provides three app-level preferences that pe
 Custom prompts (up to 3) support full CRUD:
 
 - **Create**: `+ New Prompt` button → name dialog offering **Create manually** (opens the prompt editor after creation, `onEditPrompt(newId)` in `confirmCreateNew`) or **Create with AI** (AI-written prompt, see "AI Prompt Builder" above)
-- **Action buttons** for custom prompts (in order): `📝 Rename`, `✏️ Edit`, `🗑️ Delete`
-- **Built-in prompts** have: `📋 Duplicate`, `✏️ Edit`, `🔄 Restore`
+- **Selection:** a radio control and Active badge identify the current prompt. Edit and More actions do not change the active prompt.
+- **Edit** stays visible. **More actions** offers Rename/Delete for custom prompts or Duplicate/Restore to default for built-ins. The menu opens upward near the bottom of Settings. Escape dismisses it. Delete and restore require confirmation.
 - Implementation in `src/components/PromptListView.tsx`
 
 #### Chrome Tab Empty Title Fallback
@@ -2045,13 +2070,7 @@ This handles the case when "Open Chrome" launches a new Chrome window and auto-s
 
 ### Production Edge Functions
 
-The Supabase Edge Functions have been updated for production deployment (removed `-test` suffix):
-
-- `create-checkout` (was `create-checkout-test`)
-- `create-billing-portal` (was `create-billing-portal-test`)
-- `stripe-webhook` (was `stripe-webhook-test`)
-
-The Rust backend (`src-tauri/src/main.rs`) calls these production endpoints. Test-mode functions still exist as separate deployments for development.
+App 2.0.0 uses `billingRequest` in `src/services/supabase.ts` to call `-v2` endpoints (`-v2-test` only in development with `VITE_STRIPE_TEST=true`). It never falls back to the legacy Rust billing commands. See **Early Pro renewal** for Stripe webhook cutover requirements.
 
 ### Build Configuration
 

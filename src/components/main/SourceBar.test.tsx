@@ -38,7 +38,7 @@ const base: Props = {
 };
 const render = (p: Partial<Props> = {}) => renderToStaticMarkup(<SourceBar {...base} {...p} />);
 const visibleLabel = (html: string) =>
-  [...html.matchAll(/<span class="solve-button-label">([^<]*)/g)].map(m => m[1]);
+  [...html.matchAll(/<span class="solve-button-label">(?:<svg[^>]*ui-icon-(\w+)"[^>]*>.*?<\/svg>\s*)?(Solve)/g)].map(m => [m[1], m[2]].filter(Boolean).join(' '));
 
 describe('SourceBar', () => {
   it('selected_source_passed_to_dropdown', () => {
@@ -46,19 +46,19 @@ describe('SourceBar', () => {
   });
 
   it('solve_button_label_per_kind', () => {
-    expect(visibleLabel(render())).toEqual(['📝 Solve']);
-    expect(visibleLabel(render({ useScreenshot: true }))).toEqual(['📸 Solve']);
-    expect(visibleLabel(render({ selectedTab: display }))).toEqual(['📸 Solve']);
+    expect(visibleLabel(render())).toEqual(['file Solve']);
+    expect(visibleLabel(render({ useScreenshot: true }))).toEqual(['camera Solve']);
+    expect(visibleLabel(render({ selectedTab: display }))).toEqual(['camera Solve']);
     expect(visibleLabel(render({ selectedTab: audio }))).toEqual(['Solve']);
   });
 
   it('replaces refresh with Listen or Stop and enables Solve only for pending speech', () => {
     const idle = render({ selectedTab: audio });
-    expect(idle).toContain('🎙 Listen');
+    expect(idle).toContain('</svg> Listen');
     expect(idle).not.toContain('Refresh Input Sources');
     expect(idle).toContain('disabled="" class="solve-button"');
     for (const audioPhase of ['listening', 'connecting', 'reconnecting'] as const) {
-      expect(render({ selectedTab: audio, audioPhase })).toContain('■ Stop');
+      expect(render({ selectedTab: audio, audioPhase })).toContain('</svg> Stop');
     }
     expect(render({ selectedTab: audio, hasDraft: true })).not.toContain('disabled="" class="solve-button"');
   });

@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useState, useEffect, useRef } from 'react';
 import { InsertChips, UsedPlaceholders, insertAt } from './PlaceholderChips';
 import { classifyPlaceholders, insertChips, type PlaceholderContext, type PlaceholderField } from '../services/placeholderCheck';
@@ -123,7 +124,7 @@ export default function PromptEditor({
 
       <div className="editor-section">
         <div className="section-header">
-          <h3>🤖 System Prompt</h3>
+          <h3><Icon name="bot" /> System Prompt</h3>
           <p className="help-text">Instructions that guide the AI's behavior</p>
         </div>
         <InsertChips tokens={insertChips(placeholderContext, 'system')} onInsert={(t) => insertPlaceholder('system', t)} />
@@ -140,7 +141,7 @@ export default function PromptEditor({
 
       <div className="editor-section">
         <div className="section-header">
-          <h3>👤 User Prompt</h3>
+          <h3><Icon name="user" /> User Prompt</h3>
           <p className="help-text">The message sent with the page text — {'{CONTENT}'} is replaced with it</p>
         </div>
         <InsertChips tokens={insertChips(placeholderContext, 'user')} onInsert={(t) => insertPlaceholder('user', t)} />

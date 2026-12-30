@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './ValueDropdown.css';
 
@@ -11,7 +12,7 @@ interface ValueDropdownProps {
   onAdd: (text: string) => string | null;
   onRename: (index: number, text: string) => string | null;
   onRemove: (index: number) => void;
-  /** Choose-only (built-in variables): hides ✎ rename, ✕ remove and "+ Add value". */
+  /** Choose-only (built-in variables): hides rename, remove and "+ Add value". */
   readOnlyValues?: boolean;
   /** Render with the list already open (used by tests; the position is recomputed on mount). */
   startOpen?: boolean;
@@ -32,7 +33,7 @@ interface PopoverStyle {
 
 /**
  * Value dropdown for a variable: the trigger shows the current value; the open list shows every value
- * (current one ticked) with ✎ rename / ✕ remove per value and a "+ Add value" row at the end
+ * (current one ticked) with rename / remove per value and a "+ Add value" row at the end
  * (none of those three with `readOnlyValues`: choose only). Long lists scroll inside the popover.
  * The popover is position: fixed so the dialog's scrolling container never clips it.
  */
@@ -291,13 +292,13 @@ export default function ValueDropdown({
                     triggerRef.current?.focus();
                   }}
                 >
-                  <span className="vd-check" aria-hidden="true">{v === current ? '✓' : ''}</span>
+                  <span className="vd-check" aria-hidden="true">{v === current ? <Icon name="check" size={12} /> : ''}</span>
                   <span className="vd-option-text">{v}</span>
                 </button>
                 {!readOnlyValues && (
                   <>
                     <button type="button" className="vd-icon" title="Rename value" aria-label={`Rename ${v}`} onClick={() => startRename(i)}>
-                      ✎
+                      <Icon name="edit" size={14} />
                     </button>
                     <button type="button" className="vd-icon vd-remove" title="Remove value" aria-label={`Remove ${v}`} onClick={() => {
                         // An open inline edit holds a value INDEX; removing a row would shift it onto another value.
@@ -305,7 +306,7 @@ export default function ValueDropdown({
                         setError('');
                         onRemove(i);
                       }}>
-                      ✕
+                      <Icon name="close" />
                     </button>
                   </>
                 )}

@@ -23,6 +23,7 @@ import ModelsSettingsTab from './components/settings/ModelsSettingsTab';
 import PromptsSettingsTab from './components/settings/PromptsSettingsTab';
 import HotkeysSettingsTab from './components/settings/HotkeysSettingsTab';
 import AppHeader from './components/main/AppHeader';
+import QuickSelector from './components/main/QuickSelector';
 import SourceBar from './components/main/SourceBar';
 import ListeningStrip from './components/main/ListeningStrip';
 import AnnouncementCard, { type Announcement } from './components/main/AnnouncementCard';
@@ -39,7 +40,7 @@ import { HotkeysConfig, formatHotkey } from './services/hotkeys';
 import { TabExtraction, MAX_QUESTION_IMAGES, needsTabScreenshot, isWhiteboard } from './services/tabExtraction';
 import { buildPrompt, getAllTemplates, getConversationPrompts, promptMentionsInterviewLanguage, normalizeTemplateId, StoredDocPlaceholder } from './services/prompts';
 import { 
-  createCheckoutSession,
+  billingRequest,
   logAudioUsage,
   UserSubscription,
   EDGE_FUNCTION_URL,
@@ -1386,6 +1387,35 @@ function App() {
     }
   };
 
+  const [pendingPeriod, setPendingPeriod] = useState<number | null>(null);
+  useEffect(() => {
+    if (!authUser || (pendingPeriod === null && !(showSettings && settingsTab === 'account'))) return;
+    let busy = false;
+    const refresh = async () => {
+      if (busy) return;
+      busy = true;
+      try { await subs.refreshUsageCounts(); } finally { busy = false; }
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    const interval = pendingPeriod === null ? undefined : window.setInterval(refresh, 5000);
+    const timeout = pendingPeriod === null ? undefined : window.setTimeout(() => setPendingPeriod(null), 120000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.clearInterval(interval);
+      window.clearTimeout(timeout);
+    };
+  }, [authUser?.id, showSettings, settingsTab, pendingPeriod]);
+
+  useEffect(() => {
+    if (pendingPeriod === null) return;
+    if (!authUser) setPendingPeriod(null);
+    else if (usageStats && usageStats.period_start.getTime() > pendingPeriod) {
+      setPendingPeriod(null);
+      setMessage('✅ New Pro billing period confirmed. Both allowances have reset.');
+    }
+  }, [pendingPeriod, usageStats, authUser]);
+
   const handleSubscribe = async () => {
     if (!authUser || !authUser.email) {
       setMessage('❌ Please sign in first');
@@ -1396,7 +1426,8 @@ function App() {
     setMessage('🔄 Opening Stripe checkout...');
 
     try {
-      const checkoutUrl = await createCheckoutSession(authUser.id, authUser.email);
+      const checkout = await billingRequest('create-checkout', getAccessToken());
+      const checkoutUrl = 'url' in checkout ? checkout.url : null;
       
       if (checkoutUrl) {
         // Open Stripe checkout in system browser using Tauri command
@@ -2059,9 +2090,9 @@ function App() {
     if (!subscription?.stripe_customer_id) return;
     try {
       setMessage('Opening billing portal...');
-      const portalUrl = await invoke<string>('create_billing_portal_session', {
-        customerId: subscription.stripe_customer_id
-      });
+      const portal = await billingRequest('create-billing-portal', getAccessToken());
+      if (!('url' in portal)) throw new Error('Missing billing portal URL');
+      const portalUrl = portal.url;
       // Open in external browser
       await invoke('open_external_url', { url: portalUrl });
       setMessage('✅ Billing portal opened in browser');
@@ -2113,9 +2144,34 @@ function App() {
     }
   };
 
+  const selectPrompt = (id: string) => {
+    setSelectedTemplate(id);
+    localStorage.setItem('prompt_template', id);
+    if (isRecordingAudio) {
+      setLanguageTip(interviewLanguageTip(getInterviewLanguagePick(), promptMentionsInterviewLanguage(id)));
+    }
+  };
+  const selectModel = (id: string) => {
+    if (isPaidUser && modelConfig?.pro_models.some(model => model.id === id)) {
+      setAiConfig(prev => ({ ...prev, selected_model: id }));
+    }
+  };
+
   return (
     <div className="app-container">
       <AppHeader
+        quickSelector={
+          <QuickSelector
+            selectedTemplate={selectedTemplate}
+            selectedModel={aiConfig.selected_model}
+            modelConfig={modelConfig}
+            isPaidUser={isPaidUser}
+            usingByoKey={usingByoKey}
+            onTemplateChange={selectPrompt}
+            onModelChange={selectModel}
+            isLoading={isLoading}
+          />
+        }
         selectedTab={selectedTab}
         useScreenshot={useScreenshot}
         onUseScreenshotChange={setUseScreenshot}
@@ -2270,6 +2326,17 @@ function App() {
               isSubscribing={isSubscribing}
               onSubscribe={handleSubscribe}
               onManageSubscription={handleManageSubscription}
+              cancelling={subscription?.subscription_status === 'cancelling'}
+              pastDue={subscription?.subscription_status === 'past_due'}
+              audioActive={audio.phase !== 'offline'}
+              onRenew={async (periodStart) => {
+                const result = await billingRequest('renew-subscription', getAccessToken(), {
+                  action: 'checkout', periodStart,
+                });
+                if ('url' in result) await invoke('open_external_url', { url: result.url });
+                setPendingPeriod(Date.parse(periodStart));
+                return result;
+              }}
               onSignOut={handleSignOut}
             />
           )}
@@ -2279,7 +2346,7 @@ function App() {
               isPaidUser={isPaidUser}
               modelConfig={modelConfig}
               selectedModel={aiConfig.selected_model}
-              onSelectedModelChange={(modelId) => setAiConfig({...aiConfig, selected_model: modelId})}
+              onSelectedModelChange={selectModel}
               savedKey={aiConfig.gemini_api_key}
               usingByoKey={usingByoKey}
               freeCallsUsed={freeCallsUsed}
@@ -2307,10 +2374,7 @@ function App() {
               editingPromptId={editingPromptId}
               listProps={{
                 selectedTemplate,
-                onSelectTemplate: (id: string) => {
-                  setSelectedTemplate(id);
-                  localStorage.setItem('prompt_template', id);
-                },
+                onSelectTemplate: selectPrompt,
                 onEditPrompt: (id: string) => {
                   setEditingPromptId(id);
                   setPromptEditMode('edit');

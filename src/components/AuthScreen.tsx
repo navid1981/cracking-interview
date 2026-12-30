@@ -1,3 +1,4 @@
+import Icon from './Icon';
 /**
  * AuthScreen - Container component for authentication flows
  * 
@@ -70,7 +71,7 @@ export default function AuthScreen({ onAuthSuccess, notice }: AuthScreenProps) {
 
         {view === 'check-email' && (
           <div className="auth-form check-email">
-            <div className="check-email-icon">✉️</div>
+            <div className="check-email-icon"><Icon name="mail" /></div>
             <h2>Check Your Email</h2>
             <p className="auth-message success">{message}</p>
             <p className="auth-hint">

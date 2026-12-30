@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import { allowsAllDomains, type ModelConfig } from '../../services/modelConfig';
 
 interface Props {
@@ -63,12 +64,12 @@ export default function ModelsSettingsTab({
 
       {/* BYO API Key section - always shown for free users */}
       {!isPaidUser && (
-        <div className="form-group" style={{ marginTop: '16px', padding: '16px', backgroundColor: '#f0f9ff', borderRadius: '8px', border: '1px solid #0ea5e9' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: '#0369a1', fontWeight: 600 }}>
-            🔑 Bring Your Own API Key
-            {savedKey && <span style={{ color: '#16a34a', fontSize: '12px' }}>✓ Active</span>}
+        <div className="form-group" style={{ marginTop: '16px', padding: '16px', backgroundColor: 'var(--stepper-active-bg)', borderRadius: '8px', border: '1px solid var(--primary-blue)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--primary-blue)', fontWeight: 600 }}>
+            <Icon name="key" /> Bring Your Own API Key
+            {savedKey && <span style={{ color: 'var(--success-text)', fontSize: '12px' }}><Icon name="check" /> Active</span>}
           </label>
-          <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '12px' }}>
+          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
             {freeCallsExhausted
               ? <>Your {freeCallLimitLabel} free tries are used. Add your own Gemini API key to continue using AI{freeSitesRestricted ? ' (with same domain restrictions)' : ''}.</>
               : savedKey
@@ -94,7 +95,7 @@ export default function ModelsSettingsTab({
               disabled={!byoKeyDraft.trim() || byoKeyVerifying}
               style={{ whiteSpace: 'nowrap' }}
             >
-              {byoKeyVerifying ? '⏳ Verifying…' : 'Save & Verify'}
+              {byoKeyVerifying ? <><Icon name="clock" /> Verifying…</> : 'Save & Verify'}
             </button>
             {savedKey && !byoKeyDraft && (
               <button
@@ -108,7 +109,7 @@ export default function ModelsSettingsTab({
             )}
           </div>
           {byoKeyError && (
-            <p style={{ fontSize: '12px', color: '#dc2626', margin: '0 0 8px 0', whiteSpace: 'pre-wrap' }}>
+            <p style={{ fontSize: '12px', color: 'var(--ph-red)', margin: '0 0 8px 0', whiteSpace: 'pre-wrap' }}>
               {byoKeyError}
             </p>
           )}
@@ -119,16 +120,16 @@ export default function ModelsSettingsTab({
               border: 'none', 
               padding: 0, 
               fontSize: '12px', 
-              color: '#0ea5e9', 
+              color: 'var(--primary-blue)',
               cursor: 'pointer',
               textDecoration: 'underline'
             }}
           >
-            🔗 Get a free API key from Google AI Studio
+            <Icon name="link" /> Get a free API key from Google AI Studio
           </button>
           {savedKey && (
-            <p style={{ fontSize: '11px', color: '#16a34a', marginTop: '8px' }}>
-              ✓ Using {modelConfig?.byo_model.name ?? 'the free-tier model'} with your own key.{freeSitesRestricted ? ' Domain restrictions still apply.' : ''}
+            <p style={{ fontSize: '11px', color: 'var(--success-text)', marginTop: '8px' }}>
+              <Icon name="check" /> Using {modelConfig?.byo_model.name ?? 'the free-tier model'} with your own key.{freeSitesRestricted ? ' Domain restrictions still apply.' : ''}
             </p>
           )}
         </div>
@@ -136,7 +137,7 @@ export default function ModelsSettingsTab({
 
       {!isPaidUser && (
         <div className="info-note" style={{ marginTop: '16px' }}>
-          <h4 style={{ marginBottom: '8px' }}>🔒 Free Tier Limitations</h4>
+          <h4 style={{ marginBottom: '8px' }}><Icon name="lock" /> Free Tier Limitations</h4>
           <ul style={{ fontSize: '13px', margin: 0, paddingLeft: '20px' }}>
             {modelConfig && (
               <li>{usingByoKey
@@ -159,14 +160,14 @@ export default function ModelsSettingsTab({
             onClick={onSubscribe}
             disabled={isSubscribing}
           >
-            {isSubscribing ? '⏳ Loading...' : '🚀 Upgrade to Pro'}
+            {isSubscribing ? <><Icon name="clock" /> Loading...</> : <><Icon name="spark" /> Upgrade to Pro</>}
           </button>
         </div>
       )}
 
       {isPaidUser && (
         <div className="info-note" style={{ marginTop: '16px' }}>
-          <h4 style={{ marginBottom: '8px' }}>✨ Pro Features</h4>
+          <h4 style={{ marginBottom: '8px' }}><Icon name="spark" /> Pro Features</h4>
           <ul style={{ fontSize: '13px', margin: 0, paddingLeft: '20px' }}>
             <li>Stealth Mode (hidden hotkeys and window)</li>
             <li>{modelConfig ? `All ${modelConfig.pro_models.length} premium AI models` : 'All premium AI models'}</li>

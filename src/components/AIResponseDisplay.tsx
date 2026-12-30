@@ -1,3 +1,4 @@
+import Icon from './Icon';
 // AI Response Display with syntax highlighting and Mermaid diagram rendering
 
 import { useState, useEffect, useRef, useCallback, memo } from 'react';
@@ -220,7 +221,7 @@ function MermaidDiagram({ chart }: { chart: string }) {
         <div className="mermaid-error-header">
           <span className="mermaid-error-title">Diagram couldn't be rendered</span>
           <button className={`mermaid-copy-btn ${copied ? 'copied' : ''}`} onClick={copySource}>
-            {copied ? '✅ Copied!' : '📋 Copy'}
+            <Icon name={copied ? "check" : "copy"} /> {copied ? 'Copied!' : 'Copy'}
           </button>
         </div>
         <div className="mermaid-error-msg">{error}</div>
@@ -288,14 +289,14 @@ function AIResponseDisplay({ response, language = 'java', streaming = false }: P
               title={explanationVisible ? 'Collapse' : 'Expand'}
             >
               <span className={`collapse-arrow ${explanationVisible ? 'expanded' : 'collapsed'}`}>▶</span>
-              <h3>📄 Explanation</h3>
+              <h3><Icon name="file" /> Explanation</h3>
             </button>
             <button
               className="section-close-btn"
               onClick={() => setShowExplanation(false)}
               title="Close"
             >
-              ✕
+              <Icon name="close" />
             </button>
           </div>
           {explanationVisible && (
@@ -310,14 +311,14 @@ function AIResponseDisplay({ response, language = 'java', streaming = false }: P
       {solution && showSolution && (
         <div className="solution-section">
           <div className="section-header">
-            <h3>{hasMermaid ? '🏗️ Design' : '⚡ Solution'}</h3>
+            <h3><Icon name={hasMermaid ? "diagram" : "code"} size={18} /> {hasMermaid ? 'Design' : 'Solution'}</h3>
             <div className="section-header-actions">
               {copyText && (
                 <button
                   onClick={handleCopy}
                   className={`copy-btn ${copied ? 'copied' : ''}`}
                 >
-                  {copied ? '✅ Copied!' : '📋 Copy Code'}
+                  <Icon name={copied ? "check" : "copy"} /> {copied ? 'Copied!' : 'Copy Code'}
                 </button>
               )}
               <button
@@ -325,7 +326,7 @@ function AIResponseDisplay({ response, language = 'java', streaming = false }: P
                 onClick={() => setShowSolution(false)}
                 title="Close"
               >
-                ✕
+                <Icon name="close" />
               </button>
             </div>
           </div>

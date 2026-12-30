@@ -99,7 +99,7 @@
 }
 .builder-question {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 10px 12px;
   margin: 0;
   background: var(--surface-alt);
@@ -140,6 +140,6 @@
   border: none;
 }
 .builder-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.builder-btn.primary { background: var(--primary-blue); color: white; }
+.builder-btn.primary { background: var(--action); color: white; }
 .builder-btn.secondary { background: var(--input-disabled-bg); color: var(--text-secondary); }
 .builder-btn.secondary:hover:not(:disabled) { background: var(--border); }

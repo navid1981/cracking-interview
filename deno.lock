@@ -1,0 +1,44 @@
+{
+  "version": "5",
+  "redirects": {
+    "https://esm.sh/@supabase/supabase-js@2": "https://esm.sh/@supabase/supabase-js@2.121.0",
+    "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext"
+  },
+  "remote": {
+    "https://esm.sh/@supabase/auth-js@2.121.0/denonext/auth-js.mjs": "f9e2225076aae8752c88f0de630aff6e8fd163afff32dd671204478d2045f8ea",
+    "https://esm.sh/@supabase/functions-js@2.121.0/denonext/functions-js.mjs": "b8247332e3154c0300eb24c41356bf4fea4f75bb241c018af63a31a66f3c861c",
+    "https://esm.sh/@supabase/phoenix@0.4.5/denonext/phoenix.mjs": "40bd2a70829cd847848baac58e635bacd83fd62188f6624b44e2c295341004eb",
+    "https://esm.sh/@supabase/postgrest-js@2.121.0/denonext/postgrest-js.mjs": "0066708a9ebaa45baeb0c1ca2bdfb083b893577bdb095cd8ccca54298de39938",
+    "https://esm.sh/@supabase/realtime-js@2.121.0/denonext/realtime-js.mjs": "2b398598cd2089a996f55e801fba1e313a576c5b7e0d619504af074b3c303264",
+    "https://esm.sh/@supabase/storage-js@2.121.0/denonext/storage-js.mjs": "018c64ec2a1e1a533f45dfcf83522caf9de5e752a8a12a187fce9d98a1206e6a",
+    "https://esm.sh/@supabase/supabase-js@2.121.0": "08b9b5f91e81806f5b8bbeea9951f7e8c271694b56f67faee42af1bb96be1242",
+    "https://esm.sh/@supabase/supabase-js@2.121.0/denonext/dist/tracingRegistry.mjs": "825fb7e6455dc9fc03051737b3e14b7f176d8da10e0bc6e75796a29979032cbb",
+    "https://esm.sh/@supabase/supabase-js@2.121.0/denonext/supabase-js.mjs": "41f3d1525f04317d2a797c22315d1faddd714e2a6741d7388dc4d2098e4fa0bf",
+    "https://esm.sh/iceberg-js@0.8.1/denonext/iceberg-js.mjs": "d839d81a2e3966500ca2cdd0c1cb458e9608bacfc91f7bb67a69b2e878dcdb4f",
+    "https://esm.sh/iceberg-js@0.8.1?target=denonext": "58c849d7fe2bf4eca4a84eb501e83c161a7d8c34ca1bec15a962b3bec3062633",
+    "https://esm.sh/tslib@2.8.1/denonext/tslib.mjs": "ebce3cd5facb654623020337f867b426ba95f71596ba87acc9e6c6f4e55905ca"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@supabase/supabase-js@^2.45.0",
+        "npm:@tauri-apps/api@^2.10.1",
+        "npm:@tauri-apps/cli@2",
+        "npm:@tauri-apps/plugin-shell@^2.3.4",
+        "npm:@types/react-dom@^18.3.0",
+        "npm:@types/react-syntax-highlighter@^15.5.11",
+        "npm:@types/react@^18.3.1",
+        "npm:@vitejs/plugin-react@^4.3.0",
+        "npm:jsdom@^25.0.1",
+        "npm:lucide-react@^1.96.0",
+        "npm:mermaid@^11.12.3",
+        "npm:react-dom@^18.3.1",
+        "npm:react-syntax-highlighter@^15.6.6",
+        "npm:react@^18.3.1",
+        "npm:typescript@^5.5.3",
+        "npm:vite@^5.3.1",
+        "npm:vitest@^2.1.9"
+      ]
+    }
+  }
+}

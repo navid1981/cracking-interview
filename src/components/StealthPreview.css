@@ -13,7 +13,7 @@
 .stealth-card .stealth-toggle-row, .demo-row { flex-wrap: wrap; }
 .preview-trigger, .demo-row button {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 8px 12px;
   background: var(--surface);
   color: var(--text-primary);
@@ -24,7 +24,7 @@
 .preview-trigger, .demo-row button:last-child { margin-left: auto; }
 .preview-trigger, .demo-row button.demo-action {
   color: white;
-  background: #2364cb;
+  background: var(--action);
   border-color: transparent;
 }
 .preview-trigger:hover, .demo-row button:hover { box-shadow: 0 0 0 3px var(--shadow-blue); }

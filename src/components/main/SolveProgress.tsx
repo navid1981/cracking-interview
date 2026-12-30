@@ -1,3 +1,4 @@
+import Icon, { type IconName } from '../Icon';
 import { getTemplateLabel } from '../../services/prompts';
 import type { ModelConfig } from '../../services/modelConfig';
 import type { AudioSourceKind } from '../../services/audioTurns';
@@ -25,23 +26,23 @@ export default function SolveProgress({
 }: Props) {
   if (!isLoading || answerStarted || solvePhase === 'idle' || solvePhase === 'error') return null;
   if (solveFlowType === 'audio') {
-    return <div className="audio-thinking" role="status"><span aria-hidden="true">🤖</span> Thinking…</div>;
+    return <div className="audio-thinking" role="status"><span aria-hidden="true"><Icon name="bot" /></span> Thinking…</div>;
   }
   return (
     <div className="solve-stepper">
       {(() => {
-        type Step = { label: string; icon: string; key: string };
+        type Step = { label: string; icon: IconName; key: string };
         let steps: Step[];
         if (solveFlowType === 'screenshot') {
           steps = [
-            { label: 'Screenshot', icon: '📸', key: 'screenshot' },
-            { label: 'Asking AI', icon: '🤖', key: 'asking' },
+            { label: 'Screenshot', icon: 'camera', key: 'screenshot' },
+            { label: 'Asking AI', icon: 'bot', key: 'asking' },
           ];
         } else {
           steps = [
             { label: solveFlowType === 'selection' ? 'Selected Text' : solveFlowType === 'chrome' ? 'Extracting Chrome' : 'Extract',
-              icon: solveFlowType === 'selection' ? '✂️' : '📝', key: 'extract' },
-            { label: 'Asking AI', icon: '🤖', key: 'asking' },
+              icon: solveFlowType === 'selection' ? 'selection' : 'file', key: 'extract' },
+            { label: 'Asking AI', icon: 'bot', key: 'asking' },
           ];
         }
 
@@ -72,7 +73,7 @@ export default function SolveProgress({
                       <div className={`stepper-connector ${isCompleted || isActive ? 'active' : ''}`} />
                     )}
                     <div className={`stepper-step ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}>
-                      <span className="stepper-icon">{step.icon}</span>
+                      <span className="stepper-icon"><Icon name={step.icon} size={20} /></span>
                       <span className="stepper-label">{step.label}</span>
                     </div>
                   </div>
@@ -83,11 +84,11 @@ export default function SolveProgress({
               <div className="stepper-info">
                 {modelName && (
                   <>
-                    <span className="stepper-info-model">🧠 {modelName}</span>
+                    <span className="stepper-info-model"><Icon name="spark" size={14} /> {modelName}</span>
                     <span className="stepper-info-divider">·</span>
                   </>
                 )}
-                <span className="stepper-info-prompt">📋 {promptLabel}</span>
+                <span className="stepper-info-prompt"><Icon name="file" size={14} /> {promptLabel}</span>
               </div>
             )}
           </>

@@ -54,7 +54,7 @@ describe('ModelsSettingsTab', () => {
     expect(html).toContain('<select');
     expect(html).toContain('Pro One (OpenAI)');
     expect(html).toContain('Pro Two (Anthropic)');
-    expect(html).toContain('✨ Pro Features');
+    expect(html).toContain('</svg> Pro Features');
     expect(html).toContain('All 2 premium AI models');
     expect(html).toContain('150 requests per month');
     expect(html).not.toContain('Bring Your Own API Key');
@@ -63,13 +63,13 @@ describe('ModelsSettingsTab', () => {
 
   it('free_user_without_key_sees_optional_byo_text', () => {
     const html = render();
-    expect(html).toContain('🔑 Bring Your Own API Key');
+    expect(html).toContain('</svg> Bring Your Own API Key');
     expect(html).toContain('Optional: add your own Gemini API key');
     expect(html).toContain('Free Model (Google) - Free Tier');
     expect(html).toContain('3 of 4 free requests remaining');
     expect(html).toContain('Only works on: leetcode.com');
     expect(html).toContain('Paste your Gemini API key');
-    expect(html).not.toContain('✓ Active');
+    expect(html).not.toContain('</svg> Active');
     expect(html).not.toContain('>Remove<');
     expect(html).not.toContain('<select');
   });
@@ -77,7 +77,7 @@ describe('ModelsSettingsTab', () => {
   it('free_user_with_key_uses_byo_model_and_shows_remove', () => {
     const html = render({ savedKey: 'AIzaXYZ1234', usingByoKey: true });
     expect(html).toContain('BYO Model (Google) - Your API Key');
-    expect(html).toContain('✓ Active');
+    expect(html).toContain('</svg> Active');
     expect(html).toContain('A saved Gemini API key is used instead of your free tries');
     expect(html).toContain('••••1234');
     expect(html).toContain('>Remove<');
@@ -108,7 +108,7 @@ describe('ModelsSettingsTab', () => {
   it('byo_error_and_verifying', () => {
     const html = render({ byoKeyDraft: 'k', byoKeyError: 'bad key', byoKeyVerifying: true });
     expect(html).toContain('bad key');
-    expect(html).toContain('⏳ Verifying…');
+    expect(html).toContain('</svg> Verifying…');
   });
 
   it('save_disabled_when_draft_empty', () => {

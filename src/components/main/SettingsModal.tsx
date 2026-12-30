@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import type { ReactNode } from 'react';
 
 export type SettingsTab = 'account' | 'models' | 'prompts' | 'hotkeys' | 'app';
@@ -16,8 +17,8 @@ export default function SettingsModal({ tab, onTabChange, onClose, children }: P
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content settings-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>⚙️ Settings</h2>
-          <button onClick={onClose} className="close-btn">✕</button>
+          <h2><Icon name="settings" /> Settings</h2>
+          <button onClick={onClose} className="close-btn" aria-label="Close settings"><Icon name="close" /></button>
         </div>
 
         <div className="settings-tabs">
@@ -25,31 +26,31 @@ export default function SettingsModal({ tab, onTabChange, onClose, children }: P
             className={`tab-btn ${tab === 'account' ? 'active' : ''}`}
             onClick={() => onTabChange('account')}
           >
-            👤 Account
+            <Icon name="user" /> Account
           </button>
           <button 
             className={`tab-btn ${tab === 'models' ? 'active' : ''}`}
             onClick={() => onTabChange('models')}
           >
-            🤖 AI Models
+            <Icon name="bot" /> AI Models
           </button>
           <button 
             className={`tab-btn ${tab === 'prompts' ? 'active' : ''}`}
             onClick={() => onTabChange('prompts')}
           >
-            📝 Prompts
+            <Icon name="file" /> Prompts
           </button>
           <button 
             className={`tab-btn ${tab === 'hotkeys' ? 'active' : ''}`}
             onClick={() => onTabChange('hotkeys')}
           >
-            ⌨️ HotKeys
+            <Icon name="keyboard" /> HotKeys
           </button>
           <button 
             className={`tab-btn ${tab === 'app' ? 'active' : ''}`}
             onClick={() => onTabChange('app')}
           >
-            🖥️ App
+            <Icon name="display" /> App
           </button>
         </div>
 

@@ -43,7 +43,7 @@
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   padding: 4px;
   box-sizing: border-box;
@@ -95,7 +95,7 @@
   flex-shrink: 0;
 }
 .vd-icon:hover { color: #4285F4; }
-.vd-icon.vd-remove:hover { color: #f44336; }
+.vd-icon.vd-remove:hover { color: var(--ph-red); }
 
 .vd-add {
   width: 100%;
@@ -126,7 +126,7 @@
 .vd-input:focus { outline: none; }
 
 .vd-error {
-  color: #f44336;
+  color: var(--ph-red);
   font-size: 12px;
   padding: 4px 8px 6px;
 }

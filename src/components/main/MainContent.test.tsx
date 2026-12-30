@@ -105,14 +105,14 @@ describe('SolveProgress', () => {
   it('screenshot_flow_capture_marks_screenshot_active', () => {
     const html = r({ solveFlowType: 'screenshot', solvePhase: 'capture' });
     expect(html).toContain('Screenshot');
-    expect(html).toMatch(/stepper-step active [^"]*"><span class="stepper-icon">📸/);
+    expect(html).toMatch(/stepper-step active [^"]*"><span class="stepper-icon"><svg[^>]*\bui-icon-camera\b/);
   });
   it('asking_shows_model_and_prompt', () => {
     const html = r({ solvePhase: 'asking' });
-    expect(html).toContain('🧠 Pro One');
-    expect(html).toContain('📋 label:exam_quiz');
-    expect(r({ solvePhase: 'asking', isPaidUser: false })).toContain('🧠 Free M');
-    expect(r({ solvePhase: 'asking', isPaidUser: false, usingByoKey: true })).toContain('🧠 BYO M');
+    expect(html).toContain('</svg> Pro One');
+    expect(html).toContain('</svg> label:exam_quiz');
+    expect(r({ solvePhase: 'asking', isPaidUser: false })).toContain('</svg> Free M');
+    expect(r({ solvePhase: 'asking', isPaidUser: false, usingByoKey: true })).toContain('</svg> BYO M');
   });
   it('shows only Thinking for speech until the first token', () => {
     const audio = { solveFlowType: 'audio', solvePhase: 'asking' } as const;
@@ -133,8 +133,8 @@ describe('StatusMessage', () => {
   const r = (p: Partial<P> = {}) => renderToStaticMarkup(<StatusMessage {...base} {...p} />);
 
   it('shows_message', () => {
-    expect(r()).toContain('❌ Free trial expired');
-    expect(r({ solvePhase: 'error' })).toContain('❌ Free trial expired');
+    expect(r()).toContain('</svg> Free trial expired');
+    expect(r({ solvePhase: 'error' })).toContain('</svg> Free trial expired');
   });
   it('shows_action_buttons', () => {
     const html = r({ messageActions: ['upgrade'] });
@@ -161,14 +161,14 @@ describe('ResponseArea', () => {
   it('audio_conversation_newest_first_without_system', () => {
     const html = r({
       selectedTab: audio,
-      conversationHistory: [{ role: 'system', content: 'SYS' }, user('q1'), ai('a1'), user('q2'), ai('a2')],
+      conversationHistory: [{ role: 'system', content: 'SYS' }, user('q1'), ai('a1'), user('raw capture prompt'), ai('a2')],
       displayTranscripts: ['spoken1'],
     });
     expect(html).not.toContain('SYS');
     expect(html.indexOf('a2')).toBeLessThan(html.indexOf('a1'));
-    expect(html).toContain('🤖 AI<span class="conversation-latest-badge">Latest</span>');
+    expect(html).toContain('</svg> AI<span class="conversation-latest-badge">Latest</span>');
     expect(html).toContain('spoken1');
-    expect(html).not.toContain('q2');
+    expect(html).not.toContain('raw capture prompt');
     expect(html.indexOf('a1')).toBeLessThan(html.indexOf('spoken1'));
   });
   it('shows only speech for mixed turns and no interviewer for capture-only turns', () => {

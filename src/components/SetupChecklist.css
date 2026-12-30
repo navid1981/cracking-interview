@@ -4,7 +4,7 @@
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 3px var(--shadow);
+  box-shadow: var(--control-shadow);
 }
 
 /* Compact Settings → App variant */
@@ -53,7 +53,7 @@
   min-height: 30px;
   padding: 3px 6px 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface-alt);
   min-width: 0;
 }
@@ -69,7 +69,7 @@
   font-size: 10px;
   font-weight: 700;
   color: #fff;
-  background: #f59e0b;
+  background: var(--warning);
 }
 
 .setup-chip-icon.done {
@@ -145,7 +145,7 @@
 .setup-progress-fill {
   height: 100%;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--primary-blue), var(--accent-green));
+  background: var(--accent-green);
   transition: width 0.3s ease;
 }
 
@@ -217,9 +217,9 @@
 .setup-action {
   flex-shrink: 0;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   border: 1px solid var(--primary-blue);
-  background: var(--primary-blue);
+  background: var(--action);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -279,7 +279,7 @@
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 12px;
-  border: 1px solid #f59e0b;
+  border: 1px solid var(--warning);
   background: #fffbeb;
   color: #b45309;
   cursor: pointer;

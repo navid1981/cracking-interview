@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import './SetupChecklist.css';
 
 export interface SetupStatus {
@@ -93,7 +94,7 @@ export default function SetupChecklist({
   if (variant === 'card' && allDone) {
     return (
       <div className="setup-card setup-card-success" role="status">
-        <span className="setup-step-icon done" aria-hidden="true">✓</span>
+        <span className="setup-step-icon done" aria-hidden="true"><Icon name="check" /></span>
         <span className="setup-success-text">You're all set. Everything is ready to go.</span>
       </div>
     );
@@ -138,7 +139,7 @@ export default function SetupChecklist({
               className={`setup-chip ${step.done ? 'is-done' : ''}`}
               title={`${step.label}: ${step.description}`}
             >
-              <span className={`setup-chip-icon ${step.done ? 'done' : ''}`} aria-hidden="true">{step.done ? '✓' : '!'}</span>
+              <span className={`setup-chip-icon ${step.done ? 'done' : ''}`} aria-hidden="true">{step.done ? <Icon name="check" size={12} /> : '!'}</span>
               <span className="setup-chip-label">{step.shortLabel}</span>
               {renderAction(step)}
             </li>
@@ -156,7 +157,7 @@ export default function SetupChecklist({
           <div className="setup-subtitle">{doneCount} of {steps.length} complete</div>
         </div>
         {onHide && (
-          <button className="setup-close" onClick={onHide} aria-label="Hide for this session" title="Hide for this session">✕</button>
+          <button className="setup-close" onClick={onHide} aria-label="Hide for this session" title="Hide for this session"><Icon name="close" /></button>
         )}
       </div>
 
@@ -168,7 +169,7 @@ export default function SetupChecklist({
         {steps.map((step, i) => (
           <li key={step.id} className={`setup-step ${step.done ? 'is-done' : ''}`}>
             <span className={`setup-step-icon ${step.done ? 'done' : ''}`} aria-hidden="true">
-              {step.done ? '✓' : i + 1}
+              {step.done ? <Icon name="check" size={12} /> : i + 1}
             </span>
             <div className="setup-step-body">
               <div className="setup-step-label">{step.label}</div>

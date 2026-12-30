@@ -56,7 +56,7 @@ function parseAsUTC(dateStr: string): string {
 export interface UserSubscription {
   id: string;
   email: string;
-  subscription_status: 'active' | 'inactive' | 'cancelled' | 'cancelling' | null;
+  subscription_status: 'active' | 'inactive' | 'cancelled' | 'cancelling' | 'past_due' | null;
   subscription_tier: string | null;
   stripe_customer_id: string | null;
   lifetime_ai_calls: number;
@@ -197,26 +197,33 @@ export async function getUsageStats(
   return withTimeout(fetchStats(), 5000, defaultStats);
 }
 
-/**
- * Create a checkout session for Stripe subscription
- * Uses Tauri command to bypass webview network restrictions
- */
-export async function createCheckoutSession(userId: string, email: string): Promise<string | null> {
-  
-  try {
-    // Use dynamic import to avoid issues when running in browser
-    const { invoke } = await import('@tauri-apps/api/core');
-    
-    const checkoutUrl = await invoke<string>('create_checkout_session', {
-      userId,
-      userEmail: email,
-    });
-    
-    return checkoutUrl;
-  } catch (error) {
-    console.error('[Checkout] Error:', error);
-    throw error;
+export type RenewalResult = { url: string } | { processing: true };
+
+export async function billingRequest(
+  endpoint: 'create-checkout' | 'create-billing-portal' | 'renew-subscription',
+  token: string | null | undefined,
+  body: object = {},
+): Promise<RenewalResult> {
+  if (!token) throw new Error('Please sign in again.');
+  const sandbox = import.meta.env.DEV && import.meta.env.VITE_STRIPE_TEST === 'true';
+  const suffix = sandbox ? '-v2-test' : '-v2';
+  const response = await fetch(`${EDGE_FUNCTION_URL}/${endpoint}${suffix}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, apikey: SUPABASE_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45000),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Unable to verify billing. Please sign in again.');
+  if (data.url) {
+    const url = new URL(data.url);
+    if (url.protocol === 'https:' && ['checkout.stripe.com', 'billing.stripe.com', 'invoice.stripe.com'].includes(url.hostname)) {
+      return { url: url.href };
+    }
+  } else if (endpoint === 'renew-subscription') {
+    if (data.processing === true) return { processing: true };
   }
+  throw new Error('Unexpected billing response. Check your account before retrying.');
 }
 
 /**

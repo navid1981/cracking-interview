@@ -1,3 +1,4 @@
+import Icon, { type IconName } from '../Icon';
 import type { HotkeysConfig } from '../../services/hotkeys';
 import HotkeyKeys from '../HotkeyKeys';
 
@@ -8,9 +9,9 @@ interface Field {
   label: string;
 }
 
-const SECTIONS: Array<{ title: string; fields: Field[] }> = [
+const SECTIONS: Array<{ title: string; icon: IconName; fields: Field[] }> = [
   {
-    title: '🎯 Solve',
+    icon: 'target', title: 'Solve',
     fields: [
       { key: 'text', label: 'Chrome Content → Solve' },
       { key: 'screenshot', label: 'Screenshot → Solve' },
@@ -19,7 +20,7 @@ const SECTIONS: Array<{ title: string; fields: Field[] }> = [
     ],
   },
   {
-    title: '🧭 Navigation',
+    icon: 'move', title: 'Navigation',
     fields: [
       { key: 'scroll_up', label: 'Scroll up (Explanation)' },
       { key: 'scroll_down', label: 'Scroll down (Explanation)' },
@@ -30,7 +31,7 @@ const SECTIONS: Array<{ title: string; fields: Field[] }> = [
     ],
   },
   {
-    title: '⚙️ App',
+    icon: 'settings', title: 'App',
     fields: [
       { key: 'toggle_visibility', label: 'Show/Hide app window' },
       { key: 'quit_app', label: 'Quit app' },
@@ -55,7 +56,7 @@ export default function HotkeysSettingsTab({ draft, onDraftChange, platform, def
     <div className="hotkeys-panel">
       {SECTIONS.map(section => (
         <div className="hotkeys-section" key={section.title}>
-          <div className="hotkeys-section-title">{section.title}</div>
+          <div className="hotkeys-section-title"><Icon name={section.icon} /> {section.title}</div>
           <div className="hotkeys-two-col">
             {section.fields.map(field => (
               <div className="hotkey-field" key={field.key}>

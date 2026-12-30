@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import SetupChecklist from '../SetupChecklist';
 import { Shield } from '../StealthPreview';
 import AboutHelpSection from './AboutHelpSection';
@@ -105,8 +106,8 @@ export default function AppSettingsTab({
             {isMac && !hotkeySwallowingActive && (
               <div className="stealth-actions">
                 <div className="stealth-box-text">Hidden hotkeys need Accessibility permission (System Settings → Privacy & Security → Accessibility).</div>
-                <button type="button" className="stealth-btn primary" onClick={onRequestAccessibility}>🔑 Request macOS Permission</button>
-                <button type="button" className="stealth-btn" onClick={onRefreshStealthStatus}>🔄 Re-check Status</button>
+                <button type="button" className="stealth-btn primary" onClick={onRequestAccessibility}><Icon name="key" /> Request macOS Permission</button>
+                <button type="button" className="stealth-btn" onClick={onRefreshStealthStatus}><Icon name="refresh" /> Re-check Status</button>
               </div>
             )}
           </div>
@@ -139,7 +140,7 @@ export default function AppSettingsTab({
 
           <div className={`stealth-box ${isElevated ? 'is-active' : 'is-inactive'}`}>
             <div className="stealth-box-title">
-              {isElevated ? '🛡️ Running as Administrator' : '🛡️ Running with Standard Privileges'}
+              <Icon name="shield" /> {isElevated ? 'Running as Administrator' : 'Running with Standard Privileges'}
             </div>
             <div className="stealth-box-text">
               {runAsAdmin
@@ -153,7 +154,7 @@ export default function AppSettingsTab({
             {runAsAdmin && !isElevated && (
               <div className="stealth-actions">
                 <button type="button" className="stealth-btn primary" onClick={onRestartNow}>
-                  🔄 Restart Now
+                  <Icon name="refresh" /> Restart Now
                 </button>
               </div>
             )}

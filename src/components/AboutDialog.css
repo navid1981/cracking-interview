@@ -9,7 +9,7 @@
   color: var(--primary-blue); text-decoration: underline; font-size: 13px;
 }
 .about-support {
-  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--control-radius); padding: 10px 12px;
   background: var(--surface-alt); transition: border-color 0.2s;
 }
 .about-support.is-highlighted { border-color: var(--primary-blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-blue) 25%, transparent); }

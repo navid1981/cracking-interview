@@ -1,3 +1,4 @@
+import Icon from '../Icon';
 import TabDropdown from '../TabDropdown';
 import HotkeyKeys from '../HotkeyKeys';
 import { isAudio, isDisplay, type InputSource } from '../../services/inputSources';
@@ -56,7 +57,7 @@ export default function SourceBar({
             <button type="button" className={`listen-button${active ? ' is-active' : ''}`}
               onClick={onListen} disabled={audioLockedForFree}
               title={active ? 'Stop listening without sending' : 'Listen to system audio'}>
-              {active ? '■ Stop' : '🎙 Listen'}
+              <Icon name={active ? "stop" : "headphones"} /> {active ? 'Stop' : 'Listen'}
             </button>
           ) : <button
             onClick={onRefresh}
@@ -64,7 +65,7 @@ export default function SourceBar({
             title="Refresh Input Sources"
             disabled={isRefreshing}
           >
-            🔄
+            <Icon name="refresh" size={18} />
           </button>}
           <button 
             onClick={onSolve}
@@ -74,7 +75,7 @@ export default function SourceBar({
             aria-keyshortcuts={solveHotkeyRaw || undefined}
           >
             <span className="solve-button-label">
-              {audio ? 'Solve' : screenshot ? '📸 Solve' : '📝 Solve'}
+              {!audio && <Icon name={screenshot ? "camera" : "file"} />}Solve
               {shortcut && !audioLockedForFree && (
                 <HotkeyKeys hotkey={shortcut} isMac={isMacPlatform} size="compact" className="solve-button-hotkey" />
               )}

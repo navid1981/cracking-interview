@@ -1,4 +1,6 @@
-import type { UsageStats } from '../../services/supabase';
+import { useState } from 'react';
+import Icon from '../Icon';
+import type { RenewalResult, UsageStats } from '../../services/supabase';
 import { usageBarBackground } from './usageBar';
 
 interface Props {
@@ -15,13 +17,55 @@ interface Props {
   isSubscribing: boolean;
   onSubscribe: () => void;
   onManageSubscription: () => void;
+  cancelling?: boolean;
+  pastDue?: boolean;
+  audioActive?: boolean;
+  onRenew?: (periodStart: string) => Promise<RenewalResult>;
   onSignOut: () => void;
+}
+
+function Renewal({ stats, renew }: { stats: UsageStats; renew: NonNullable<Props['onRenew']> }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [pending, setPending] = useState(false);
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await renew(stats.period_start.toISOString());
+      setPending(true);
+      setMessage('url' in result
+        ? 'Complete payment in Stripe. Both limits reset after payment is confirmed.'
+        : 'Waiting for payment confirmation. Your usage will refresh automatically.');
+    } catch (error) {
+      setPending(false);
+      setMessage(error instanceof Error ? error.message : 'Check Manage Subscription before retrying.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="upgrade-section">
+      <h4>Monthly limit reached</h4>
+      <p>Wait until {stats.period_end.toLocaleDateString()} or review and pay in Stripe to start a new Pro month.
+        Unused time and allowances won’t roll over or be credited.</p>
+      {message && (pending ? <p role="status">{message}</p> : (
+        <p role="alert" className="renewal-error">
+          <strong>Renewal error:</strong> {message}
+        </p>
+      ))}
+      <button className="action-btn primary upgrade-btn" disabled={busy} onClick={submit}>
+        {busy ? 'Opening Stripe…' : pending ? 'Check or reopen Stripe' : 'Renew early'}
+      </button>
+    </section>
+  );
 }
 
 export default function AccountSettingsTab({
   email, isPaidUser, usageStats, freeCallsUsed, freeCallLimit, freeCallLimitLabel,
   proRequestLimitLabel, proAudioHoursLabel, proModelNames, hasStripeCustomer,
-  isSubscribing, onSubscribe, onManageSubscription, onSignOut,
+  isSubscribing, onSubscribe, onManageSubscription, onSignOut, onRenew, cancelling, pastDue, audioActive,
 }: Props) {
   const callsPct = isPaidUser && usageStats
     ? Math.min(100, (usageStats.requests_used / usageStats.requests_limit) * 100)
@@ -38,9 +82,9 @@ export default function AccountSettingsTab({
             <div className="account-email">{email}</div>
             <div className="account-tier">
               {isPaidUser ? (
-                <span className="tier-badge pro">✨ Pro Subscriber</span>
+                <span className="tier-badge pro"><Icon name="spark" /> Pro Subscriber</span>
               ) : (
-                <span className="tier-badge free">🎁 Free Tier</span>
+                <span className="tier-badge free"><Icon name="gift" /> Free Tier</span>
               )}
             </div>
           </div>
@@ -88,34 +132,42 @@ export default function AccountSettingsTab({
         );
       })()}
 
-      {!isPaidUser && (
+      {pastDue && <p>Payment is overdue. Update your payment method in Manage Subscription.</p>}
+      {!isPaidUser && !pastDue && (
         <div className="upgrade-section">
-          <h4>🚀 Upgrade to Pro</h4>
+          <h4><Icon name="spark" /> Upgrade to Pro</h4>
           <ul className="upgrade-benefits">
-            <li>✓ Stealth mode: hidden hotkeys and hidden window</li>
-            <li>✓ {proRequestLimitLabel} AI requests per month</li>
-            <li>✓ {proAudioHoursLabel} hours live audio listening per month</li>
-            {proModelNames && <li>✓ {proModelNames}</li>}
-            <li>✓ Audio input with transcription</li>
+            <li><Icon name="check" /> Stealth mode: hidden hotkeys and hidden window</li>
+            <li><Icon name="check" /> {proRequestLimitLabel} AI requests per month</li>
+            <li><Icon name="check" /> {proAudioHoursLabel} hours live audio listening per month</li>
+            {proModelNames && <li><Icon name="check" /> {proModelNames}</li>}
+            <li><Icon name="check" /> Audio input with transcription</li>
           </ul>
           <button
             className="action-btn primary upgrade-btn"
             onClick={onSubscribe}
             disabled={isSubscribing}
           >
-            {isSubscribing ? '⏳ Loading...' : '💳 Subscribe to Pro'}
+            {isSubscribing ? <><Icon name="clock" /> Loading...</> : <><Icon name="card" /> Subscribe to Pro</>}
           </button>
         </div>
       )}
 
-      {isPaidUser && hasStripeCustomer && (
+      {isPaidUser && hasStripeCustomer && usageStats && onRenew &&
+        usageStats.period_end.getTime() > Date.now() &&
+        (usageStats.requests_used >= usageStats.requests_limit || usageStats.audio_seconds_used >= usageStats.audio_seconds_limit) &&
+        (cancelling ? <p>Resume your subscription in Manage Subscription before renewing early.</p>
+          : audioActive ? <p>Stop listening before renewing early.</p>
+          : <Renewal key={usageStats.period_start.getTime()} stats={usageStats} renew={onRenew} />)}
+
+      {(isPaidUser || pastDue) && hasStripeCustomer && (
         <div className="manage-subscription">
           <button
             className="action-btn secondary"
             style={{ width: '100%' }}
             onClick={onManageSubscription}
           >
-            📋 Manage Subscription
+            <Icon name="copy" /> Manage Subscription
           </button>
         </div>
       )}
@@ -126,7 +178,7 @@ export default function AccountSettingsTab({
           onClick={onSignOut}
           style={{ width: '100%', marginTop: '20px' }}
         >
-          🚪 Sign Out
+          <Icon name="exit" /> Sign Out
         </button>
       </div>
     </>

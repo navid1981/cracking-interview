@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useState, useRef, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { RESERVED_NAMES, findNameConflicts, namesForbiddenToDocuments, toPlaceholderKey } from '../services/variables';
@@ -221,7 +222,7 @@ export default function DocumentManager({ onClose, existingPlaceholders, onSaved
 
         {conflicts.length > 0 && (
           <div className="doc-manager-warning" role="alert">
-            ⚠ {conflicts.map((c) => `{${c}}`).join(', ')} {conflicts.length === 1 ? 'is' : 'are'} used by more than one
+            <Icon name="alert" /> {conflicts.map((c) => `{${c}}`).join(', ')} {conflicts.length === 1 ? 'is' : 'are'} used by more than one
             variable, document or app placeholder. Rename or delete one of them.
           </div>
         )}

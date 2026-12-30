@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useState, useEffect } from 'react';
 import {
   PromptVariable,
@@ -200,7 +201,7 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
             title="Delete variable"
             aria-label="Delete variable"
           >
-            🗑
+            <Icon name="trash" />
           </button>
         )}
       </div>
@@ -220,7 +221,7 @@ export default function VariablesManager({ onClose, onSaved, documentNames }: Va
 
         {conflicts.length > 0 && (
           <div className="vars-warning" role="alert">
-            ⚠ {conflicts.map((c) => `{${c}}`).join(', ')} {conflicts.length === 1 ? 'is' : 'are'} used by more than one
+            <Icon name="alert" /> {conflicts.map((c) => `{${c}}`).join(', ')} {conflicts.length === 1 ? 'is' : 'are'} used by more than one
             variable, document or app placeholder. Rename or delete one of them.
           </div>
         )}

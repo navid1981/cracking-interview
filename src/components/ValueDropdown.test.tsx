@@ -25,8 +25,8 @@ describe('ValueDropdown', () => {
   it('value_dropdown_shows_edit_controls_by_default', () => {
     const html = render(false);
     expect(html).toContain('Spanish');
-    expect(html).toContain('✎');
-    expect(html).toContain('✕');
+    expect(html).toContain('ui-icon-edit');
+    expect(html).toContain('ui-icon-close');
     expect(html).toContain('Add value');
   });
 
@@ -34,8 +34,8 @@ describe('ValueDropdown', () => {
     const html = render(true);
     expect(html).toContain('Auto-detect (Multilingual)');
     expect(html).toContain('Spanish');
-    expect(html).not.toContain('✎');
-    expect(html).not.toContain('✕');
+    expect(html).not.toContain('ui-icon-edit');
+    expect(html).not.toContain('ui-icon-close');
     expect(html).not.toContain('Add value');
   });
 });

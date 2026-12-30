@@ -46,20 +46,22 @@ describe('AppHeader', () => {
   });
   it('free_user_quota_badge', () => {
     const html = render();
-    expect(html).toContain('🎁 2/4 calls');
+    expect(html).toContain('</svg> 2/4 calls');
     expect(html).toContain('title="2 of 4 lifetime free calls used"');
     expect(html).toContain('role="button"');
   });
 
   it('byo_key_badge', () => {
     const html = render({ usingByoKey: true });
-    expect(html).toContain('🔑 BYO Key');
+    expect(html).toContain('</svg> BYO Key');
     expect(html).toContain('Using your own Gemini API key (unlimited)');
   });
 
   it('pro_user_quota_badge', () => {
     const html = render({ isPaidUser: true, usageStats: stats });
-    expect(html).toContain('📊 42/150 · 🎧 1.0/10h');
+    expect(html).toContain('42/150');
+    expect(html).toContain('ui-icon-headphones');
+    expect(html).toContain('1.0/10h');
     expect(html).toContain('42 of 150 AI calls used this month · 1.0 of 10 audio hours');
     expect(html).not.toContain('role="button"');
   });
@@ -85,7 +87,7 @@ describe('AppHeader', () => {
 
   it('setup_badge', () => {
     const html = render({ setup: { oneTimeMissing: 1, steps: [{ done: true }, { done: false }, { done: false }] } });
-    expect(html).toContain('⚠ Setup 1/3');
+    expect(html).toContain('</svg> Setup 1/3');
     expect(render()).not.toContain('setup-badge');
   });
 });

@@ -122,7 +122,7 @@
   padding: 2px 0;
   line-height: 1;
 }
-.vars-delete:hover { color: #f44336; }
+.vars-delete:hover { color: var(--ph-red); }
 
 .vars-add-variable {
   align-self: flex-start;
@@ -142,7 +142,7 @@
 .vars-add-variable:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .vars-error {
-  color: #f44336;
+  color: var(--ph-red);
   font-size: 12px;
   margin-top: 12px;
   padding: 6px 10px;

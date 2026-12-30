@@ -68,7 +68,7 @@
 
 .doc-slot {
   border: 1px solid var(--border, #e0e0e0);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 12px;
   background: var(--input-bg, #f9f9f9);
   transition: border-color 0.2s;
@@ -77,7 +77,7 @@
   border-color: #4CAF50;
 }
 .doc-slot.error {
-  border-color: #f44336;
+  border-color: var(--ph-red);
 }
 .doc-slot.extracting {
   border-color: #2196F3;
@@ -129,7 +129,7 @@
   flex-shrink: 0;
 }
 .doc-slot-clear:hover {
-  color: #f44336;
+  color: var(--ph-red);
 }
 
 .doc-slot-file-row {
@@ -181,7 +181,7 @@
   color: #4CAF50;
 }
 .doc-slot-status.error {
-  color: #f44336;
+  color: var(--ph-red);
 }
 
 .doc-truncated {
@@ -190,7 +190,7 @@
 }
 
 .doc-save-error {
-  color: #f44336;
+  color: var(--ph-red);
   font-size: 12px;
   margin-top: 12px;
   padding: 6px 10px;
