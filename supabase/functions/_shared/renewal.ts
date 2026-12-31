@@ -20,6 +20,7 @@ export interface Subscription extends Period {
   id: string;
   metadata?: Record<string, string>;
   trial_end?: number | null;
+  discounts?: string[];
   automatic_tax?: { enabled: boolean };
   customer: string;
   status: string;
@@ -29,14 +30,16 @@ export interface Subscription extends Period {
   pause_collection?: unknown;
   schedule?: string | null;
   collection_method: string;
-  latest_invoice: { id: string; status: string; hosted_invoice_url?: string; billing_reason?: string } | null;
+  latest_invoice: { id: string; status: string; hosted_invoice_url?: string; billing_reason?: string;
+    total?: number; amount_due?: number; amount_paid?: number } | null;
   items: { data: (Period & {
     quantity: number;
     price: { id: string; product: string; tax_behavior?: string; unit_amount: number; currency: string; recurring?: { interval: string; interval_count: number } };
   })[] };
 }
 
-function prepaid(s: Subscription) {
+// Read-only compatibility for periods issued before the active-cycle cutover.
+export function prepaid(s: Subscription) {
   return s.status === "trialing" && !!s.metadata?.renewal_session &&
     Number(s.metadata.renewal_end) === s.trial_end && Number(s.metadata.renewal_start) > 0;
 }
@@ -58,6 +61,9 @@ export function validateRenewal(user: Account, s: Subscription, priceId: string,
   const { start, end } = period(s);
   const item = s.items.data[0];
   const price = item.price;
+  if (s.discounts?.length) {
+    throw new BillingError("Early renewal is unavailable while a subscription discount is active.");
+  }
   if (user.subscription_status !== "active" || (s.status !== "active" && !prepaid(s)) ||
       s.customer !== user.stripe_customer_id || s.id !== user.stripe_subscription_id ||
       s.cancel_at_period_end || s.cancel_at != null || s.pause_collection || s.schedule ||

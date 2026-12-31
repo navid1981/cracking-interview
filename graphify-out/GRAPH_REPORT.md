@@ -1,17 +1,17 @@
-# Graph Report - cracking-interview  (2026-12-30)
+# Graph Report - cracking-interview  (2026-12-31)
 
 ## Corpus Check
-- 243 files · ~1,061,396 words
+- 246 files · ~1,062,853 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 33 file(s) not represented in the graph (top: .css 16, (none) 12, .lock 1)
 
 ## Summary
-- 7199 nodes · 20272 edges · 277 communities (208 shown, 69 thin omitted)
+- 7203 nodes · 20286 edges · 285 communities (217 shown, 68 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 591 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d48ff5a1`
+- Built from commit: `5e29f216`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -24,27 +24,27 @@
 - PackageResolver
 - variables.ts
 - .call
-- TabDropdown.tsx
+- AI Prompt Builder ("Create with AI") — Design
 - .join
 - startsWith
 - main.rs
 - App.tsx
 - Scanner
 - .constructor
-- default
+- .lang
 - prompts.ts
-- apply
-- RequestSigner
+- nextTick
+- sort
 - resilience/mod.rs
-- authPersistence.ts
+- supabase.ts
 - stealth_hotkey.rs
 - selection.rs
-- addSchema
+- .has
 - trim
-- react
+- Icon.tsx
 - getIteratee
-- .init
-- BufferList
+- debug
+- .toString
 - ai_stream.rs
 - lock
 - toInteger
@@ -52,103 +52,103 @@
 - win-proctor.rs
 - windows.rs
 - pack
-- SSHBuffer
-- services/promptBuilder.ts
 - __read
+- services/promptBuilder.ts
+- PrivateKey
 - session.rs
-- fillInTable
-- .pipe
+- .unshift
+- _load_asyncToGenerator
 - glob
-- @tauri-apps/api
+- useAudioSession
 - .unsubscribe
-- .compare
-- .render
-- vitest
+- .parse
+- .write
+- Review Focus
 - .remove
 - then
 - AudioRecorder
-- parse
+- file
 - write
 - macos.rs
 - guardian.rs
-- .init
-- .reduce
+- .emit
+- Command
 - .read
 - object
 - nbi
-- init_macos_event_tap
+- replace
 - Authentication and Subscription System
-- indexOf
-- supabase.ts
-- dispatch_action
+- fillInTable
+- useSubscription.test.tsx
+- macos_event_tap_callback
 - wrapper
 - transcription.rs
 - limits.ts
 - isObjectLike
-- X9ECParameters
+- ECFieldElementFp
 - Extract-Text Feature Enhancement — Investigation & Plan
 - c_void
-- updateCheck.ts
+- .end
 - throwError
 - NoopReporter
-- .render
+- getChoice
 - BaseReporter
-- WebviewWindow
+- identity
 - auth_store.rs
 - Stealth Mode Architecture
 - chrome/mod.rs
-- start_window_self_healer
-- replace
+- main
+- indexOf
 - active_tab.rs
 - .handleSubmitEvents
 - mermaidFix.ts
-- done
+- .init
 - ConsoleReporter
 - DelayWhenSubscriber
 - AI Project Guide Overview
 - prompt-builder/index.ts
 - Cracking Interview LLC (Legal Entity)
-- ECFieldElementFp
+- NGramParser
 - debounce
-- _load_asyncToGenerator
+- _load_fs
 - JSONReporter
 - ZipBufferIterator
-- truncate
-- FormData
+- X9ECParameters
+- hasOwnProperty
 - launcher.rs
 - buffer
-- PackageReference
-- .has
+- .getPossibleConfigLocations
+- clamp
 - gemini.rs
 - compilerOptions
 - HotkeyAction
-- onErrorResumeNext
-- ref_https
+- TabDropdown.tsx
+- CookieJar
 - .connect
-- .clear
+- f
 - super
 - notification/index.ts
 - run.mjs
-- Audit
+- AuditSubscriber
 - audio.rs
-- __asyncGenerator
-- clamp
+- Readable
+- .validate
 - bcrypt_hash
 - Live Transcription
 - .match
-- isNumber
-- DistinctSubscriber
-- selected_text_via_uia
 - Prompt
-- .validate
-- CookieJar
-- CrackingInterview Marketing Strategy
+- extract
+- selected_text_via_uia
+- .destroy
+- addSchema
+- .getCookies
+- Video 1: Homepage Introduction Script
 - setup.rs
-- baseSet
-- devDependencies
+- isSymbol
+- package.json
 - DesktopSwitchAction
 - localCompile
-- DelaySubscriber
+- fillRange
 - addKeyword
 - LogicalTree
 - billing.ts
@@ -157,14 +157,14 @@
 - Step-by-Step Implementation Tasks
 - CheckboxPrompt
 - Monaco editor extraction strategies (API, models fallback, React fiber, rendered lines)
-- normalizeId
+- conversationHistory.ts
 - documents.rs
 - repeat
 - SwitchMapSubscriber
-- MergeScanSubscriber
-- .copy
-- ObserveOnSubscriber
-- macos_event_tap_callback
+- start_window_self_healer
+- operator
+- ThrottleSubscriber
+- cookie
 - _load_util
 - CombineLatestSubscriber
 - build-windows.ps1
@@ -172,34 +172,34 @@
 - ExpandSubscriber
 - NohoistResolver
 - .getQuestion
-- getPath
+- .setup
 - TabSession
-- MaterializeSubscriber
-- WsBrowserHandle
+- devDependencies
+- dependencies
 - bundle
 - setupSubscription
-- SseEvent
-- .finish
+- scripts
+- parseOperator
 - BufferTimeSubscriber
-- AppSettingsTab.tsx
-- race
+- Icon
+- SampleSubscriber
 - Anti-Kiosk Resilience Plan
-- hasOwnProperty
-- extend
+- build-macos.sh
+- writeScalar
 - .slice
 - MergeMapSubscriber
-- windows
-- factory
-- .reject
+- SetupChecklist.tsx
+- filter
+- .resolve
 - compilerOptions
-- parseConstructorArguments
-- .forEach
-- BufferToggleSubscriber
+- apply
+- .concat
+- shift
 - Store
 - assertHrtime
 - .shift
-- StringDecoder
-- ._run
+- .copy
+- writeNode
 - Active Chrome Tab as Input Source — Design
 - .request
 - BufferWhenSubscriber
@@ -207,49 +207,57 @@
 - DelayedStream
 - ExpandPrompt
 - TakeLastSubscriber
-- apply_nonactivating_panel
-- PasswordPrompt
-- EditorPrompt
-- DiagErrorBoundary
-- process_exe_and_elevation
+- lastIndexOf
+- TapSubscriber
+- parseConstructorArguments
+- detect
+- EverySubscriber
 - SingleSubscriber
-- ChromeTab
+- process_exe_and_elevation
 - OffscreenToggleAction
 - screenshot.rs
-- BaseFetcher
+- EditorPrompt
 - AsyncAction
 - BitbucketResolver
 - BufferReporter
-- chownr
+- .forEach
 - tauri.conf.json
+- _load_version
 - Caseless
-- cookie
+- parseInteger
 - requestFlush
 - FindValueSubscriber
 - HarWrapper
-- LruCache
+- SkipUntilSubscriber
 - CountSubscriber
 - Page noise filtering (nav, footer, cookie banner, widgets)
-- RetryWhenSubscriber
+- Review Focus
+- join_selection_fragments
 - .toString
-- TakeWhileSubscriber
+- .add
 - inlineRef
-- store_dir
+- ISO_2022
+- rng_get_byte
 - GitHubResolver
+- loadMissingSchema
 - ScanSubscriber
 - create-billing-portal/index.ts
-- .add
+- Subscriber
+- DefaultIfEmptySubscriber
 - AGENTS.md
 - Square310x310Logo.png (Windows Store Large Tile)
 - DebounceTimeSubscriber
+- LruCache
 - detectEncoding
 - _traverse
 - isDuplex
-- classify_refresh_status
-- join_selection_fragments
+- loadAsDirectory
+- SkipWhileSubscriber
 - Square44x44Logo.png (AI Chip App Icon)
 - AI Chip Icon (Square 89x89 Logo)
+- BufferSubscriber
 - image-question fixture (Criteria Corp image-only question)
+- cache
 - InternalDecoderCesu8
 - InternalEncoder
 - PrependBOMWrapper
@@ -257,11 +265,11 @@
 - Utf16BEEncoder
 - Utf16Encoder
 - restart-app.sh
+- TakeWhileSubscriber
+- doWrite
+- FilterSubscriber
 - rethrow
-- DefaultIfEmptySubscriber
-- SkipWhileSubscriber
-- NONACTIVATING_PANEL_ACTIVE
-- BufferSubscriber
+- ComGuard
 - PassThrough
 - cracking-interview
 - App Icon (AI Chip Logo)
@@ -270,11 +278,11 @@
 - App Icon (128x128) - AI Chip Design
 - App Icon (AI Chip)
 - StoreLogo.png (App Icon)
+- doFlattenIter
 - canvas-board fixture (FigJam canvas with bidi-glued editable text)
 - chart-svg fixture (SVG chart with text labels)
 - window
-- FilterSubscriber
-- ComGuard
+- getRcArgs
 
 ## God Nodes (most connected - your core abstractions)
 1. `__webpack_require__()` - 216 edges
@@ -313,283 +321,287 @@
 - **Monaco editor extraction fixtures** — tests_extract_fixtures_monaco_api_multifile, tests_extract_fixtures_monaco_models_fallback, tests_extract_fixtures_monaco_no_api, tests_extract_fixtures_monaco_react_multifile, tests_extract_fixtures_monaco_react_two_editors, tests_extract_fixtures_monaco_react_size_cap [INFERRED 0.85]
 - **Prompt variables, rework and builder specs** — docs_superpowers_specs_2026_11_30_prompt_variables_design, docs_superpowers_specs_2026_11_30_variables_screen_rework_design, docs_superpowers_specs_2026_11_30_ai_prompt_builder_design [INFERRED 0.85]
 
-## Communities (277 total, 69 thin omitted)
+## Communities (285 total, 68 thin omitted)
 
 ### Community 0 - "yarn-1.22.19.cjs"
 Cohesion: 0.00
-Nodes (214): RFC-1034, RFC-1123, RFC-2152, RFC-2617, RFC-3110, RFC-3339, RFC-3501, RFC-3986 (+206 more)
+Nodes (160): RFC-1034, RFC-1123, RFC-2152, RFC-2617, RFC-3110, RFC-3339, RFC-3501, RFC-3986 (+152 more)
 
 ### Community 1 - "__webpack_require__"
-Cohesion: 0.02
-Nodes (172): cliWidth(), findRc(), forwardSignalAndExit(), getRcConfigForCwd(), handleSignals(), hostedGitFragmentToGitUrl(), _interopRequireDefault(), _interopRequireWildcard() (+164 more)
+Cohesion: 0.03
+Nodes (137): default(), forwardSignalAndExit(), handleSignals(), _interopRequireDefault(), _interopRequireWildcard(), _load_access(), _load_add(), _load_aliases() (+129 more)
 
 ### Community 2 - ".push"
 Cohesion: 0.06
-Nodes (32): assert(), baseFilter(), DBCSCodec(), deepCopy(), dependenciesObjectToPatterns(), doFlattenIter(), done(), encodePax() (+24 more)
+Nodes (30): assert(), baseFilter(), DBCSCodec(), deepCopy(), defaults(), dependenciesObjectToPatterns(), fixWinEPERM(), fixWinEPERMSync() (+22 more)
 
 ### Community 3 - ".subscribe"
 Cohesion: 0.02
-Nodes (59): AnonymousSubject(), AuditOperator(), bufferCount(), BufferCountOperator(), combineAll(), dematerialize(), DeMaterializeOperator(), DeMaterializeSubscriber() (+51 more)
+Nodes (79): bufferCount(), BufferCountOperator(), bufferTime(), BufferTimeOperator(), bufferToggle(), BufferToggleOperator(), bufferWhen(), BufferWhenOperator() (+71 more)
 
 ### Community 4 - "baseClone"
 Cohesion: 0.03
-Nodes (80): arrayEach(), arrayFilter(), arrayIncludes(), arraySome(), assignMergeValue(), assignValue(), baseAssign(), baseAssignIn() (+72 more)
+Nodes (97): allocUnsafe(), arrayFilter(), arrayLikeKeys(), assignMergeValue(), baseAssign(), baseAssignIn(), baseClone(), baseConforms() (+89 more)
 
 ### Community 5 - "PackageResolver"
-Cohesion: 0.09
-Nodes (5): find(), ImportPackageRequest, ImportPackageResolver, _load_resolutionMap2(), PackageResolver
+Cohesion: 0.05
+Nodes (20): find(), getBundleAsset(), ImportPackageRequest, ImportResolver, _load_gistResolver2(), _load_hostedGitResolver2(), _load_index(), _load_logicalDependencyTree() (+12 more)
 
 ### Community 6 - "variables.ts"
 Cohesion: 0.06
-Nodes (85): Approaches considered (storage + worker sync), Constraints, Design, Goals, Intent, Left to the builder, Non-goals / anti-goals, Prompt Variables (replaces the Programming Language selector) — Design (+77 more)
+Nodes (82): Constraints, Design, Design, DocumentManager(), DocumentManagerProps, DocumentPlaceholder, emptySlot(), SlotState (+74 more)
 
 ### Community 7 - ".call"
 Cohesion: 0.03
-Nodes (46): Action(), AnimationFrameAction(), AsapAction(), BehaviorSubject(), BufferCountSubscriber(), BufferSkipCountSubscriber(), catchError(), CatchOperator() (+38 more)
+Nodes (49): Action(), AnimationFrameAction(), AnonymousSubject(), AsapAction(), AsyncSubject(), BehaviorSubject(), BufferCountSubscriber(), BufferSkipCountSubscriber() (+41 more)
 
-### Community 8 - "TabDropdown.tsx"
-Cohesion: 0.26
-Nodes (13): AudioSource, ChromeTab, decodeHtmlEntities(), DisplayInfo, getSourceSubtitle(), getSourceTitle(), InputSource, isAudio() (+5 more)
+### Community 8 - "AI Prompt Builder ("Create with AI") — Design"
+Cohesion: 0.07
+Nodes (24): AI Prompt Builder ("Create with AI") — Design, Docs, Flow, Goals, Intent, Left to the builder, Limits table, Non-goals / anti-goals (+16 more)
 
 ### Community 9 - ".join"
 Cohesion: 0.05
-Nodes (67): balance(), balanced(), braces(), brackets(), chmodShim(), coerceCreatePackageName(), elementToBuf(), embrace() (+59 more)
+Nodes (61): atAddr(), braceRegex(), braces(), chmodShim(), codeRegex(), coerceCreatePackageName(), colorSeverity(), makeAdvisoryTableRow() (+53 more)
 
 ### Community 10 - "startsWith"
 Cohesion: 0.06
-Nodes (12): BaseRegistry, ExoticResolver, _load_extends(), _load_url(), NpmRegistry, OneTimePasswordError, RequestManager, ResponseError (+4 more)
+Nodes (21): ExoticResolver, format(), isCommitHooksDisabled(), isOffline(), _load_extends(), _load_login(), _load_network(), _load_url() (+13 more)
 
 ### Community 11 - "main.rs"
 Cohesion: 0.03
-Nodes (47): AdminStatus, AI_IMAGE_TOTAL_BYTES, AIProxyResponse, AIProxyUsage, apply_macos_dock_hiding(), DEFAULT_AUDIO_TOGGLE_HOTKEY, DEFAULT_CAPTURE_SELECTION_HOTKEY, DEFAULT_MOVE_DOWN_HOTKEY (+39 more)
+Nodes (49): AdminStatus, AI_IMAGE_TOTAL_BYTES, AIProxyResponse, AIProxyUsage, apply_macos_dock_hiding(), DEFAULT_AUDIO_TOGGLE_HOTKEY, DEFAULT_CAPTURE_SELECTION_HOTKEY, DEFAULT_MOVE_DOWN_HOTKEY (+41 more)
 
 ### Community 12 - "App.tsx"
-Cohesion: 0.04
-Nodes (88): Task 2: App — streaming send, history, queue, counts, setting, AIConfig, App(), AuthScreen(), HotkeyKeys(), Props, Icon(), IconName (+80 more)
+Cohesion: 0.05
+Nodes (80): Task 2: App — streaming send, history, queue, counts, setting, AIConfig, App(), HotkeyKeys(), Props, Announcement, AnnouncementCard(), Props (+72 more)
 
 ### Community 13 - "Scanner"
 Cohesion: 0.07
-Nodes (9): ErrorHandler(), getQualifiedElementName(), hexValue(), JSXParser(), MultiError(), octalValue(), Scanner(), tokenize() (+1 more)
+Nodes (8): ErrorHandler(), getQualifiedElementName(), hexValue(), JSXParser(), MultiError(), Scanner(), tokenize(), Tokenizer()
 
 ### Community 14 - ".constructor"
 Cohesion: 0.07
-Nodes (29): addMapEntry(), addSetEntry(), allocUnsafe(), arrayReduce(), arrayToPromise(), baseToPairs(), baseWrapperValue(), cloneArrayBuffer() (+21 more)
+Nodes (29): addMapEntry(), addSetEntry(), arrayReduce(), arrayToPromise(), baseToPairs(), baseWrapperValue(), cloneArrayBuffer(), cloneDataView() (+21 more)
 
-### Community 15 - "default"
-Cohesion: 0.05
-Nodes (37): add(), settle(), checkOne(), default(), explodeGistFragment(), f(), GistResolver, Import (+29 more)
+### Community 15 - ".lang"
+Cohesion: 0.07
+Nodes (20): add(), Config, dirname(), explodeGistFragment(), explodeHostedGitFragment(), extractWorkspaces(), GlobalAdd, _load_conversion() (+12 more)
 
 ### Community 16 - "prompts.ts"
 Cohesion: 0.07
-Nodes (51): Global Constraints, Placeholder Chips in the Prompt Editor Implementation Plan, Review Focus, Task 1: `classifyPlaceholders`, Task 2: Chips UI in the editor, docs, insertAt(), InsertChips(), STATUS_CLASS (+43 more)
+Nodes (50): Global Constraints, Placeholder Chips in the Prompt Editor Implementation Plan, Review Focus, Task 1: `classifyPlaceholders`, Task 2: Chips UI in the editor, docs, QuickSelector(), insertAt(), InsertChips() (+42 more)
 
-### Community 17 - "apply"
-Cohesion: 0.02
-Nodes (112): addChunk(), afterTransform(), AnimationFrameScheduler(), apply(), AsapScheduler(), AsyncSubject(), before(), bin() (+104 more)
-
-### Community 18 - "RequestSigner"
+### Community 17 - "nextTick"
 Cohesion: 0.06
-Nodes (25): authorization(), calculateMac(), calculatePayloadHash(), checkData(), createIntegrity(), encodeRfc3986(), formatArgs(), fromData() (+17 more)
+Nodes (33): addChunk(), afterWrite(), callFinal(), chunkInvalid(), clearBuffer(), CorkedRequest(), ctor(), destroy() (+25 more)
+
+### Community 18 - "sort"
+Cohesion: 0.12
+Nodes (13): authorization(), canonicalizeHeaders(), canonicalizeResource(), encodeRfc3986(), InvalidAlgorithmError(), keysSorter(), RequestSigner(), rfc1123() (+5 more)
 
 ### Community 19 - "resilience/mod.rs"
 Cohesion: 0.04
 Nodes (48): authorize_quit(), authorize_quit_in_dir(), authorize_quit_without_app_handle(), AUTHORIZED_MARKER_TTL_SECS, AUTHORIZED_QUIT, AUTHORIZED_QUIT_FILE, clear_authorized_quit_in_dir(), default_os_config_dir() (+40 more)
 
-### Community 20 - "authPersistence.ts"
+### Community 20 - "supabase.ts"
 Cohesion: 0.08
-Nodes (36): Keychain Sign-In Plan, Global Constraints, Keychain Sign-In ("Keep me signed in") Implementation Plan, Review Focus, Task 1: Rust secret store and refresh command, Task 2: Keep me signed in, SignInForm(), SignInFormProps (+28 more)
+Nodes (41): Keychain Sign-In Plan, Global Constraints, Keychain Sign-In ("Keep me signed in") Implementation Plan, Review Focus, Task 1: Rust secret store and refresh command, Task 2: Keep me signed in, @supabase/supabase-js, @tauri-apps/api (+33 more)
 
 ### Community 21 - "stealth_hotkey.rs"
-Cohesion: 0.09
-Nodes (17): clashes_with_browser_or_os(), clashes_with_browser_tab_switch(), FALLBACK_SHORTCUTS_ACTIVE, HOOK_INITIALIZED, MAC_EVENT_TAP, MAC_RUN_LOOP, os_keycode_from_str(), parse_hotkey_string() (+9 more)
+Cohesion: 0.06
+Nodes (31): CFMachPortCreateRunLoopSource(), CFRelease(), CFRunLoopAddSource(), CFRunLoopGetCurrent(), CFRunLoopRun(), CFRunLoopStop(), CGEventTapCreate(), CGEventTapEnable() (+23 more)
 
 ### Community 22 - "selection.rs"
 Cohesion: 0.09
 Nodes (14): capture_selected_text(), capture_via_clipboard(), CGEventSourceFlagsState(), FLAG_ALT, FLAG_COMMAND, FLAG_CONTROL, FLAG_SHIFT, K_AX_ERROR_SUCCESS (+6 more)
 
-### Community 23 - "addSchema"
-Cohesion: 0.16
-Nodes (14): addInitialSchemas(), addSchema(), checkUnique(), useCustomRule(), compileAsync(), _compileAsync(), loadMissingSchema(), loadMetaSchemaOf() (+6 more)
+### Community 23 - ".has"
+Cohesion: 0.06
+Nodes (21): bin(), cleanDependencies(), cleanDepFromLockfile(), current(), fetch(), generateDisclaimer(), getNoMatchScore(), getYesMatchScore() (+13 more)
 
 ### Community 24 - "trim"
 Cohesion: 0.05
-Nodes (41): bytes(), _capitalize(), Comparator(), compareIdentifiers(), format(), gtr(), hyphenReplace(), inc() (+33 more)
+Nodes (39): charsEndIndex(), charsStartIndex(), Comparator(), compareIdentifiers(), gtr(), hyphenReplace(), inc(), intersects() (+31 more)
 
-### Community 25 - "react"
-Cohesion: 0.06
-Nodes (41): lucide-react, react, AuthScreenProps, AuthView, ForgotPasswordForm(), ForgotPasswordFormProps, LiveTranscript(), Props (+33 more)
+### Community 25 - "Icon.tsx"
+Cohesion: 0.08
+Nodes (31): IconName, icons, Props, Props, SolveFlowType, SolvePhase, SolveProgress(), Props (+23 more)
 
 ### Community 26 - "getIteratee"
-Cohesion: 0.03
-Nodes (114): arrayAggregator(), arrayEachRight(), arrayLikeKeys(), arrayMap(), arrayReduceRight(), baseAggregator(), baseAssignValue(), baseConforms() (+106 more)
+Cohesion: 0.04
+Nodes (73): arrayAggregator(), arrayEachRight(), arrayMap(), arrayReduceRight(), baseAggregator(), baseAssignValue(), baseDifference(), baseFindKey() (+65 more)
 
-### Community 27 - ".init"
-Cohesion: 0.10
-Nodes (13): Auth(), canonicalizeResource(), diffWithUnstable(), generateFindPackageLocator(), parseWithConflict(), Querystring(), Redirect(), request() (+5 more)
+### Community 27 - "debug"
+Cohesion: 0.06
+Nodes (27): Auth(), checkStream(), cookieCompare(), debug(), elementAt(), filterForNonReserved(), filterOutReservedFunctions(), first() (+19 more)
+
+### Community 28 - ".toString"
+Cohesion: 0.05
+Nodes (36): asciiToArray(), base64Text(), baseToString(), castSlice(), createCaseFirst(), createPadding(), curveFpEncodePointHex(), decodePax() (+28 more)
 
 ### Community 29 - "ai_stream.rs"
-Cohesion: 0.07
-Nodes (46): cancel_before_register_returns_cancelled_flag(), cancel_flag_round_trip(), CANCEL_POLL, cancel_stream(), cancelled(), chunk_wait(), CONNECT_TIMEOUT, end() (+38 more)
+Cohesion: 0.06
+Nodes (54): cancel_before_register_returns_cancelled_flag(), cancel_flag_round_trip(), CANCEL_POLL, cancel_stream(), cancelled(), chunk_wait(), CONNECT_TIMEOUT, delta() (+46 more)
 
 ### Community 30 - "lock"
-Cohesion: 0.12
-Nodes (16): acquireLock(), checkSync(), compromisedLock(), createTimeout(), getLockFile(), isLockStale(), lock(), lockSync() (+8 more)
+Cohesion: 0.16
+Nodes (15): acquireLock(), checkSync(), compromisedLock(), createTimeout(), getLockFile(), isLockStale(), lock(), lockSync() (+7 more)
 
 ### Community 31 - "toInteger"
-Cohesion: 0.03
-Nodes (75): arrayPush(), arraySample(), arraySampleSize(), arrayShuffle(), baseClamp(), baseFill(), baseFindIndex(), baseFlatten() (+67 more)
+Cohesion: 0.04
+Nodes (65): arrayPush(), arraySample(), arraySampleSize(), arrayShuffle(), baseClamp(), baseFill(), baseFlatten(), baseInRange() (+57 more)
 
 ### Community 32 - "AppHandle"
 Cohesion: 0.11
-Nodes (37): app_config_dir(), default_hotkeys(), delete_document_placeholder(), drop_fallbacks_hook_is_active(), get_default_hotkeys(), get_document_placeholders(), get_hotkeys(), get_stealth_status() (+29 more)
+Nodes (35): app_config_dir(), default_hotkeys(), delete_document_placeholder(), drop_fallbacks_hook_is_active(), get_default_hotkeys(), get_document_placeholders(), get_hotkeys(), get_stealth_status() (+27 more)
 
 ### Community 33 - "win-proctor.rs"
-Cohesion: 0.10
-Nodes (33): CloseDesktop(), CloseHandle(), CreateDesktopW(), DF_ALLOWOTHERACCOUNTHOOK, enum_windows_cb(), EnumWindows(), find_targets(), GENERIC_ALL (+25 more)
+Cohesion: 0.09
+Nodes (37): move_window_by(), resize_window(), toggle_window_offscreen_win32(), CloseDesktop(), CloseHandle(), CreateDesktopW(), DF_ALLOWOTHERACCOUNTHOOK, enum_windows_cb() (+29 more)
 
 ### Community 34 - "windows.rs"
 Cohesion: 0.09
 Nodes (37): CloseDesktop(), CloseHandle(), CreateProcessW(), CTRL_CLOSE_EVENT, DESKTOP_CREATEWINDOW, DESKTOP_READOBJECTS, DESKTOP_SWITCHDESKTOP, DF_ALLOWOTHERACCOUNTHOOK (+29 more)
 
 ### Community 35 - "pack"
-Cohesion: 0.07
-Nodes (48): A(), car25519(), core_hsalsa20(), core_salsa20(), crypto_box(), crypto_box_beforenm(), crypto_box_keypair(), crypto_box_open() (+40 more)
+Cohesion: 0.06
+Nodes (50): A(), car25519(), core_hsalsa20(), core_salsa20(), crypto_box(), crypto_box_beforenm(), crypto_box_keypair(), crypto_box_open() (+42 more)
 
-### Community 36 - "SSHBuffer"
-Cohesion: 0.12
-Nodes (11): fromBuffer(), getAlg(), int64ToDate(), KeyEncryptedError(), opensshCipherInfo(), parseDSA(), parseECDSA(), parseOneNum() (+3 more)
+### Community 36 - "__read"
+Cohesion: 0.10
+Nodes (19): elementToBuf(), fromBuffer(), int64ToDate(), KeyEncryptedError(), Local(), mpNormalize(), opensshCipherInfo(), parseDSA() (+11 more)
 
 ### Community 37 - "services/promptBuilder.ts"
-Cohesion: 0.05
-Nodes (61): Global Constraints, Prompt Builder Hardening Implementation Plan, Review Focus, Task 1: Server — atomic SQL functions + fail-closed charge, Task 2: App — dialog survives Settings, counts refresh, id loop, Task 3: Docs, Architecture, FormValue (+53 more)
+Cohesion: 0.06
+Nodes (59): Task 2: App — dialog survives Settings, counts refresh, id loop, Architecture, FormValue, friendlyError(), PromptBuilderDialog(), PromptBuilderDialogProps, buildAnswers(), checkNewPrompt() (+51 more)
 
-### Community 38 - "__read"
-Cohesion: 0.10
-Nodes (39): algToKeyType(), ecNormalize(), globMatch(), gTimeToDate(), Local(), mpNormalize(), parseDSAasn1(), pointFpEquals() (+31 more)
+### Community 38 - "PrivateKey"
+Cohesion: 0.14
+Nodes (29): countZeros(), PrivateKey(), readBitField(), readBitString(), readDate(), readECDSACurve(), Reader(), readExtension() (+21 more)
 
 ### Community 39 - "session.rs"
 Cohesion: 0.09
 Nodes (44): get_prompt_state(), save_prompt_state(), apply_restored_window_rect(), BuiltinPromptOverride, clamp_rect_to_monitors(), CustomPromptEntry, load_prompt_state(), load_snapshot_if_restore_mode() (+36 more)
 
-### Community 40 - "fillInTable"
-Cohesion: 0.33
-Nodes (7): allBlank(), cellsConflict(), conflictExists(), fillInTable(), layoutTable(), maxHeight(), maxWidth()
+### Community 40 - ".unshift"
+Cohesion: 0.27
+Nodes (5): CommentHandler(), createDebug(), debug(), selectColor(), useColors()
 
-### Community 41 - ".pipe"
-Cohesion: 0.07
-Nodes (10): forkJoin(), fromEventPattern(), Git, GitFetcher, HashStream, _load_crypto(), _load_gitRefResolver(), _load_gitSpawn() (+2 more)
+### Community 41 - "_load_asyncToGenerator"
+Cohesion: 0.11
+Nodes (7): Git, GitFetcher, HashStream, _load_asyncToGenerator(), _load_crypto(), _load_gitRefResolver(), _load_gitSpawn()
 
 ### Community 42 - "glob"
-Cohesion: 0.09
-Nodes (10): childrenIgnored(), finish(), glob(), globSync(), inflight(), isIgnored(), makeAbs(), ownProp() (+2 more)
-
-### Community 43 - "@tauri-apps/api"
 Cohesion: 0.06
-Nodes (42): @tauri-apps/api, newSession(), Options, Phase, RETRIES, connect(), emit(), events (+34 more)
+Nodes (26): balance(), balanced(), childrenIgnored(), collapse(), embrace(), expand(), extglob(), finish() (+18 more)
+
+### Community 43 - "useAudioSession"
+Cohesion: 0.08
+Nodes (33): newSession(), Options, Phase, RETRIES, connect(), emit(), events, opts (+25 more)
 
 ### Community 44 - ".unsubscribe"
-Cohesion: 0.08
-Nodes (10): AsyncScheduler(), InnerSubscriber(), SafeSubscriber(), sequenceEqual(), SequenceEqualCompareToSubscriber(), SequenceEqualOperator(), SequenceEqualSubscriber(), SubscriptionDelaySubscriber() (+2 more)
-
-### Community 45 - ".compare"
-Cohesion: 0.11
-Nodes (22): assocIndexOf(), baseSortedIndex(), cmp(), compare(), compareLoose(), customDefaultsAssignIn(), distinctUntilKeyChanged(), eq() (+14 more)
-
-### Community 46 - ".render"
 Cohesion: 0.06
-Nodes (24): big5(), BottomBar, clearLine(), clearNthLine(), contentType(), down(), eucNextChar(), gb_18030() (+16 more)
+Nodes (14): DelayMessage(), DelaySubscriber(), getPromiseCtor(), InnerSubscriber(), Observable(), ObserveOnMessage(), ObserveOnSubscriber(), OnErrorResumeNextSubscriber() (+6 more)
 
-### Community 47 - "vitest"
-Cohesion: 0.03
-Nodes (57): Live Audio Streaming Plan, Global Constraints, Live Audio Streaming Answers Implementation Plan, Review Focus, Task 1: Rust streaming command and SSE parser, Task 3: Rendering while streaming, docs, Mermaid Auto-Fix Design, Approaches considered (+49 more)
+### Community 45 - ".parse"
+Cohesion: 0.06
+Nodes (31): Phase 1 — Editor-aware extraction (highest priority), bytes(), calculateMac(), calculatePayloadHash(), checkData(), constructJavascriptFunction(), createIntegrity(), extractConflictVariants() (+23 more)
+
+### Community 46 - ".write"
+Cohesion: 0.09
+Nodes (23): base64End(), BottomBar, clean(), clearLine(), clearNthLine(), cliWidth(), down(), height() (+15 more)
+
+### Community 47 - "Review Focus"
+Cohesion: 0.33
+Nodes (5): Live Audio Streaming Plan, Live Audio Streaming Answers Implementation Plan, Review Focus, Task 1: Rust streaming command and SSE parser, Task 3: Rendering while streaming, docs
 
 ### Community 48 - ".remove"
-Cohesion: 0.08
-Nodes (8): AuditSubscriber(), DebounceOperator(), DebounceSubscriber(), DoublyLinkedList(), exhaust(), SwitchFirstOperator(), SwitchFirstSubscriber(), WindowSubscriber()
+Cohesion: 0.07
+Nodes (9): DebounceOperator(), DebounceSubscriber(), DoublyLinkedList(), MergeScanSubscriber(), race(), RaceOperator(), RaceSubscriber(), SwitchFirstSubscriber() (+1 more)
 
 ### Community 49 - "then"
-Cohesion: 0.17
-Nodes (14): then(), cmdShim(), cmdShimIfExists(), concatMap(), empty(), fetchAsyncQuestionProperty(), from(), _getMetadataWithPath() (+6 more)
+Cohesion: 0.19
+Nodes (12): then(), cmdShim(), cmdShimIfExists(), concatMap(), empty(), fetchAsyncQuestionProperty(), from(), _getMetadataWithPath() (+4 more)
 
 ### Community 50 - "AudioRecorder"
 Cohesion: 0.07
 Nodes (11): AppKit, AVFoundation, CoreGraphics, CoreMedia, Foundation, ScreenCaptureKit, AudioRecorder, AudioRecorderApp (+3 more)
 
-### Community 51 - "parse"
-Cohesion: 0.08
-Nodes (30): buildGraph(), collapse(), CommentHandler(), constructYamlFloat(), constructYamlInteger(), deriveBFS(), dir(), dirSync() (+22 more)
+### Community 51 - "file"
+Cohesion: 0.18
+Nodes (14): dir(), dirSync(), file(), fileSync(), _generateTmpName(), isEBADF(), isENOENT(), isExpectedError() (+6 more)
 
 ### Community 52 - "write"
-Cohesion: 0.15
-Nodes (28): dateToInt64(), getCertType(), signAsync(), toBuffer(), write(), writeBitField(), writeBitString(), writeECDSACurve() (+20 more)
+Cohesion: 0.16
+Nodes (28): dateToInt64(), ecNormalize(), getCertType(), signAsync(), toBuffer(), write(), writeBitString(), writeECDSACurve() (+20 more)
 
 ### Community 53 - "macos.rs"
-Cohesion: 0.09
-Nodes (26): CAN_JOIN_ALL_SPACES, compute_kiosk_collection_behavior(), FULL_SCREEN_AUXILIARY, FULL_SCREEN_PRIMARY, IGNORES_CYCLE, install_guardian_signal_guard(), install_sigterm_guard(), LAUNCH_AGENT_FILE_NAME (+18 more)
+Cohesion: 0.07
+Nodes (33): apply_nonactivating_panel(), CAN_JOIN_ALL_SPACES, compute_kiosk_collection_behavior(), FULL_SCREEN_AUXILIARY, FULL_SCREEN_PRIMARY, get_or_register_nonactivating_panel_class(), IGNORES_CYCLE, install_guardian_signal_guard() (+25 more)
 
 ### Community 54 - "guardian.rs"
 Cohesion: 0.08
 Nodes (26): GuardianPolicy, handle_early_cli_and_bootstrap(), HEALTHY_LIFETIME, InstanceLock, MAX_AAC_PROBES, MAX_FAST_DEATHS, RespawnDecision, ExitCleanly (+18 more)
 
-### Community 55 - ".init"
+### Community 55 - ".emit"
 Cohesion: 0.07
-Nodes (13): check(), flatten(), getUpdateCommand(), getUpdateInstaller(), GlobalAdd, info(), Install, list() (+5 more)
+Nodes (14): afterTransform(), CombinedStream(), done(), emit(), endReadable(), endReadableNT(), EventReporter, done() (+6 more)
 
-### Community 56 - ".reduce"
-Cohesion: 0.07
-Nodes (20): barrettMulTo(), barrettSqrTo(), buildRcArgs(), camelCase(), charSet(), cMulTo(), Command(), cSqrTo() (+12 more)
+### Community 56 - "Command"
+Cohesion: 0.11
+Nodes (6): Command(), humanReadableArgName(), loadNodeModules(), Option(), outputHelpIfNecessary(), pad()
 
 ### Community 57 - ".read"
-Cohesion: 0.14
-Nodes (10): documentRef(), expectIdstring(), Identifier(), idstring(), licenseRef(), parseToken(), [preformatSymbol](), ShellStringUnquoted (+2 more)
+Cohesion: 0.16
+Nodes (6): nReadingNextTick(), ReadStream$open(), [preformatSymbol](), ShellStringUnquoted, skipWhitespace(), Win32Context
 
 ### Community 58 - "object"
-Cohesion: 0.11
-Nodes (13): assertCompatible(), Certificate(), countZeros(), DiffieHellman(), ECPrivate(), Fingerprint(), generateED25519(), Key() (+5 more)
+Cohesion: 0.10
+Nodes (11): addRSAMissing(), assertCompatible(), Certificate(), DiffieHellman(), ECPrivate(), Fingerprint(), Key(), keyTypeToAlg() (+3 more)
 
 ### Community 59 - "nbi"
 Cohesion: 0.05
-Nodes (45): Barrett(), barrettConvert(), bnAdd(), bnAnd(), bnAndNot(), bnBitLength(), bnClearBit(), bnClone() (+37 more)
+Nodes (43): Barrett(), bnAdd(), bnAnd(), bnAndNot(), bnBitLength(), bnClearBit(), bnClone(), bnDivide() (+35 more)
 
-### Community 60 - "init_macos_event_tap"
-Cohesion: 0.19
-Nodes (9): CFMachPortCreateRunLoopSource(), CFRunLoopAddSource(), CFRunLoopGetCurrent(), CFRunLoopRun(), CFRunLoopStop(), CGEventTapCreate(), CGEventTapEnable(), init_macos_event_tap() (+1 more)
+### Community 60 - "replace"
+Cohesion: 0.06
+Nodes (38): applyStyle(), at(), brackets(), cleanup(), cleanUpCode(), createCompounder(), deburr(), endWith() (+30 more)
 
 ### Community 61 - "Authentication and Subscription System"
 Cohesion: 0.08
 Nodes (33): Centralized LLM Model Definitions (models.ts), AI Routing Logic (Proxy vs Direct BYO), AIResponseDisplay Component, Notification / Announcement System, Audio Recording Usage Limits, Auth Flow, Authentication and Subscription System, Billing Period vs Calendar Month Quota (+25 more)
 
-### Community 62 - "indexOf"
+### Community 62 - "fillInTable"
+Cohesion: 0.12
+Nodes (15): addColSpanCells(), addRowSpanCells(), allBlank(), cellsConflict(), ColSpanCell(), conflictExists(), fillInTable(), findDimension() (+7 more)
+
+### Community 63 - "useSubscription.test.tsx"
 Cohesion: 0.05
-Nodes (41): addColSpanCells(), addRowSpanCells(), canonicalizeHeaders(), ColSpanCell(), constructYamlBinary(), decodePax(), destroy(), dotSplit() (+33 more)
+Nodes (37): base, display, Props, render(), stats, tab, AccountSettingsTab(), Props (+29 more)
 
-### Community 63 - "supabase.ts"
-Cohesion: 0.07
-Nodes (34): Props, base, display, Props, render(), stats, tab, AccountSettingsTab() (+26 more)
-
-### Community 64 - "dispatch_action"
-Cohesion: 0.23
-Nodes (11): bring_to_front_without_focus(), dispatch_action(), dispatch_quit(), focus_on_show(), hide_window_native(), init_windows_hook(), refresh_stealth_hotkeys(), setup_stealth_hotkeys() (+3 more)
+### Community 64 - "macos_event_tap_callback"
+Cohesion: 0.14
+Nodes (14): bring_to_front_without_focus(), CGEventGetFlags(), CGEventGetIntegerValueField(), dispatch_action(), dispatch_quit(), focus_on_show(), hide_window_native(), hook_should_dispatch() (+6 more)
 
 ### Community 65 - "wrapper"
-Cohesion: 0.07
-Nodes (39): ary(), bnGCD(), chain(), composeArgs(), composeArgsRight(), countHolders(), createBind(), createCtor() (+31 more)
+Cohesion: 0.09
+Nodes (35): ary(), chain(), composeArgs(), composeArgsRight(), countHolders(), createBind(), createCtor(), createCurry() (+27 more)
 
 ### Community 66 - "transcription.rs"
 Cohesion: 0.10
 Nodes (18): capture_audio_to_channel(), DeepgramAlternative, DeepgramChannel, DeepgramResponse, DEFAULT_RECORDER_TIMEOUT_SECS, each_session_has_its_own_stop_flag(), finish_clears_active_only_for_the_current_session(), only_the_current_session_counts_as_current() (+10 more)
 
 ### Community 67 - "limits.ts"
-Cohesion: 0.12
-Nodes (28): AIRequest, corsHeaders, processRequest(), UserSubscription, corsHeaders, corsHeaders, corsHeaders, ALL_DOMAINS (+20 more)
+Cohesion: 0.11
+Nodes (28): AIRequest, corsHeaders, processRequest(), UserSubscription, corsHeaders, corsHeaders, corsHeaders, corsHeaders (+20 more)
 
 ### Community 68 - "isObjectLike"
-Cohesion: 0.09
-Nodes (34): baseExtremum(), baseGetTag(), baseGt(), baseIsArguments(), baseIsArrayBuffer(), baseIsDate(), baseIsMap(), baseIsRegExp() (+26 more)
+Cohesion: 0.07
+Nodes (42): baseGetTag(), baseIsArguments(), baseIsArrayBuffer(), baseIsDate(), baseIsMap(), baseIsRegExp(), baseIsSet(), baseIsTypedArray() (+34 more)
 
-### Community 69 - "X9ECParameters"
-Cohesion: 0.15
-Nodes (23): BigInteger(), curveFpDecodePointHex(), ECCurveFp(), ECKey(), ECPointFp(), ECPublic(), fromHex(), generateECDSA() (+15 more)
+### Community 69 - "ECFieldElementFp"
+Cohesion: 0.12
+Nodes (19): BigInteger(), curveFpDecodePointHex(), curveFpFromBigInteger(), ECFieldElementFp(), ECPointFp(), feFpAdd(), feFpDivide(), feFpMultiply() (+11 more)
 
 ### Community 70 - "Extract-Text Feature Enhancement — Investigation & Plan"
 Cohesion: 0.06
@@ -599,113 +611,121 @@ Nodes (30): 10. Implementation status (2026-10-10), 11. Implementation phases (f
 Cohesion: 0.16
 Nodes (17): AXUIElementCopyAttributeValue(), AXUIElementCreateSystemWide(), cf_string(), cf_string_to_rust(), CFGetTypeID(), CFRelease(), CFStringCreateWithCString(), CFStringGetCString() (+9 more)
 
-### Community 72 - "updateCheck.ts"
-Cohesion: 0.25
-Nodes (9): Props, render(), UpdateDialog(), CHECK_FAILED, failed(), isCurrentCheck(), SIGN_IN_TO_CHECK, UpdateState (+1 more)
+### Community 72 - ".end"
+Cohesion: 0.13
+Nodes (7): Duplex(), onend(), onEndNT(), RetryOperation(), setupReadlineOptions(), manager(), UI
 
 ### Community 73 - "throwError"
 Cohesion: 0.18
 Nodes (31): captureSegment(), charFromCodepoint(), _class(), composeNode(), escapedHexLen(), fromDecimalCode(), fromHexCode(), generateError() (+23 more)
 
 ### Community 74 - "NoopReporter"
-Cohesion: 0.10
-Nodes (4): getOneTimePassword(), NoopReporter, patchLchmod(), killSockets()
+Cohesion: 0.09
+Nodes (3): getOneTimePassword(), ImportPackageResolver, NoopReporter
 
-### Community 75 - ".render"
-Cohesion: 0.31
-Nodes (4): ListPrompt, listRender(), show(), toggle()
+### Community 75 - "getChoice"
+Cohesion: 0.23
+Nodes (5): getChoice(), ListPrompt, listRender(), show(), toggle()
 
-### Community 77 - "WebviewWindow"
-Cohesion: 0.18
-Nodes (12): apply_macos_fullscreen_overlay(), apply_macos_screen_capture_protection(), audio_display_image(), capture_preview_frame(), get_window_inner_size(), move_window_by(), preview_pointer(), preview_window_number() (+4 more)
+### Community 77 - "identity"
+Cohesion: 0.06
+Nodes (40): assocIndexOf(), baseExtremum(), baseGt(), baseLt(), baseMean(), baseSortedIndex(), baseSortedUniq(), baseSum() (+32 more)
 
 ### Community 78 - "auth_store.rs"
-Cohesion: 0.18
-Nodes (14): check_secret_name(), delete_secret_in(), file_store_is_private_to_the_user(), file_store_round_trip(), read_map(), read_secret_in(), REFRESH_TOKEN_NAME, SUPABASE_ANON_KEY (+6 more)
+Cohesion: 0.13
+Nodes (22): check_secret_name(), classify_refresh_status(), delete_secret_in(), file_store_is_private_to_the_user(), file_store_round_trip(), read_map(), read_secret_in(), REFRESH_TOKEN_NAME (+14 more)
 
 ### Community 79 - "Stealth Mode Architecture"
 Cohesion: 0.11
 Nodes (22): Settings App Tab, Global Hotkeys, Guardian / GUI / Desktop Worker Process Model, Hotkeys Settings UI, OS-Level Key Event Swallowing, Typing on Windows in Stealth (set_keyboard_input_mode), macOS Yield-and-Recover Defenses, macOS Full-Screen Overlay and Accessory Policy (+14 more)
 
 ### Community 80 - "chrome/mod.rs"
-Cohesion: 0.09
-Nodes (36): capture_screenshot(), capture_screenshot_http(), capture_screenshot_ws(), capture_thumbnail(), capture_thumbnail_http(), capture_thumbnail_inner(), capture_thumbnail_ws(), chrome_integration() (+28 more)
+Cohesion: 0.08
+Nodes (42): activate_tab(), capture_screenshot(), capture_screenshot_http(), capture_screenshot_ws(), capture_thumbnail(), capture_thumbnail_http(), capture_thumbnail_inner(), capture_thumbnail_ws() (+34 more)
 
-### Community 81 - "start_window_self_healer"
-Cohesion: 0.15
-Nodes (15): apply_windows_stealth(), remove_windows_stealth(), restore_macos_screen_capture_visibility(), save_stealth_preference(), set_keyboard_input_mode(), set_stealth_mode(), set_window_opacity(), apply_experimental_process_dacl_hardening() (+7 more)
+### Community 81 - "main"
+Cohesion: 0.16
+Nodes (18): apply_macos_fullscreen_overlay(), apply_macos_screen_capture_protection(), apply_windows_stealth(), audio_display_image(), capture_preview_frame(), initial_stealth(), main(), preview_pointer() (+10 more)
 
-### Community 82 - "replace"
-Cohesion: 0.03
-Nodes (68): Phase 1 — Editor-aware extraction (highest priority), addSuffix(), after(), applyStyle(), base64Text(), chalkTag(), cleanUpCode(), colorSeverity() (+60 more)
+### Community 82 - "indexOf"
+Cohesion: 0.04
+Nodes (49): barrettConvert(), barrettMulTo(), barrettSqrTo(), camelCase(), charSet(), checkForGypIfNeeded(), cMulTo(), constructYamlBinary() (+41 more)
 
 ### Community 83 - "active_tab.rs"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (22): ActiveTab, audio_chrome_tab(), collect_returns_once_each_window_has_visible_tab(), collect_stops_at_deadline(), collect_visibility(), collect_waits_for_all_when_window_has_no_visible_tab(), get_active_tabs(), ids() (+14 more)
 
 ### Community 84 - ".handleSubmitEvents"
-Cohesion: 0.29
-Nodes (3): Notification(), takeUntil(), TakeUntilOperator()
+Cohesion: 0.16
+Nodes (6): flatMap(), InputPrompt, mask(), PasswordPrompt, takeUntil(), TakeUntilOperator()
 
 ### Community 85 - "mermaidFix.ts"
-Cohesion: 0.05
-Nodes (36): AI Prompt Builder ("Create with AI") — Design, Docs, Flow, Goals, Intent, Left to the builder, Limits table, Non-goals / anti-goals (+28 more)
+Cohesion: 0.08
+Nodes (26): Mermaid Auto-Fix Design, Approaches considered, Design, Goals, Intent, Left to the builder, Mermaid Diagram Auto-Fix — Design, Non-goals / anti-goals (+18 more)
 
-### Community 86 - "done"
-Cohesion: 0.23
-Nodes (4): collect(), IconvLiteDecoderStream(), InputPrompt, done()
+### Community 86 - ".init"
+Cohesion: 0.10
+Nodes (15): check(), checkOne(), flatten(), Import, info(), Install, list(), _load_generatePnpMap() (+7 more)
 
 ### Community 87 - "ConsoleReporter"
-Cohesion: 0.12
+Cohesion: 0.14
 Nodes (3): ConsoleReporter, toIndex(), _load_treeHelper()
 
 ### Community 88 - "DelayWhenSubscriber"
-Cohesion: 0.14
-Nodes (6): delayWhen(), DelayWhenOperator(), DelayWhenSubscriber(), getPromiseCtor(), Observable(), SubscriptionDelayObservable()
+Cohesion: 0.15
+Nodes (5): delayWhen(), DelayWhenOperator(), DelayWhenSubscriber(), DistinctSubscriber(), SubscriptionDelayObservable()
 
 ### Community 89 - "AI Project Guide Overview"
-Cohesion: 0.11
-Nodes (23): ai_stream.rs SSE Streaming, App.tsx Orchestrator, Backend File Map (Rust/Tauri), Build Configuration, Code Cleanup for Release, Frontend File Map, Known Technical Debt, macOS Code Signing and Notarization (+15 more)
+Cohesion: 0.12
+Nodes (21): ai_stream.rs SSE Streaming, App.tsx Orchestrator, Backend File Map (Rust/Tauri), Build Configuration, Code Cleanup for Release, Frontend File Map, Known Technical Debt, macOS Code Signing and Notarization (+13 more)
 
 ### Community 90 - "prompt-builder/index.ts"
 Cohesion: 0.12
 Nodes (36): callModel(), checkQuota(), corsHeaders, ErrorCode, fail(), handleGenerate(), handleQuestions(), isUuid() (+28 more)
 
 ### Community 91 - "Cracking Interview LLC (Legal Entity)"
-Cohesion: 0.10
-Nodes (28): Cracking Interview LLC (Legal Entity), Texas Secretary of State Certificate of Filing, D-U-N-S Profile (Dun & Bradstreet), IRS Notice CP575G (EIN Assignment), Certificate of Formation - Limited Liability Company, Franchise Tax Accountability Questionnaire Summary, Texas Comptroller Franchise Tax Account Letter, Texas Sales and Use Tax Permit (+20 more)
+Cohesion: 0.14
+Nodes (23): Cracking Interview LLC (Legal Entity), Texas Secretary of State Certificate of Filing, D-U-N-S Profile (Dun & Bradstreet), IRS Notice CP575G (EIN Assignment), Certificate of Formation - Limited Liability Company, Franchise Tax Accountability Questionnaire Summary, Texas Comptroller Franchise Tax Account Letter, Texas Sales and Use Tax Permit (+15 more)
 
-### Community 92 - "ECFieldElementFp"
-Cohesion: 0.21
-Nodes (9): curveFpFromBigInteger(), ECFieldElementFp(), feFpAdd(), feFpDivide(), feFpMultiply(), feFpNegate(), feFpSquare(), feFpSubtract() (+1 more)
+### Community 92 - "NGramParser"
+Cohesion: 0.19
+Nodes (7): big5(), contentType(), eucNextChar(), gb_18030(), NGramParser(), sbcs(), sjis()
 
 ### Community 93 - "debounce"
-Cohesion: 0.18
-Nodes (13): debounce(), debounced(), flush(), invokeFunc(), leadingEdge(), remainingWait(), shouldInvoke(), timerExpired() (+5 more)
+Cohesion: 0.38
+Nodes (11): debounce(), debounced(), flush(), invokeFunc(), leadingEdge(), remainingWait(), shouldInvoke(), timerExpired() (+3 more)
 
-### Community 94 - "_load_asyncToGenerator"
+### Community 94 - "_load_fs"
 Cohesion: 0.05
-Nodes (48): BaseResolver, canonicalPath(), Config, dirname(), exists(), explodeHashedUrl(), extractWorkspaces(), fetchBundle() (+40 more)
+Nodes (41): BaseFetcher, blankObjectUndefined(), buildRcArgs(), exists(), explodeEntry(), FileResolver, findProjectRoot(), findRc() (+33 more)
 
 ### Community 96 - "ZipBufferIterator"
 Cohesion: 0.10
-Nodes (5): StaticArrayIterator(), StaticIterator(), ZipBufferIterator(), ZipOperator(), ZipSubscriber()
+Nodes (6): StaticArrayIterator(), StaticIterator(), zip(), ZipBufferIterator(), ZipOperator(), ZipSubscriber()
 
-### Community 97 - "truncate"
-Cohesion: 0.10
-Nodes (32): asciiToArray(), baseIndexOf(), baseToString(), castSlice(), charsEndIndex(), charsStartIndex(), codeRegex(), colorizeLines() (+24 more)
+### Community 97 - "X9ECParameters"
+Cohesion: 0.21
+Nodes (16): ECCurveFp(), ECKey(), ECPublic(), fromHex(), generateECDSA(), getSECCurveByName(), publicFromPrivateECDSA(), secp128r1() (+8 more)
+
+### Community 98 - "hasOwnProperty"
+Cohesion: 0.20
+Nodes (4): __exportStar(), FormData(), hasOwnProperty(), parallel()
 
 ### Community 99 - "launcher.rs"
 Cohesion: 0.11
-Nodes (19): CDP_CHROME_PID, CDP_PORT, ChromeSource, AppChrome, UserChrome, detect_user_chrome_port(), get_cdp_port(), get_cdp_status() (+11 more)
+Nodes (22): BrowserCmd, CDP_CHROME_PID, CDP_PORT, ChromeSource, AppChrome, UserChrome, detect_user_chrome_port(), get_cdp_port() (+14 more)
 
 ### Community 100 - "buffer"
-Cohesion: 0.17
-Nodes (12): addRSAMissing(), bigintToMpBuf(), buffer(), bufferSplit(), calculateDSAPublic(), calculateED25519Public(), calculateX25519Public(), dnssecTimestamp() (+4 more)
+Cohesion: 0.14
+Nodes (11): bigintToMpBuf(), buffer(), calculateDSAPublic(), calculateED25519Public(), calculateX25519Public(), dnssecTimestamp(), mpDenormalize(), rsaAlgFromOptions() (+3 more)
 
-### Community 102 - ".has"
+### Community 101 - ".getPossibleConfigLocations"
+Cohesion: 0.15
+Nodes (3): BaseRegistry, getGlobalPrefix(), _load_path2()
+
+### Community 102 - "clamp"
 Cohesion: 0.12
-Nodes (11): cleanDependencies(), fetch(), generateDisclaimer(), getNoMatchScore(), getYesMatchScore(), httpify(), _load_pack(), _load_promise() (+3 more)
+Nodes (16): barrettReduce(), bnpAddTo(), bnpBitwiseTo(), bnpDMultiply(), bnpFromRadix(), bnpFromString(), bnpLShiftTo(), bnpMultiplyLowerTo() (+8 more)
 
 ### Community 103 - "gemini.rs"
 Cohesion: 0.21
@@ -719,129 +739,125 @@ Nodes (18): compilerOptions, allowImportingTsExtensions, isolatedModules, jsx, l
 Cohesion: 0.13
 Nodes (13): HotkeyAction, AudioToggle, CaptureSelection, MoveDown, MoveLeft, MoveRight, MoveUp, QuitApp (+5 more)
 
-### Community 106 - "onErrorResumeNext"
-Cohesion: 0.25
-Nodes (5): first(), onErrorResumeNext(), OnErrorResumeNextOperator(), onErrorResumeNextStatic(), OnErrorResumeNextSubscriber()
+### Community 106 - "TabDropdown.tsx"
+Cohesion: 0.26
+Nodes (13): AudioSource, ChromeTab, decodeHtmlEntities(), DisplayInfo, getSourceSubtitle(), getSourceTitle(), InputSource, isAudio() (+5 more)
 
-### Community 107 - "ref_https"
-Cohesion: 0.38
-Nodes (4): corsHeaders, bufferToHex(), timingSafeEqual(), verifyStripeSignature()
+### Community 107 - "CookieJar"
+Cohesion: 0.16
+Nodes (6): bnModInverse(), CookieJar(), fromJSON(), jar(), jsonParse(), RequestJar()
 
 ### Community 108 - ".connect"
-Cohesion: 0.22
-Nodes (5): ConnectableObservable(), createConnectionSSL(), refCount(), RefCountOperator(), RefCountSubscriber()
+Cohesion: 0.16
+Nodes (7): ConnectableObservable(), ConnectableSubscriber(), createConnectionSSL(), createSecureSocket(), refCount(), RefCountOperator(), RefCountSubscriber()
 
-### Community 109 - ".clear"
-Cohesion: 0.13
-Nodes (7): groupBy(), GroupByOperator(), GroupBySubscriber(), GroupDurationSubscriber(), GroupedObservable(), InnerRefCountSubscription(), memoizeCapped()
+### Community 109 - "f"
+Cohesion: 0.29
+Nodes (7): __asyncDelegator(), verb(), __await(), f(), memoize(), memoizeCapped(), PromiseCapability()
 
 ### Community 110 - "super"
 Cohesion: 0.13
 Nodes (12): action_for_id(), build_menu(), GUIDE_URL, handle_menu_event(), MenuAction, About, CheckUpdates, ContactSupport (+4 more)
 
 ### Community 111 - "notification/index.ts"
-Cohesion: 0.21
-Nodes (11): ANNOUNCEMENTS, corsHeaders, getMatchingAnnouncement(), NotificationRequest, DOWNLOAD_PAGE_URL, downloadUrlFor(), isOlderVersion(), LATEST_APP_VERSION (+3 more)
+Cohesion: 0.19
+Nodes (12): ANNOUNCEMENTS, corsHeaders, getMatchingAnnouncement(), NotificationRequest, DOWNLOAD_PAGE_URL, downloadUrlFor(), isOlderVersion(), LATEST_APP_VERSION (+4 more)
 
 ### Community 112 - "run.mjs"
 Cohesion: 0.18
 Nodes (11): check(), CHROME_CANDIDATES, connect(), countOf(), extract(), FIXTURES, here, launchChrome() (+3 more)
 
-### Community 113 - "Audit"
-Cohesion: 0.29
-Nodes (3): Audit, _load_getTransitiveDevDependencies(), _load_hoistedTreeBuilder()
-
 ### Community 114 - "audio.rs"
-Cohesion: 0.17
+Cohesion: 0.18
 Nodes (9): Audio Helper Architecture (Swift + ScreenCaptureKit via XPC), compile_helper_from_source(), ensure_executable(), find_helper_binary(), MAX_RECORDING_SECONDS, prewarm_audio_recorder(), prewarm_helper(), warm_audio_capture() (+1 more)
 
-### Community 115 - "__asyncGenerator"
-Cohesion: 0.17
-Nodes (15): __asyncDelegator(), verb(), __asyncGenerator(), fulfill(), reject(), resume(), step(), verb() (+7 more)
+### Community 115 - "Readable"
+Cohesion: 0.11
+Nodes (14): __asyncGenerator(), fulfill(), reject(), resume(), settle(), step(), verb(), __asyncValues() (+6 more)
 
-### Community 116 - "clamp"
-Cohesion: 0.12
-Nodes (16): barrettReduce(), bnpAddTo(), bnpBitwiseTo(), bnpDMultiply(), bnpFromRadix(), bnpFromString(), bnpLShiftTo(), bnpMultiplyLowerTo() (+8 more)
+### Community 116 - ".validate"
+Cohesion: 0.15
+Nodes (12): afterRequest(), beforeRequest(), browser(), checkPropertyChange(), creator(), entry(), page(), pageTimings() (+4 more)
 
 ### Community 117 - "bcrypt_hash"
 Cohesion: 0.48
 Nodes (3): bcrypt_hash(), bcrypt_pbkdf(), stream2word()
 
 ### Community 118 - "Live Transcription"
-Cohesion: 0.11
-Nodes (23): Active Tab per Window Resolution, Swift Audio Capture Helper (ScreenCaptureKit/WASAPI), CDP Mode A: Your Chrome (DevToolsActivePort), CDP Mode B: App Chrome Fallback, Chrome CDP Integration, Code Editor Reading (Monaco/CodeMirror/Ace/React fiber), Conversation History and Trimming, CrackingInterview App (Tauri + React) (+15 more)
+Cohesion: 0.12
+Nodes (20): Active Tab per Window Resolution, Swift Audio Capture Helper (ScreenCaptureKit/WASAPI), CDP Mode A: Your Chrome (DevToolsActivePort), CDP Mode B: App Chrome Fallback, Chrome CDP Integration, Code Editor Reading (Monaco/CodeMirror/Ace/React fiber), Conversation History and Trimming, CrackingInterview App (Tauri + React) (+12 more)
 
 ### Community 119 - ".match"
-Cohesion: 0.08
-Nodes (29): asciiWords(), braceExpand(), checkObj(), checkProp(), coerce(), debug(), date(), date_time() (+21 more)
+Cohesion: 0.05
+Nodes (40): algToKeyType(), asciiWords(), braceExpand(), checkObj(), checkProp(), addError(), checkType(), coerce() (+32 more)
 
-### Community 120 - "isNumber"
-Cohesion: 0.17
-Nodes (7): findIndex(), getChoice(), isNaN(), isNumber(), Paginator, randomatic(), RawListPrompt
+### Community 120 - "Prompt"
+Cohesion: 0.25
+Nodes (4): getCheckbox(), Prompt, RawListPrompt, renderChoices()
 
-### Community 121 - "DistinctSubscriber"
-Cohesion: 0.12
-Nodes (5): distinct(), DistinctOperator(), DistinctSubscriber(), Subscriber(), WithLatestFromSubscriber()
+### Community 121 - "extract"
+Cohesion: 0.18
+Nodes (8): extract(), legacy(), ReadStream(), link(), mkdirfix(), parseUrl(), createReadStream(), wrapConversion()
 
 ### Community 122 - "selected_text_via_uia"
 Cohesion: 0.24
 Nodes (10): build_text_search_condition(), collect_renderer_children(), collect_top_windows_for_pid(), create_uiautomation(), extract_from_focused_and_ancestors(), extract_text_from_element(), hwnd_class_name(), probe_uia_candidates() (+2 more)
 
-### Community 123 - "Prompt"
-Cohesion: 0.22
-Nodes (6): createSecureSocket(), defaultOptions(), defaults(), mergeOptions(), Prompt, Table()
+### Community 123 - ".destroy"
+Cohesion: 0.09
+Nodes (13): ForeverAgent(), getConnectionName(), httpOverHttp(), httpOverHttps(), httpsOverHttp(), httpsOverHttps(), WriteStream$open(), patchLchmod() (+5 more)
 
-### Community 124 - ".validate"
+### Community 124 - "addSchema"
 Cohesion: 0.15
-Nodes (12): afterRequest(), beforeRequest(), browser(), checkPropertyChange(), creator(), entry(), page(), pageTimings() (+4 more)
+Nodes (20): addInitialSchemas(), addSchema(), checkUnique(), defaultMeta(), getFullPath(), _getId(), getJsonPointer(), getSchema() (+12 more)
 
-### Community 125 - "CookieJar"
-Cohesion: 0.12
-Nodes (10): canonicalDomain(), cookieCompare(), CookieJar(), defaultPath(), domainMatch(), getCookieContext(), jar(), MemoryCookieStore() (+2 more)
+### Community 125 - ".getCookies"
+Cohesion: 0.22
+Nodes (6): canonicalDomain(), defaultPath(), domainMatch(), getCookieContext(), MemoryCookieStore(), pathMatch()
 
-### Community 126 - "CrackingInterview Marketing Strategy"
-Cohesion: 0.25
-Nodes (7): Competitive Landscape (Interview Coder, LockedIn AI, etc.), Hacker News Show HN Strategy, CrackingInterview Marketing Strategy, Reddit Marketing Strategy (revised), Target Audience (job-seeking SWEs), Zoom Stealth Demo (Core Viral Asset), Script Section: Stealth Features Demo (Zoom split-screen)
+### Community 126 - "Video 1: Homepage Introduction Script"
+Cohesion: 0.16
+Nodes (12): Competitive Landscape (Interview Coder, LockedIn AI, etc.), Hacker News Show HN Strategy, CrackingInterview Marketing Strategy, Reddit Marketing Strategy (revised), Target Audience (job-seeking SWEs), Zoom Stealth Demo (Core Viral Asset), Script Section: Audio / Verbal Interview Mode Demo, CrackingInterview Video Scripts (+4 more)
 
 ### Community 127 - "setup.rs"
 Cohesion: 0.23
 Nodes (8): CGPreflightScreenCaptureAccess(), CGRequestScreenCaptureAccess(), chrome_installed(), platform(), request_screen_recording(), screen_recording_granted(), SetupStatus, status()
 
-### Community 128 - "baseSet"
-Cohesion: 0.10
-Nodes (34): baseGet(), baseHasIn(), baseInvoke(), baseIteratee(), baseMatches(), baseMatchesProperty(), basePick(), basePickBy() (+26 more)
+### Community 128 - "isSymbol"
+Cohesion: 0.06
+Nodes (54): arraySome(), assignValue(), baseGet(), baseHasIn(), baseInvoke(), baseIsEqual(), baseIsEqualDeep(), baseIsMatch() (+46 more)
 
-### Community 129 - "devDependencies"
-Cohesion: 0.07
-Nodes (28): dependencies, lucide-react, mermaid, react, react-dom, react-syntax-highlighter, @supabase/supabase-js, @tauri-apps/api (+20 more)
+### Community 129 - "package.json"
+Cohesion: 0.10
+Nodes (19): author, description, license, name, private, type, version, jsdom (+11 more)
 
 ### Community 130 - "DesktopSwitchAction"
 Cohesion: 0.15
 Nodes (10): res_enabled(), DesktopSwitchAction, NoOp, ReturnToDefault, SpawnWorker, StandByForDefault, DesktopSwitchState, ResilienceConfig (+2 more)
 
 ### Community 131 - "localCompile"
-Cohesion: 0.23
-Nodes (14): compile(), addLocalRef(), localCompile(), removeLocalRef(), replaceLocalRef(), resolvedRef(), resolveRef(), useDefault() (+6 more)
+Cohesion: 0.19
+Nodes (17): compile(), addLocalRef(), localCompile(), removeLocalRef(), replaceLocalRef(), resolvedRef(), resolveRef(), useCustomRule() (+9 more)
 
-### Community 132 - "DelaySubscriber"
-Cohesion: 0.27
-Nodes (4): delay(), DelayMessage(), DelayOperator(), DelaySubscriber()
+### Community 132 - "fillRange"
+Cohesion: 0.15
+Nodes (13): detectSeparator(), fillRange(), formatPadding(), formatStep(), hasBoth(), isCharClass(), isInvalidChar(), noAlphaNum() (+5 more)
 
 ### Community 133 - "addKeyword"
-Cohesion: 0.33
-Nodes (6): addKeyword(), _addRule(), checkDataType(), checkDataTypes(), customRuleCode(), toHash()
+Cohesion: 0.14
+Nodes (14): identifier, addKeyword(), _addRule(), checkDataType(), checkDataTypes(), customRuleCode(), escapeFragment(), escapeJsonPointer() (+6 more)
 
 ### Community 134 - "LogicalTree"
-Cohesion: 0.20
-Nodes (5): P, addError(), checkType(), LogicalTree, promiseMap()
+Cohesion: 0.21
+Nodes (6): P, addChild(), lockTree(), LogicalTree, makeNode(), promiseMap()
 
 ### Community 135 - "billing.ts"
-Cohesion: 0.11
-Nodes (30): accountFields, billingHandler(), checkout(), database(), DB, headers, renew(), RenewalRequest (+22 more)
+Cohesion: 0.10
+Nodes (31): accountFields, billingHandler(), checkout(), database(), DB, headers, paymentReversed(), renew() (+23 more)
 
 ### Community 136 - "ExternalEditor"
-Cohesion: 0.32
-Nodes (5): edit(), editAsync(), ExternalEditor(), guessName(), guessNameFallback()
+Cohesion: 0.35
+Nodes (3): edit(), editAsync(), ExternalEditor()
 
 ### Community 137 - "prompt_builder.rs"
 Cohesion: 0.17
@@ -855,41 +871,37 @@ Nodes (20): Anti-Kiosk & Process Resilience Implementation Plan (Enhanced Synthe
 Cohesion: 0.17
 Nodes (12): Monaco editor extraction strategies (API, models fallback, React fiber, rendered lines), coding-monaco fixture (LeetCode Monaco virtualized lines), monaco-api-multifile fixture (window.monaco getEditors/getModels), monaco-models-fallback fixture (getModels fallback), monaco-no-api fixture (rendered lines sorted by position), monaco-react-extensionless fixture (Dockerfile/Makefile names), monaco-react-file-count-cap fixture (max 20 extra files), monaco-react-multifile fixture (editor via React fiber, CoderPad-like) (+4 more)
 
-### Community 141 - "normalizeId"
-Cohesion: 0.33
-Nodes (10): getFullPath(), _getId(), _getSchemaObj(), MissingRefError(), normalizeId(), removeSchema(), resolveIds(), resolveRecursive() (+2 more)
+### Community 141 - "conversationHistory.ts"
+Cohesion: 0.24
+Nodes (9): ChatMessage, estimateTokens(), KEEP_RECENT_MESSAGES, MAX_HISTORY_TOKENS, SUMMARY_CHAR_LIMIT, first, sys, trimConversationHistory() (+1 more)
 
 ### Community 142 - "documents.rs"
-Cohesion: 0.30
+Cohesion: 0.27
 Nodes (11): DocumentPlaceholder, documents_config_path(), extract_doc(), extract_docx(), extract_pdf(), extract_text_from_bytes(), extract_text_from_ooxml(), extract_txt() (+3 more)
 
 ### Community 143 - "repeat"
-Cohesion: 0.29
+Cohesion: 0.26
 Nodes (4): baseRepeat(), Cell(), repeat(), sumPlusOne()
 
 ### Community 144 - "SwitchMapSubscriber"
 Cohesion: 0.22
 Nodes (3): switchMap(), SwitchMapOperator(), SwitchMapSubscriber()
 
-### Community 145 - "MergeScanSubscriber"
-Cohesion: 0.28
-Nodes (3): mergeScan(), MergeScanOperator(), MergeScanSubscriber()
+### Community 145 - "start_window_self_healer"
+Cohesion: 0.29
+Nodes (6): apply_experimental_process_dacl_hardening(), build_window_diag_snapshot(), install_window_protect_subclass(), protected_window_proc(), start_window_self_healer(), IsWindowVisible()
 
-### Community 146 - ".copy"
-Cohesion: 0.31
-Nodes (7): addDraft6MetaSchema(), addMetaSchema(), Ajv(), chooseGetId(), copyBuffer(), formats(), getMetaSchemaOptions()
-
-### Community 147 - "ObserveOnSubscriber"
-Cohesion: 0.31
-Nodes (4): observeOn(), ObserveOnMessage(), ObserveOnOperator(), ObserveOnSubscriber()
-
-### Community 148 - "macos_event_tap_callback"
-Cohesion: 0.17
-Nodes (9): CFRelease(), CGEventGetFlags(), CGEventGetIntegerValueField(), hook_should_dispatch(), macos_event_tap_callback(), request_accessibility_permission(), send_mask_key(), teardown_stealth_hotkeys() (+1 more)
+### Community 146 - "operator"
+Cohesion: 0.22
+Nodes (10): baseToNumber(), createMathOperation(), createRelationalOperation(), documentRef(), expectIdstring(), Identifier(), idstring(), licenseRef() (+2 more)
 
 ### Community 149 - "_load_util"
 Cohesion: 0.18
 Nodes (3): _load_util(), ProgressBar, Spinner
+
+### Community 150 - "CombineLatestSubscriber"
+Cohesion: 0.25
+Nodes (3): combineLatest(), CombineLatestOperator(), CombineLatestSubscriber()
 
 ### Community 151 - "build-windows.ps1"
 Cohesion: 0.18
@@ -900,144 +912,148 @@ Cohesion: 0.22
 Nodes (3): ExhauseMapOperator(), exhaustMap(), ExhaustMapSubscriber()
 
 ### Community 155 - ".getQuestion"
-Cohesion: 0.32
-Nodes (3): binarySearch(), IteratedChar(), mbcs()
+Cohesion: 0.20
+Nodes (4): binarySearch(), ConfirmPrompt, IteratedChar(), mbcs()
 
-### Community 156 - "getPath"
+### Community 156 - ".setup"
 Cohesion: 0.25
-Nodes (8): identifier, escapeFragment(), escapeJsonPointer(), escapeQuotes(), getPath(), getPathExpr(), getProperty(), joinPaths()
+Nodes (6): constructProxyHeaderWhiteList(), constructProxyHost(), constructTunnelFnName(), constructTunnelOptions(), getTunnelFn(), Tunnel()
 
 ### Community 157 - "TabSession"
-Cohesion: 0.20
+Cohesion: 0.22
 Nodes (3): TabSession, Http, Ws
 
-### Community 158 - "MaterializeSubscriber"
-Cohesion: 0.29
-Nodes (3): materialize(), MaterializeOperator(), MaterializeSubscriber()
+### Community 158 - "devDependencies"
+Cohesion: 0.20
+Nodes (10): devDependencies, jsdom, @tauri-apps/cli, @types/react, @types/react-dom, @types/react-syntax-highlighter, typescript, vite (+2 more)
 
-### Community 159 - "WsBrowserHandle"
-Cohesion: 0.36
-Nodes (4): BrowserCmd, spawn_ws_browser_connection(), try_ws_connect_and_verify(), WsBrowserHandle
+### Community 159 - "dependencies"
+Cohesion: 0.22
+Nodes (9): dependencies, lucide-react, mermaid, react, react-dom, react-syntax-highlighter, @supabase/supabase-js, @tauri-apps/api (+1 more)
 
 ### Community 160 - "bundle"
-Cohesion: 0.20
-Nodes (10): bundle, active, icon, longDescription, macOS, resources, shortDescription, targets (+2 more)
+Cohesion: 0.12
+Nodes (17): bundle, active, icon, longDescription, macOS, resources, shortDescription, targets (+9 more)
 
 ### Community 161 - "setupSubscription"
-Cohesion: 0.14
-Nodes (14): detect(), detectAll(), detectFile(), detectFileAll(), detectFileAllSync(), detectFileSync(), fromEvent(), handler() (+6 more)
+Cohesion: 0.50
+Nodes (4): isEventTarget(), isJQueryStyleEventEmitter(), isNodeStyleEventEmitter(), setupSubscription()
 
-### Community 162 - "SseEvent"
-Cohesion: 0.27
-Nodes (8): delta(), parse_line(), SseEvent, Delta, Done, Error, Finished, SseParser
+### Community 162 - "scripts"
+Cohesion: 0.22
+Nodes (9): scripts, build, dev, preview, tauri, tauri:build, tauri:dev, test (+1 more)
 
-### Community 163 - ".finish"
-Cohesion: 0.09
-Nodes (22): afterWrite(), clearBuffer(), CorkedRequest(), decodeChunk(), doWrite(), hasMore(), makeBinaryOpParser(), needFinish() (+14 more)
+### Community 163 - "parseOperator"
+Cohesion: 0.46
+Nodes (8): makeBinaryOpParser(), parseAtom(), parseLicense(), parseLicenseRef(), parseOperator(), parseParenthesizedExpression(), parseWith(), token()
 
 ### Community 164 - "BufferTimeSubscriber"
-Cohesion: 0.24
-Nodes (6): bufferTime(), BufferTimeOperator(), BufferTimeSubscriber(), dispatchBufferClose(), dispatchBufferCreation(), dispatchBufferTimeSpanOnly()
+Cohesion: 0.40
+Nodes (4): BufferTimeSubscriber(), dispatchBufferClose(), dispatchBufferCreation(), dispatchBufferTimeSpanOnly()
 
-### Community 165 - "AppSettingsTab.tsx"
-Cohesion: 0.06
-Nodes (32): AboutDialog(), Props, base, Props, render(), AboutHelpSection(), Props, AppSettingsTab() (+24 more)
-
-### Community 166 - "race"
-Cohesion: 0.29
-Nodes (3): race(), RaceOperator(), RaceSubscriber()
+### Community 165 - "Icon"
+Cohesion: 0.03
+Nodes (66): Global Constraints, react, react-dom, vitest, AboutDialog(), Props, base, Props (+58 more)
 
 ### Community 167 - "Anti-Kiosk Resilience Plan"
 Cohesion: 0.25
 Nodes (7): Anti-Kiosk Resilience Plan, Assessment Event Simulator test harness, Building & Running, macOS (`mac-proctor.swift`), Proctor & Kiosk Attack Simulators (`tools/proctor-sim`), Verification Matrix (Before vs. After Implementation), Windows (`win-proctor.rs`)
 
-### Community 168 - "hasOwnProperty"
-Cohesion: 0.47
-Nodes (3): __exportStar(), hasOwnProperty(), usesLicenseRef()
+### Community 168 - "build-macos.sh"
+Cohesion: 0.43
+Nodes (5): Code Signing the .app Bundle (Hardened Runtime), fail(), ok(), build-macos.sh script, step()
 
-### Community 169 - "extend"
-Cohesion: 0.07
-Nodes (34): blockHeader(), chooseScalarStyle(), compileStyleAliases(), compileStyleMap(), constructor(), detectType(), dump(), encodeHex() (+26 more)
+### Community 169 - "writeScalar"
+Cohesion: 0.20
+Nodes (14): blockHeader(), chooseScalarStyle(), dropEndingNewline(), encodeHex(), escapeString(), indentString(), isPlainSafe(), isPlainSafeFirst() (+6 more)
 
 ### Community 170 - ".slice"
-Cohesion: 0.06
-Nodes (32): buildStyle(), constructJavascriptRegExp(), copyFromBuffer(), copyFromBufferString(), customDecodeURIComponent(), DBCSDecoder(), DBCSEncoder(), decode() (+24 more)
+Cohesion: 0.04
+Nodes (39): addSuffix(), BufferList(), bufferSplit(), buildStyle(), _classCallCheck(), constructJavascriptRegExp(), constructYamlTimestamp(), copyFromBuffer() (+31 more)
 
 ### Community 171 - "MergeMapSubscriber"
 Cohesion: 0.27
 Nodes (3): mergeMap(), MergeMapOperator(), MergeMapSubscriber()
 
-### Community 172 - "windows"
-Cohesion: 0.29
-Nodes (7): windows, installerIcon, installMode, certificateThumbprint, digestAlgorithm, nsis, timestampUrl
+### Community 172 - "SetupChecklist.tsx"
+Cohesion: 0.33
+Nodes (7): getSetupSteps(), PrivacyPane, Props, SetupStatus, SetupStep, StepId, useSetupStatus()
 
-### Community 174 - "factory"
-Cohesion: 0.13
-Nodes (20): any(), cache(), contains(), diff(), factory(), getShallowProperty(), hasShallowProperty(), set() (+12 more)
+### Community 174 - "filter"
+Cohesion: 0.27
+Nodes (13): any(), contains(), diff(), filter(), ignoreLinesToRegex(), isMatch(), makeRe(), match() (+5 more)
 
-### Community 175 - ".reject"
-Cohesion: 0.12
-Nodes (18): __awaiter(), fulfilled(), rejected(), step(), co(), next(), onFulfilled(), onRejected() (+10 more)
+### Community 175 - ".resolve"
+Cohesion: 0.06
+Nodes (34): __awaiter(), fulfilled(), rejected(), step(), BaseResolver, canonicalPath(), chownr(), co() (+26 more)
 
 ### Community 176 - "compilerOptions"
 Cohesion: 0.25
 Nodes (7): compilerOptions, allowSyntheticDefaultImports, composite, module, moduleResolution, skipLibCheck, include
 
-### Community 177 - "parseConstructorArguments"
-Cohesion: 0.22
-Nodes (6): dumpException(), parseConstructorArguments(), SError(), validateJsonObjectJS(), VError(), WError()
+### Community 177 - "apply"
+Cohesion: 0.06
+Nodes (58): after(), AnimationFrameScheduler(), apply(), applyOptions(), AsapScheduler(), baseDelay(), before(), build() (+50 more)
 
-### Community 178 - ".forEach"
-Cohesion: 0.05
-Nodes (44): abort(), addChild(), atAddr(), chownrSync(), clean(), cleanLockfile(), cleanDepFromLockfile(), combineLatest() (+36 more)
+### Community 178 - ".concat"
+Cohesion: 0.18
+Nodes (6): flattenUnsubscriptionErrors(), HoistManifest, PackageHoister, some(), supportsColor(), testParameter()
 
-### Community 179 - "BufferToggleSubscriber"
-Cohesion: 0.26
-Nodes (3): bufferToggle(), BufferToggleOperator(), BufferToggleSubscriber()
+### Community 179 - "shift"
+Cohesion: 0.11
+Nodes (7): AsyncScheduler(), BufferToggleSubscriber(), getStateLength(), WriteStream(), shift(), VirtualTimeScheduler(), WindowCountSubscriber()
 
 ### Community 181 - "assertHrtime"
 Cohesion: 0.33
 Nodes (7): assertHrtime(), hrtimeAccum(), hrtimeAdd(), hrtimeDiff(), hrtimeMicrosec(), hrtimeMillisec(), hrtimeNanosec()
+
+### Community 183 - ".copy"
+Cohesion: 0.31
+Nodes (7): addDraft6MetaSchema(), addMetaSchema(), Ajv(), chooseGetId(), copyBuffer(), formats(), getMetaSchemaOptions()
+
+### Community 184 - "writeNode"
+Cohesion: 0.31
+Nodes (8): detectType(), generateNextLine(), writeBlockMapping(), writeBlockSequence(), writeFlowMapping(), writeFlowSequence(), writeNode(), YAMLException()
 
 ### Community 185 - "Active Chrome Tab as Input Source — Design"
 Cohesion: 0.22
 Nodes (8): Active Chrome Tab Design, Active Chrome Tab as Input Source — Design, Approaches considered, Design, Goals, Intent, Left to the builder, Non-goals / anti-goals
 
 ### Community 186 - ".request"
-Cohesion: 0.16
-Nodes (3): GitLabResolver, HostedGitResolver, _load_git()
-
-### Community 187 - "BufferWhenSubscriber"
-Cohesion: 0.24
-Nodes (3): bufferWhen(), BufferWhenOperator(), BufferWhenSubscriber()
+Cohesion: 0.10
+Nodes (6): Audit, fetchBundle(), GitLabResolver, HostedGitResolver, _load_getTransitiveDevDependencies(), _load_hoistedTreeBuilder()
 
 ### Community 189 - "serde"
 Cohesion: 0.52
 Nodes (4): AIConfig, query_with_images(), query_with_text(), validate_config()
 
 ### Community 191 - "ExpandPrompt"
-Cohesion: 0.23
-Nodes (5): ExpandPrompt, getCheckbox(), renderChoices(), uniq(), where()
+Cohesion: 0.17
+Nodes (5): ExpandPrompt, findIndex(), Paginator, uniq(), where()
 
 ### Community 192 - "TakeLastSubscriber"
 Cohesion: 0.33
 Nodes (3): takeLast(), TakeLastOperator(), TakeLastSubscriber()
 
-### Community 193 - "apply_nonactivating_panel"
-Cohesion: 0.29
-Nodes (5): apply_nonactivating_panel(), get_or_register_nonactivating_panel_class(), set_panel_keyboard_focus(), start_window_self_healer(), test_nonactivating_panel_class_registration()
+### Community 193 - "lastIndexOf"
+Cohesion: 0.17
+Nodes (13): arrayEach(), arrayIncludes(), baseFindIndex(), baseIndexOf(), baseIsNaN(), filterTree(), findLastIndex(), getParent() (+5 more)
 
-### Community 197 - "process_exe_and_elevation"
+### Community 194 - "TapSubscriber"
+Cohesion: 0.29
+Nodes (3): DoOperator(), tap(), TapSubscriber()
+
+### Community 195 - "parseConstructorArguments"
+Cohesion: 0.22
+Nodes (6): dumpException(), parseConstructorArguments(), SError(), validateJsonObjectJS(), VError(), WError()
+
+### Community 196 - "detect"
+Cohesion: 0.25
+Nodes (8): detect(), detectAll(), detectFile(), detectFileAll(), detectFileAllSync(), detectFileSync(), sample(), SampleOperator()
+
+### Community 199 - "process_exe_and_elevation"
 Cohesion: 0.33
 Nodes (5): capture(), capture_failure_reason(), foreground_blocked_by_elevation(), process_exe_and_elevation(), query_process_elevation()
-
-### Community 198 - "SingleSubscriber"
-Cohesion: 0.36
-Nodes (3): single(), SingleOperator(), SingleSubscriber()
-
-### Community 199 - "ChromeTab"
-Cohesion: 0.70
-Nodes (5): ChromeTab, filter_page_tabs(), get_all_tabs(), get_all_tabs_http(), get_all_tabs_ws()
 
 ### Community 200 - "OffscreenToggleAction"
 Cohesion: 0.40
@@ -1047,13 +1063,21 @@ Nodes (5): compute_offscreen_toggle(), OffscreenToggleAction, HideAt, RestoreTo,
 Cohesion: 0.25
 Nodes (7): capture_display_screenshot(), capture_screen(), compare_live_preview_frames(), DisplayInfo, get_all_displays(), live_preview_decodes_in_memory(), preview_frame()
 
+### Community 206 - ".forEach"
+Cohesion: 0.09
+Nodes (24): abort(), _capitalize(), chownrSync(), cleanLockfile(), collect(), colorizeLines(), compileList(), compileMap() (+16 more)
+
 ### Community 207 - "tauri.conf.json"
 Cohesion: 0.14
 Nodes (13): app, security, windows, withGlobalTauri, build, beforeBuildCommand, beforeDevCommand, devUrl (+5 more)
 
-### Community 210 - "cookie"
-Cohesion: 0.14
-Nodes (8): cookie(), formatDate(), fromJSON(), jsonParse(), parseDate(), parseDigits(), parseMonth(), parseTime()
+### Community 208 - "_load_version"
+Cohesion: 0.33
+Nodes (4): explodeHashedUrl(), GitResolver, _load_version(), TarballResolver
+
+### Community 210 - "parseInteger"
+Cohesion: 0.29
+Nodes (7): forEachKey(), hasKey(), isSpace(), mergeObjects(), parseInteger(), prefixToBase(), translateDigit()
 
 ### Community 211 - "requestFlush"
 Cohesion: 0.50
@@ -1067,6 +1091,10 @@ Nodes (3): find(), FindValueOperator(), FindValueSubscriber()
 Cohesion: 0.33
 Nodes (4): appendPostData(), buildHarHeaders(), HarWrapper(), toMs()
 
+### Community 214 - "SkipUntilSubscriber"
+Cohesion: 0.29
+Nodes (3): skipUntil(), SkipUntilOperator(), SkipUntilSubscriber()
+
 ### Community 215 - "CountSubscriber"
 Cohesion: 0.33
 Nodes (3): count(), CountOperator(), CountSubscriber()
@@ -1075,49 +1103,69 @@ Nodes (3): count(), CountOperator(), CountSubscriber()
 Cohesion: 0.50
 Nodes (5): Page noise filtering (nav, footer, cookie banner, widgets), frames-skipped-reasons fixture (skipped iframes with reasons), general-exam fixture (blanks, dropdowns, shadow DOM, iframe, junk), nav-heavy fixture (Codility sidebar, cookie banner, iframes), no-semantic-tags fixture (Codility markup without main/nav/footer)
 
-### Community 217 - "RetryWhenSubscriber"
+### Community 217 - "Review Focus"
 Cohesion: 0.33
-Nodes (3): retryWhen(), RetryWhenOperator(), RetryWhenSubscriber()
+Nodes (5): Global Constraints, Prompt Builder Hardening Implementation Plan, Review Focus, Task 1: Server — atomic SQL functions + fail-closed charge, Task 3: Docs
+
+### Community 218 - "join_selection_fragments"
+Cohesion: 0.33
+Nodes (4): join_selection_fragments(), test_truncate_capture_rejects_empty_and_caps_length(), text_from_ranges(), truncate_capture()
 
 ### Community 219 - ".toString"
 Cohesion: 0.40
 Nodes (4): addColons(), base64Strip(), FingerprintFormatError(), sshBase64Format()
 
+### Community 220 - ".add"
+Cohesion: 0.04
+Nodes (33): bindCallback(), bindNodeCallback(), dispatch(), dispatchError(), dispatchWindowClose(), dispatchWindowCreation(), dispatchWindowTimeSpanOnly(), emptyScheduled() (+25 more)
+
 ### Community 221 - "inlineRef"
 Cohesion: 0.50
 Nodes (4): checkNoRef(), countKeys(), inlineRef(), resolve()
 
-### Community 222 - "store_dir"
-Cohesion: 0.70
-Nodes (4): secret_delete(), secret_get(), secret_set(), store_dir()
+### Community 223 - "rng_get_byte"
+Cohesion: 0.33
+Nodes (6): Arcfour(), prng_newstate(), rng_get_byte(), rng_get_bytes(), rng_seed_int(), rng_seed_time()
+
+### Community 225 - "loadMissingSchema"
+Cohesion: 0.40
+Nodes (4): compileAsync(), _compileAsync(), loadMissingSchema(), loadMetaSchemaOf()
 
 ### Community 226 - "ScanSubscriber"
 Cohesion: 0.40
 Nodes (3): scan(), ScanOperator(), ScanSubscriber()
 
-### Community 228 - ".add"
-Cohesion: 0.06
-Nodes (32): bindCallback(), bindNodeCallback(), defer(), dispatch(), dispatchError(), dispatchNotification(), dispatchWindowClose(), dispatchWindowCreation() (+24 more)
+### Community 228 - "Subscriber"
+Cohesion: 0.16
+Nodes (4): dispatchNotification(), SampleTimeSubscriber(), Subscriber(), WithLatestFromSubscriber()
+
+### Community 229 - "DefaultIfEmptySubscriber"
+Cohesion: 0.33
+Nodes (3): defaultIfEmpty(), DefaultIfEmptyOperator(), DefaultIfEmptySubscriber()
+
+### Community 230 - "AGENTS.md"
+Cohesion: 0.40
+Nodes (3): graphify, Production deployments, graphify
 
 ### Community 231 - "Square310x310Logo.png (Windows Store Large Tile)"
 Cohesion: 0.67
 Nodes (4): cracking-interview (Tauri App), AI Chip Icon Design, Blue-to-Magenta Gradient Styling, Square310x310Logo.png (Windows Store Large Tile)
 
 ### Community 232 - "DebounceTimeSubscriber"
-Cohesion: 0.17
-Nodes (7): debounceTime(), DebounceTimeOperator(), DebounceTimeSubscriber(), dispatchNext(), throttleTime(), ThrottleTimeOperator(), ThrottleTimeSubscriber()
+Cohesion: 0.31
+Nodes (3): DebounceTimeSubscriber(), dispatchNext(), ThrottleTimeSubscriber()
 
 ### Community 236 - "isDuplex"
 Cohesion: 0.67
 Nodes (4): isDuplex(), isReadable(), isStream(), isWritable()
 
-### Community 237 - "classify_refresh_status"
-Cohesion: 0.67
-Nodes (4): classify_refresh_status(), RefreshError, Invalid, Other
+### Community 237 - "loadAsDirectory"
+Cohesion: 0.47
+Nodes (6): loadAsDirectory(), loadAsFile(), onfile(), processDirs(), ondir(), onfile()
 
-### Community 238 - "join_selection_fragments"
-Cohesion: 0.33
-Nodes (4): join_selection_fragments(), test_truncate_capture_rejects_empty_and_caps_length(), text_from_ranges(), truncate_capture()
+### Community 238 - "SkipWhileSubscriber"
+Cohesion: 0.40
+Nodes (3): skipWhile(), SkipWhileOperator(), SkipWhileSubscriber()
 
 ### Community 239 - "Square44x44Logo.png (AI Chip App Icon)"
 Cohesion: 0.67
@@ -1131,41 +1179,37 @@ Nodes (3): AI Chip Icon (Square 89x89 Logo), Blue-Purple-Magenta Gradient Color 
 Cohesion: 0.67
 Nodes (3): image-question fixture (Criteria Corp image-only question), image-three-options fixture (three picture options, tiny icon ignored), mcq-text fixture (Criteria Corp multiple choice)
 
-### Community 253 - "rethrow"
+### Community 254 - "doWrite"
+Cohesion: 0.50
+Nodes (3): decodeChunk(), doWrite(), writeOrBuffer()
+
+### Community 257 - "rethrow"
 Cohesion: 0.67
 Nodes (4): maybeCallback(), rethrow(), debugCallback(), missingCallback()
-
-### Community 254 - "DefaultIfEmptySubscriber"
-Cohesion: 0.33
-Nodes (3): defaultIfEmpty(), DefaultIfEmptyOperator(), DefaultIfEmptySubscriber()
-
-### Community 256 - "SkipWhileSubscriber"
-Cohesion: 0.40
-Nodes (3): skipWhile(), SkipWhileOperator(), SkipWhileSubscriber()
 
 ### Community 279 - "window"
 Cohesion: 0.50
 Nodes (3): window(), WindowOperator(), windowWhen()
 
 ## Knowledge Gaps
-- **550 isolated node(s):** `YarnResolver`, `RFC-5234`, `RFC-3110`, `RFC-3986`, `RFC-5280` (+545 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1514 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **69 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **551 isolated node(s):** `YarnResolver`, `RFC-5234`, `RFC-3110`, `RFC-3986`, `RFC-5280` (+546 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1517 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **68 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `P` connect `LogicalTree` to `react`, `ECFieldElementFp`?**
-  _High betweenness centrality (0.052) - this node is a cross-community bridge._
+- **Why does `P` connect `LogicalTree` to `Icon.tsx`, `ECFieldElementFp`?**
+  _High betweenness centrality (0.050) - this node is a cross-community bridge._
 - **What connects `YarnResolver`, `RFC-5234`, `RFC-3110` to the rest of the system?**
-  _550 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _551 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `yarn-1.22.19.cjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.0038938914577756143 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.004246074849412462 - nodes in this community are weakly interconnected._
 - **Why does `promiseMap()` connect `LogicalTree` to `yarn-1.22.19.cjs`, `then`?**
-  _High betweenness centrality (0.049) - this node is a cross-community bridge._
+  _High betweenness centrality (0.047) - this node is a cross-community bridge._
 - **Should `__webpack_require__` be split into smaller, more focused modules?**
-  _Cohesion score 0.019275806161052064 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `vitest` to `AppSettingsTab.tsx`, `variables.ts`, `services/promptBuilder.ts`, `updateCheck.ts`, `@tauri-apps/api`, `App.tsx`, `prompts.ts`, `authPersistence.ts`, `mermaidFix.ts`, `react`, `supabase.ts`?**
-  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+  _Cohesion score 0.026838619728128267 - nodes in this community are weakly interconnected._
+- **Why does `vitest` connect `Icon` to `package.json`, `services/promptBuilder.ts`, `variables.ts`, `useAudioSession`, `App.tsx`, `conversationHistory.ts`, `prompts.ts`, `supabase.ts`, `mermaidFix.ts`, `Icon.tsx`, `useSubscription.test.tsx`?**
+  _High betweenness centrality (0.043) - this node is a cross-community bridge._
 - **Should `.push` be split into smaller, more focused modules?**
-  _Cohesion score 0.055865921787709494 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06112077967281587 - nodes in this community are weakly interconnected._

@@ -14,6 +14,7 @@ import { useSetupStatus } from './hooks/useSetupStatus';
 import { useKeyboardInputMode } from './hooks/useKeyboardInputMode';
 import { scheduleSessionSnapshot, fetchRestoredSessionSnapshot } from './services/recoveryState';
 import { startPromptStateSync } from './services/promptStateSync';
+import { watchRenewal } from './services/renewalRefresh';
 import AppSettingsTab from './components/settings/AppSettingsTab';
 import StealthPreview from './components/StealthPreview';
 import { isProStatus, useSubscription } from './hooks/useSubscription';
@@ -1387,34 +1388,21 @@ function App() {
     }
   };
 
-  const [pendingPeriod, setPendingPeriod] = useState<number | null>(null);
+  const [pendingRenewal, setPendingRenewal] = useState<{ userId: string; start: number } | null>(null);
+  const accountOpen = showSettings && settingsTab === 'account';
   useEffect(() => {
-    if (!authUser || (pendingPeriod === null && !(showSettings && settingsTab === 'account'))) return;
-    let busy = false;
-    const refresh = async () => {
-      if (busy) return;
-      busy = true;
-      try { await subs.refreshUsageCounts(); } finally { busy = false; }
-    };
-    void refresh();
-    window.addEventListener('focus', refresh);
-    const interval = pendingPeriod === null ? undefined : window.setInterval(refresh, 5000);
-    const timeout = pendingPeriod === null ? undefined : window.setTimeout(() => setPendingPeriod(null), 120000);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      window.clearInterval(interval);
-      window.clearTimeout(timeout);
-    };
-  }, [authUser?.id, showSettings, settingsTab, pendingPeriod]);
+    if (!authUser || (!pendingRenewal && !accountOpen)) return;
+    return watchRenewal(subs.refreshUsageCounts, pendingRenewal?.userId === authUser.id);
+  }, [authUser?.id, accountOpen, pendingRenewal]);
 
   useEffect(() => {
-    if (pendingPeriod === null) return;
-    if (!authUser) setPendingPeriod(null);
-    else if (usageStats && usageStats.period_start.getTime() > pendingPeriod) {
-      setPendingPeriod(null);
+    if (!pendingRenewal) return;
+    if (authUser?.id !== pendingRenewal.userId) setPendingRenewal(null);
+    else if (usageStats && usageStats.period_start.getTime() > pendingRenewal.start) {
+      setPendingRenewal(null);
       setMessage('✅ New Pro billing period confirmed. Both allowances have reset.');
     }
-  }, [pendingPeriod, usageStats, authUser]);
+  }, [pendingRenewal, usageStats, authUser]);
 
   const handleSubscribe = async () => {
     if (!authUser || !authUser.email) {
@@ -2334,7 +2322,7 @@ function App() {
                   action: 'checkout', periodStart,
                 });
                 if ('url' in result) await invoke('open_external_url', { url: result.url });
-                setPendingPeriod(Date.parse(periodStart));
+                setPendingRenewal({ userId: authUser.id, start: Date.parse(periodStart) });
                 return result;
               }}
               onSignOut={handleSignOut}

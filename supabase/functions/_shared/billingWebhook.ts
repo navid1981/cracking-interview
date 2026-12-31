@@ -1,14 +1,5 @@
-import { accountFields, database, type RenewalSession, stripeClient } from "./billing.ts";
-import { type Account, period, type Subscription, subscriptionUpdate } from "./renewal.ts";
-
-// Clamp Jan 31 to Feb 28/29 rather than overflowing into March.
-function nextMonth(seconds: number) {
-  const date = new Date(seconds * 1000);
-  const day = date.getUTCDate();
-  date.setUTCMonth(date.getUTCMonth() + 2, 0);
-  date.setUTCDate(Math.min(day, date.getUTCDate()));
-  return date.getTime() / 1000;
-}
+import { accountFields, database, paymentReversed, type RenewalSession, stripeClient } from "./billing.ts";
+import { type Account, period, prepaid, type Subscription, subscriptionUpdate } from "./renewal.ts";
 
 export async function applyRenewal(stripe: ReturnType<typeof stripeClient>, user: Account,
   sub: Subscription, session: RenewalSession, paidAt: number) {
@@ -19,6 +10,8 @@ export async function applyRenewal(stripe: ReturnType<typeof stripeClient>, user
       !Number.isSafeInteger(paidAt)) return null;
   // Stripe may retry after the subscription changed but before the database write succeeded.
   if (sub.metadata?.renewal_session === session.id) return sub;
+  // A replay retains the original "paid" snapshot even after a refund.
+  if (await paymentReversed(stripe, session.payment_intent)) return null;
   const { start, end } = period(sub);
   if (meta.renewal_key !== `renew-${sub.id}-${start}`) {
     // Never silently acknowledge an unapplied payment or refund an old replay.
@@ -26,26 +19,51 @@ export async function applyRenewal(stripe: ReturnType<typeof stripeClient>, user
     throw new Error("Paid checkout needs reconciliation: billing period changed");
   }
   const item = sub.items.data[0];
+  const refund = async () => {
+    await stripe.request("refunds", { payment_intent: session.payment_intent }, `refund-${session.id}`);
+    return null;
+  };
   if (user.stripe_subscription_id !== sub.id || sub.cancel_at_period_end || sub.cancel_at ||
       sub.pause_collection || sub.schedule || sub.pending_update ||
-      !(sub.status === "active" || (sub.status === "trialing" && sub.metadata?.renewal_session)) ||
+      sub.discounts?.length || sub.collection_method !== "charge_automatically" ||
+      !(sub.status === "active" || prepaid(sub)) ||
       sub.items.data.length !== 1 || item.quantity !== 1 || meta.renewal_price !== item.price.id ||
       session.currency !== "usd" || session.amount_subtotal !== item.price.unit_amount ||
       paidAt <= start || paidAt >= end || Date.now() / 1000 >= end) {
     // The customer can cancel or change plans while the browser is open.
-    await stripe.request("refunds", { payment_intent: session.payment_intent }, `refund-${session.id}`);
-    return null;
+    return refund();
   }
-  const until = String(nextMonth(paidAt));
-  // Checkout already collected this month. A no-proration trial defers the
-  // existing subscription's next debit without creating another subscription.
+  // Checkout collected the product and tax. Offset just this product on the
+  // reset invoice, never the customer's balance or a later renewal.
+  const coupon = await stripe.request<{ id: string }>("coupons", {
+    name: "Prepaid via Checkout", duration: "once", percent_off: "100",
+    max_redemptions: "1", "applies_to[products][0]": item.price.product,
+  }, `prepaid-${session.id}`);
+  const reset = prepaid(sub) ? "trial_end" : "billing_cycle_anchor";
+  const preview = await stripe.request<{
+    total: number; amount_due: number; subtotal: number; currency: string;
+    lines: { data: { period: { end: number } }[]; has_more: boolean };
+  }>("invoices/create_preview", {
+    subscription: sub.id, customer: sub.customer, "discounts[0][coupon]": coupon.id,
+    "subscription_details[proration_behavior]": "none",
+    [`subscription_details[${reset}]`]: "now",
+  });
+  if (preview.total !== 0 || preview.amount_due !== 0 || preview.currency !== session.currency ||
+      preview.subtotal !== session.amount_subtotal || preview.lines.has_more ||
+      preview.lines.data.length !== 1 || !(preview.lines.data[0].period.end > end)) return refund();
   const updated = await stripe.request<Subscription>(`subscriptions/${encodeURIComponent(sub.id)}`, {
-    trial_end: until, proration_behavior: "none", "expand[]": "latest_invoice",
+    [reset]: "now", proration_behavior: "none", "expand[]": "latest_invoice",
+    "discounts[0][coupon]": coupon.id, payment_behavior: "error_if_incomplete",
     "metadata[renewal_session]": session.id, "metadata[renewal_start]": String(paidAt),
-    "metadata[renewal_end]": until,
+    "metadata[renewal_end]": "",
   }, `apply-${meta.renewal_key}`);
-  if (updated.status !== "trialing" || updated.trial_end !== Number(until) ||
-      updated.metadata?.renewal_session !== session.id) throw new Error("Unconfirmed prepaid period");
+  const invoice = updated.latest_invoice;
+  if (updated.status !== "active" || updated.metadata?.renewal_session !== session.id ||
+      !invoice || invoice.id === sub.latest_invoice?.id || invoice.status !== "paid" ||
+      invoice.amount_due !== 0 || invoice.amount_paid !== 0 || invoice.total !== 0 ||
+      period(updated).start <= start || period(updated).end <= end) {
+    throw new Error("Unconfirmed prepaid period");
+  }
   return updated;
 }
 
@@ -85,10 +103,36 @@ export function webhookHandler(test: boolean) {
     try {
       const db = database();
       const stripe = stripeClient(test);
-      const { data: user } = await db.from("users").select(accountFields)
+      const { data: linked } = await db.from("users").select(accountFields)
         .eq("stripe_customer_id", obj.customer).maybeSingle().throwOnError();
-      if (!user || (test && user.id !== Deno.env.get("STRIPE_TEST_USER_ID"))) return ok();
+      let user: Account | null = linked;
+      // v1 can finish Checkout even if its initial customer-ID write failed.
+      // Never move an existing link or recover from a one-time payment.
+      if (!user) {
+        if (event.type !== "checkout.session.completed" || obj.mode !== "subscription" ||
+            !["paid", "no_payment_required"].includes(obj.payment_status)) return ok();
+        const reference = obj.client_reference_id || obj.metadata?.supabase_user_id;
+        if (!reference || (obj.metadata?.supabase_user_id && obj.metadata.supabase_user_id !== reference) ||
+            (test && reference !== Deno.env.get("STRIPE_TEST_USER_ID"))) return ok();
+        const { data: candidate } = await db.from("users").select(accountFields)
+          .eq("id", reference).is("stripe_customer_id", null).maybeSingle().throwOnError();
+        if (!candidate) return ok();
+        const customer = await stripe.request<{ id: string; metadata?: Record<string, string> }>(
+          `customers/${encodeURIComponent(obj.customer)}`,
+        );
+        if (customer.id !== obj.customer || customer.metadata?.supabase_user_id !== candidate.id) return ok();
+        user = { ...candidate, stripe_customer_id: customer.id };
+      }
+      if (test && user.id !== Deno.env.get("STRIPE_TEST_USER_ID")) return ok();
       const current = await stripe.subscription(id);
+      if (current.id !== id || current.customer !== user.stripe_customer_id) return ok();
+      if (!linked) {
+        if (current.items.data[0]?.price.id !== stripe.price) return ok();
+        if (current.status === "incomplete" || (current.status === "active" && current.latest_invoice?.status !== "paid")) {
+          throw new Error("Waiting for Stripe payment confirmation");
+        }
+        if (current.status !== "active") return ok();
+      }
       const sub = renewal ? await applyRenewal(stripe, user, current, obj, event.created) : current;
       if (!sub) return ok();
       const update = subscriptionUpdate(user, sub);
@@ -102,7 +146,9 @@ export function webhookHandler(test: boolean) {
       }
       // A concurrent webhook may have moved this user to a new period or plan.
       // Ask Stripe to retry in that case instead of overwriting the newer state.
-      let query = db.from("users").update(update).eq("id", user.id).eq("stripe_customer_id", obj.customer);
+      const patch = linked ? update : { ...update, stripe_customer_id: obj.customer };
+      let query = db.from("users").update(patch).eq("id", user.id);
+      query = linked ? query.eq("stripe_customer_id", obj.customer) : query.is("stripe_customer_id", null);
       for (const field of ["stripe_subscription_id", "subscription_start_date", "subscription_status"] as const) {
         query = user[field] == null ? query.is(field, null) : query.eq(field, user[field]);
       }

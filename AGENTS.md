@@ -1,3 +1,8 @@
+## Production deployments
+
+- Before every production deployment, verify backward compatibility with supported clients, existing data and in-flight requests or events. Check the deployed baseline, run relevant regression tests, and identify a rollback path. Stop and report any unresolved incompatibility before deploying.
+- Keep legacy client endpoints and payloads working. For shared Stripe webhooks, cover v1 and v2 checkout, existing subscribers, retries, cancellations, and failed or recovered payments. Deploy only the approved targets, verify them afterward, and keep new billing features disabled until separately approved.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

@@ -28,6 +28,9 @@ function fixture(calls = 150, seconds = 0) {
   const subscriptions = [{ id: sub.id }];
   const unpaid: { id: string }[] = [];
   const sessions: RenewalSession[] = [];
+  const charge = { amount_refunded: 0, disputed: false };
+  const preview = { currency: "usd", subtotal: 1200, total: 0, amount_due: 0,
+    lines: { has_more: false, data: [{ period: { end: end + 86400 } }] } };
   const updates: { path: string; key: string; body: Record<string, string> }[] = [];
   const query = {
     select: () => query, eq: () => query, gte: () => query, lt: () => query,
@@ -40,19 +43,24 @@ function fixture(calls = 150, seconds = 0) {
       if (path.startsWith("subscriptions?")) return { data: subscriptions };
       if (path.startsWith("invoices?")) return { data: unpaid };
       if (path.startsWith("checkout/sessions?")) return { data: sessions };
+      if (path === "payment_intents/pi_1?expand[]=latest_charge") return { latest_charge: charge };
       updates.push({ path, key, body });
       if (path === "checkout/sessions") return { url: "https://checkout.stripe.com/test" };
       if (path === "refunds") return {};
+      if (path === "coupons") return { id: "prepaid" };
+      if (path === "invoices/create_preview") return preview;
       assert(path === "subscriptions/sub_1");
-      return { ...subscription, status: "trialing", trial_end: Number(body.trial_end),
-        metadata: { renewal_start: body["metadata[renewal_start]"], renewal_end: body["metadata[renewal_end]"],
+      return { ...subscription, status: "active", trial_end: null,
+        items: { data: [{ ...subscription.items.data[0], current_period_start: start + 86400, current_period_end: end + 86400 }] },
+        latest_invoice: { id: "in_reset", status: "paid", amount_due: 0, amount_paid: 0, total: 0 },
+        metadata: { renewal_start: body["metadata[renewal_start]"],
           renewal_session: body["metadata[renewal_session]"] } };
     },
   } as unknown as Parameters<typeof renew>[1];
   const run = (date = periodStart) => renew(db, stripe, user, {
     action: "checkout", periodStart: date,
   });
-  return { run, subscription, updates, subscriptions, unpaid, sessions, stripe };
+  return { run, subscription, updates, subscriptions, unpaid, sessions, stripe, preview, charge };
 }
 
 async function blocked(request: Promise<unknown>) {
@@ -86,7 +94,7 @@ Deno.test("either limit opens one-time checkout with the Stripe price and stable
   }
 });
 
-Deno.test("only paid checkout defers billing and advances both quotas once", async () => {
+Deno.test("paid checkout resets the active cycle once without another charge or trial", async () => {
   const f = fixture();
   const now = start + 86400;
   for (const bad of [{ payment_status: "unpaid" }, { customer: "other" }, { mode: "subscription" }]) {
@@ -96,10 +104,32 @@ Deno.test("only paid checkout defers billing and advances both quotas once", asy
   if (!updated) throw new Error("Missing subscription");
   const update = subscriptionUpdate(user, updated);
   assert(update?.subscription_start_date === new Date(now * 1000).toISOString());
-  assert(updated.trial_end! > end && update?.subscription_status === "active");
+  assert(updated.status === "active" && !updated.trial_end && update?.subscription_status === "active");
   await applyRenewal(f.stripe, user, updated, paid, now);
-  assert(f.updates.length === 1 && f.updates[0].path === "subscriptions/sub_1");
-  assert(f.updates[0].body.proration_behavior === "none" && !f.updates[0].body.billing_cycle_anchor);
+  const [coupon, preview, reset] = f.updates;
+  assert(f.updates.length === 3 && reset.path === "subscriptions/sub_1");
+  assert(coupon.body.duration === "once" && coupon.body.percent_off === "100");
+  assert(coupon.body.max_redemptions === "1" && coupon.body["applies_to[products][0]"] === "prod_1");
+  assert(preview.body["discounts[0][coupon]"] === "prepaid" && reset.body["discounts[0][coupon]"] === "prepaid");
+  assert(reset.body.proration_behavior === "none" && reset.body.billing_cycle_anchor === "now" && !reset.body.trial_end);
+});
+
+Deno.test("a nonzero, negative or unrelated preview refunds the Checkout without changing the subscription", async () => {
+  for (const change of [{ total: 1 }, { total: -1 }, { amount_due: 100 }, { subtotal: 1450 }, { currency: "eur" }]) {
+    const f = fixture();
+    Object.assign(f.preview, change);
+    assert(!await applyRenewal(f.stripe, user, sub, paid, start + 86400));
+    assert(f.updates.at(-1)?.path === "refunds" && !f.updates.some(u => u.path.startsWith("subscriptions/")));
+  }
+});
+
+Deno.test("previous prepaid trial ends only at the next paid early renewal", async () => {
+  const f = fixture();
+  Object.assign(f.subscription, { status: "trialing", trial_end: end,
+    metadata: { renewal_session: "cs_old", renewal_start: String(start), renewal_end: String(end) } });
+  assert(subscriptionUpdate(user, f.subscription)?.subscription_status === "active");
+  const updated = await applyRenewal(f.stripe, user, f.subscription, paid, start + 86400);
+  assert(updated?.status === "active" && f.updates.at(-1)?.body.trial_end === "now");
 });
 
 Deno.test("cancellation while checkout is open refunds instead of renewing", async () => {
@@ -107,6 +137,12 @@ Deno.test("cancellation while checkout is open refunds instead of renewing", asy
   f.subscription.cancel_at_period_end = true;
   assert(!await applyRenewal(f.stripe, user, f.subscription, paid, start + 86400));
   assert(f.updates.length === 1 && f.updates[0].path === "refunds");
+  f.subscription.cancel_at_period_end = false;
+  f.charge.amount_refunded = 1200;
+  f.sessions.push(paid);
+  assert(!await applyRenewal(f.stripe, user, f.subscription, paid, start + 86400));
+  await blocked(f.run());
+  assert(f.updates.length === 1);
 });
 
 Deno.test("quota, ownership, cancellation, pricing and unpaid invoices fail closed", async () => {
@@ -117,7 +153,7 @@ Deno.test("quota, ownership, cancellation, pricing and unpaid invoices fail clos
   const unpaid = fixture();
   unpaid.unpaid.push({ id: "in_other" });
   await blocked(unpaid.run());
-  for (const change of [{ customer: "other" }, { cancel_at_period_end: true }, { cancel_at: end },
+  for (const change of [{ customer: "other" }, { discounts: ["existing"] }, { cancel_at_period_end: true }, { cancel_at: end },
     { status: "past_due" }, { latest_invoice: { status: "open", id: "in_2" } }]) {
     const f = fixture();
     Object.assign(f.subscription, change);

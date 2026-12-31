@@ -126,14 +126,14 @@
     "semantic_hash": "8e734ea5be135a77623dec3091fe2439"
   },
   "src-tauri/src/main.rs": {
-    "mtime": 1798517600.6468983,
-    "seen": 1798517990.107501,
+    "mtime": 1798736993.9742224,
+    "seen": 1798738084.927884,
     "ast_hash": "6ecf64437164a46a2fb2f51952d9a4b1",
     "semantic_hash": ""
   },
   "src-tauri/src/screenshot.rs": {
-    "mtime": 1798517603.1702926,
-    "seen": 1798517990.107602,
+    "mtime": 1798736993.9744804,
+    "seen": 1798738084.927993,
     "ast_hash": "8b22a38eda9404badc3ac2d833d2079d",
     "semantic_hash": ""
   },
@@ -156,9 +156,9 @@
     "semantic_hash": "d995b15a2b9fe5e073b457b00bba18a5"
   },
   "src/App.tsx": {
-    "mtime": 1798663068.9872265,
-    "seen": 1798663188.7692218,
-    "ast_hash": "becec643a37fed0057936b1f89e83e33",
+    "mtime": 1798737952.4772174,
+    "seen": 1798738084.9280581,
+    "ast_hash": "db646c4ddad0e8e553a0f07546355da9",
     "semantic_hash": ""
   },
   "src/components/AIResponseDisplay.tsx": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "supabase/functions/stripe-webhook/index.ts": {
-    "mtime": 1798649418.957025,
-    "seen": 1798649492.1349661,
-    "ast_hash": "cafc443c36c6c040dc667fdbc2d3140a",
+    "mtime": 1798739435.5013084,
+    "seen": 1798739478.2679198,
+    "ast_hash": "82da1986b74d5cb28f5198d752a4699b",
     "semantic_hash": ""
   },
   "supabase/migrations/002_cleanup_old_api_usage.sql": {
@@ -330,9 +330,9 @@
     "semantic_hash": "9af6eb1173bf3f1043113ae4b0316af4"
   },
   "docs/AI_PROJECT_GUIDE.md": {
-    "mtime": 1798663982.3829434,
-    "seen": 1798663995.160033,
-    "ast_hash": "e7a8394989747e633b0475bbffb8e136",
+    "mtime": 1798739464.463318,
+    "seen": 1798739478.2683442,
+    "ast_hash": "cff664b544298dbb6e2f95f86297e75e",
     "semantic_hash": ""
   },
   "index.html": {
@@ -516,10 +516,10 @@
     "semantic_hash": "3d5faa82321af302b2f87ea736959b07"
   },
   "AGENTS.md": {
-    "mtime": 1793943764.3852134,
-    "seen": 1796617409.643083,
-    "ast_hash": "6a47d64fcc136324ca395065a707ef76",
-    "semantic_hash": "6a47d64fcc136324ca395065a707ef76"
+    "mtime": 1798739340.763736,
+    "seen": 1798739478.268321,
+    "ast_hash": "541e384244b74d3ed3ad4dbefe16987f",
+    "semantic_hash": ""
   },
   "CLAUDE.md": {
     "mtime": 1793943764.3853292,
@@ -1764,27 +1764,27 @@
     "semantic_hash": ""
   },
   "supabase/functions/_shared/billing.ts": {
-    "mtime": 1798663045.4842184,
-    "seen": 1798663188.770854,
-    "ast_hash": "76ddfbb356bae4b621e387532290eedb",
+    "mtime": 1798739372.9404638,
+    "seen": 1798739478.2675772,
+    "ast_hash": "b310f4bea5664c65d0b7d23f78090180",
     "semantic_hash": ""
   },
   "supabase/functions/_shared/billingWebhook.ts": {
-    "mtime": 1798663171.9488277,
-    "seen": 1798663188.770855,
-    "ast_hash": "9bac1d8f7f2ab3f6fe2c724adda67c8a",
+    "mtime": 1798739381.9490702,
+    "seen": 1798739478.2675781,
+    "ast_hash": "afa6045b60605fa9bc990a31a8c60254",
     "semantic_hash": ""
   },
   "supabase/functions/_shared/renewal.ts": {
-    "mtime": 1798663030.8050709,
-    "seen": 1798663188.770912,
-    "ast_hash": "8c4bf2b34bc4f85ee4ffba55e4b87e45",
+    "mtime": 1798738379.163222,
+    "seen": 1798738547.4058502,
+    "ast_hash": "1f2f3f459a9f1009a84365a3889057e7",
     "semantic_hash": ""
   },
   "supabase/functions/_shared/renewal_test.ts": {
-    "mtime": 1798663124.134939,
-    "seen": 1798663188.7709131,
-    "ast_hash": "28b2ce6baff9057479bb929c5f6436dd",
+    "mtime": 1798738531.6271393,
+    "seen": 1798738547.405851,
+    "ast_hash": "bc4b8b27e62b056d5108d4d0b6b05017",
     "semantic_hash": ""
   },
   "src/services/billingRequest.test.ts": {
@@ -1833,6 +1833,24 @@
     "mtime": 1798662995.8776693,
     "seen": 1798663188.768637,
     "ast_hash": "42390debd18d44741d7f00caafc78064",
+    "semantic_hash": ""
+  },
+  "src/services/renewalRefresh.test.ts": {
+    "mtime": 1798738015.8034232,
+    "seen": 1798738084.929446,
+    "ast_hash": "af5bd5d41f547f3bb69ce3f560542532",
+    "semantic_hash": ""
+  },
+  "src/services/renewalRefresh.ts": {
+    "mtime": 1798737910.1696842,
+    "seen": 1798738084.929447,
+    "ast_hash": "ac7adf9b862f82fc87650bd0562838e0",
+    "semantic_hash": ""
+  },
+  "supabase/functions/_shared/billingWebhook_test.ts": {
+    "mtime": 1798739365.172027,
+    "seen": 1798739478.2675788,
+    "ast_hash": "35e0a9e7a766fdc48fe6c92d7ac58004",
     "semantic_hash": ""
   }
 }

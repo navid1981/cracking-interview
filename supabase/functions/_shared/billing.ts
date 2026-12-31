@@ -3,7 +3,9 @@ import { type Account, BillingError, exhausted, type Subscription, validateRenew
 
 export const accountFields = "id,stripe_customer_id,stripe_subscription_id,subscription_status,subscription_start_date,subscription_end_date";
 export function database() {
-  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
 }
 type DB = ReturnType<typeof database>;
 
@@ -107,7 +109,13 @@ export async function renew(db: DB, stripe: Stripe, user: Account, input: Renewa
   }
   if (sessions.has_more) throw new BillingError("Too many checkout attempts. Contact support.");
   const attempts = sessions.data.filter(s => s.metadata?.renewal_key === key);
-  if (attempts.some(s => s.status === "complete")) return { processing: true };
+  const completed = attempts.find(s => s.status === "complete");
+  if (completed) {
+    if (await paymentReversed(stripe, completed.payment_intent)) {
+      throw new BillingError("Stripe returned the payment. Your subscription was not renewed. Contact support before retrying.");
+    }
+    return { processing: true };
+  }
   const open = attempts.find(s => s.status === "open");
   if (open) return { url: open.url };
 
@@ -136,6 +144,14 @@ export async function renew(db: DB, stripe: Stripe, user: Account, input: Renewa
   const session = await stripe.request<RenewalSession>("checkout/sessions", fields,
     `checkout-${key}-${attempts[0]?.id ?? "first"}`);
   return { url: session.url };
+}
+
+export async function paymentReversed(stripe: Stripe, intent: string) {
+  const payment = await stripe.request<{ latest_charge: { amount_refunded: number; disputed: boolean } | null }>(
+    `payment_intents/${encodeURIComponent(intent)}?expand[]=latest_charge`,
+  );
+  if (!payment.latest_charge) throw new Error("Missing Checkout charge");
+  return payment.latest_charge.amount_refunded > 0 || payment.latest_charge.disputed;
 }
 
 export interface RenewalSession {
