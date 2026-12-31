@@ -38,4 +38,19 @@ describe('inputSources', () => {
     expect(activeTabForSelection(tab('a', 1), [tab('c', 2)])).toBeUndefined();
     expect(activeTabForSelection(tab('a'), [tab('c', 2)])).toBeUndefined();
   });
+
+  it('prefers a confirmed focused tab on refresh, without switching windows for a pinned lookup', () => {
+    const previous = { ...tab('youtube', 1), visible: true };
+    const front = { ...tab('leetcode', 2), visible: true, focused: true };
+    expect(activeTabForSelection(previous, [previous, front], true)).toBe(front);
+    expect(activeTabForSelection(previous, [previous, front])).toBe(previous);
+  });
+
+  it('does not follow a moved tab or reuse a hidden or missing selection', () => {
+    const selected = tab('youtube', 1);
+    const current = { ...tab('leetcode', 1), visible: true };
+    expect(activeTabForSelection(selected, [tab('youtube', 2), current])).toBe(current);
+    expect(activeTabForSelection(selected, [{ ...selected, visible: false }])).toBeUndefined();
+    expect(activeTabForSelection(selected, [])).toBeUndefined();
+  });
 });

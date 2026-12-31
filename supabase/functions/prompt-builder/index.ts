@@ -10,7 +10,7 @@
  * Privacy: never logs or stores the goal, answers, messages or model output (counts/status only).
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PRO_MODEL_IDS, MODEL_MAP, FREE_MODEL as FREE_MODEL_INFO, DEFAULT_PRO_MODEL } from "../_shared/models.ts";
+import { PRO_MODEL_IDS, MODEL_MAP, FREE_MODEL as FREE_MODEL_INFO, DEFAULT_PRO_MODEL, PRO_ROUTING } from "../_shared/models.ts";
 import {
   FREE_LIFETIME_CALL_LIMIT as FREE_LIFETIME_LIMIT,
   PRO_MONTHLY_REQUEST_LIMIT as MONTHLY_REQUEST_LIMIT,
@@ -186,7 +186,7 @@ async function callModel(
         messages,
         max_tokens: maxTokens,
         stream: false,
-        provider: { sort: "throughput" },
+        provider: model === FREE_MODEL_INFO.id ? { sort: "throughput" } : PRO_ROUTING,
       }),
       signal: controller.signal,
     });

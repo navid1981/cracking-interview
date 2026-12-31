@@ -142,7 +142,10 @@ export default function TabDropdown({ sources, selectedSource, onSelect, disable
               {!selectedSource.thumbnail && isAudio(selectedSource) && (
                 <span className="trigger-audio-icon"><Icon name="headphones" /></span>
               )}
-              <span className="trigger-text">{getSourceTitle(selectedSource)}</span>
+              <span className="trigger-text">
+                {'visible' in selectedSource && selectedSource.visible === false
+                  ? 'Chrome tab unavailable' : getSourceTitle(selectedSource)}
+              </span>
             </>
           ) : (
             <span className="trigger-placeholder">

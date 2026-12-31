@@ -429,6 +429,9 @@ function App() {
   const cdpReadyRef = useRef(false);
   const isLoadingRef = useRef(false);
   const quietRefreshInFlightRef = useRef(false);
+  // Discard slow thumbnail results from before a newer refresh, selection or Solve.
+  const sourceRevision = useRef(0);
+  const fullRefreshInFlight = useRef(false);
   // Background tabs often can't be screenshotted; try each tab+URL once instead of every cycle.
   const thumbnailAttemptedRef = useRef<Set<string>>(new Set());
   useEffect(() => { selectedTabRef.current = selectedTab; }, [selectedTab]);
@@ -438,7 +441,8 @@ function App() {
   // Background refresh of Chrome tabs: no spinner, keeps the selection (updated in place so its
   // URL/title stay current), and only re-captures thumbnails for new tabs or tabs that navigated.
   const refreshChromeTabsQuietly = async () => {
-    if (!cdpReadyRef.current || quietRefreshInFlightRef.current || isLoadingRef.current) return;
+    if (!cdpReadyRef.current || quietRefreshInFlightRef.current || fullRefreshInFlight.current || isLoadingRef.current) return;
+    const revision = sourceRevision.current;
     quietRefreshInFlightRef.current = true;
     try {
       const tabs = await Promise.race([
@@ -449,6 +453,7 @@ function App() {
         allSourcesRef.current.filter(isChromeTab).map(t => [t.id, t] as const)
       );
       const merged = await Promise.all(tabs.map(async (tab): Promise<ChromeTab> => {
+        if (!tab.visible) return tab;
         const previous = previousTabs.get(tab.id);
         if (previous?.thumbnail && previous.url === tab.url) return { ...tab, thumbnail: previous.thumbnail };
         const attemptKey = `${tab.id}|${tab.url}`;
@@ -470,24 +475,25 @@ function App() {
         return !p || p.url !== t.url || p.title !== t.title || p.thumbnail !== t.thumbnail
           || p.visible !== t.visible || p.window_id !== t.window_id;
       });
-      if (!changed || !cdpReadyRef.current) return;
+      const selected = selectedTabRef.current;
+      const retry = selected && isChromeTab(selected) && selected.visible === false;
+      if ((!changed && !retry) || !cdpReadyRef.current || revision !== sourceRevision.current) return;
 
       const combined: InputSource[] = [...merged, ...allSourcesRef.current.filter(s => !isChromeTab(s))];
       allSourcesRef.current = combined;
       setAllSources(combined);
 
-      const selected = selectedTabRef.current;
       if (selected && isChromeTab(selected)) {
         const updated = activeTabForSelection(selected, merged);
         if (updated) {
           setSelectedTab(updated);
-          if (updated.id !== selected.id || updated.title !== selected.title) {
+          if (retry || updated.id !== selected.id || updated.title !== selected.title) {
             const title = decodeHtmlEntities(updated.title?.trim() || updated.url);
-            setMessage(prev => prev.startsWith('Selected: ') ? `Selected: ${title}` : prev);
+            setMessage(prev => prev.startsWith('Selected: ') || prev === CHROME_HIDDEN_MESSAGE ? `Selected: ${title}` : prev);
           }
-        } else if (combined.length > 0) {
-          setSelectedTab(pickDefaultSource(combined));
-          setMessage('Selected tab was closed, switched to the default source');
+        } else {
+          setSelectedTab({ ...selected, visible: false, thumbnail: undefined });
+          setMessage(CHROME_HIDDEN_MESSAGE);
         }
       }
     } catch {
@@ -1446,15 +1452,15 @@ function App() {
     if (cdpReady) {
       fetchTabs();
     } else {
-      // CDP closed - remove Chrome tabs from sources and reselect if needed
+      // Never silently replace a disconnected tab with a full-screen capture.
+      if (selectedTab && isChromeTab(selectedTab)) {
+        sourceRevision.current++;
+        setSelectedTab({ ...selectedTab, visible: false, thumbnail: undefined });
+        setMessage(CHROME_HIDDEN_MESSAGE);
+      }
       // Displays and Audio don't depend on Chrome, so keep them.
       setAllSources(prev => {
         const nonChrome = prev.filter(s => !isChromeTab(s));
-
-        // If current selection was a Chrome tab, switch to first display (or Audio)
-        if (selectedTab && isChromeTab(selectedTab)) {
-          setSelectedTab(pickDefaultSource(nonChrome));
-        }
 
         return nonChrome;
       });
@@ -1503,7 +1509,9 @@ function App() {
     }
   };
 
-  const fetchTabs = async () => {
+  const fetchTabs = async (preferFocused = false) => {
+    const revision = ++sourceRevision.current;
+    fullRefreshInFlight.current = true;
     setIsRefreshing(true);
     try {
       // Fetch displays (always available)
@@ -1539,6 +1547,7 @@ function App() {
         // Fetch thumbnails for Chrome tabs (6s timeout each)
         chromeTabs = await Promise.all(
           chromeTabs.map(async (tab) => {
+            if (!tab.visible) return tab;
             try {
               const thumbnail = await Promise.race([
                 invoke<string>('get_tab_thumbnail', { tabId: tab.id }),
@@ -1552,6 +1561,7 @@ function App() {
         );
       }
       
+      if (revision !== sourceRevision.current) return;
       // Audio is listed last; only explicit selection or the audio shortcut starts capture.
       const audioSource: AudioSource = {
         id: 'audio',
@@ -1564,13 +1574,18 @@ function App() {
       // Read the selection now, not when this (slow) refresh started: a Solve may have switched it.
       const selectedTab = selectedTabRef.current;
       const currentSelection = !selectedTab ? undefined
-        : isChromeTab(selectedTab) ? activeTabForSelection(selectedTab, chromeTabs)
+        : isChromeTab(selectedTab) ? activeTabForSelection(selectedTab, chromeTabs, preferFocused)
         : combined.find(s => s.id === selectedTab.id);
       if (currentSelection) {
         setSelectedTab(currentSelection);
-        if (currentSelection.id !== selectedTab!.id && isChromeTab(currentSelection)) {
+        if (isChromeTab(currentSelection) && (preferFocused || currentSelection.id !== selectedTab!.id ||
+            (selectedTab && isChromeTab(selectedTab) && selectedTab.title !== currentSelection.title))) {
           setMessage(`Selected: ${decodeHtmlEntities(currentSelection.title?.trim() || currentSelection.url)}`);
         }
+      }
+      else if (selectedTab && isChromeTab(selectedTab)) {
+        setSelectedTab({ ...selectedTab, visible: false, thumbnail: undefined });
+        setMessage(CHROME_HIDDEN_MESSAGE);
       }
       // If selected tab is no longer in the list, select first available source
       else if (selectedTab) {
@@ -1589,7 +1604,9 @@ function App() {
       }
     } catch (error) {
       console.error('Failed to fetch sources:', error);
+      if (preferFocused && revision === sourceRevision.current) setMessage('❌ Could not refresh input sources. Please try again.');
     } finally {
+      fullRefreshInFlight.current = false;
       setIsRefreshing(false);
     }
   };
@@ -1605,27 +1622,33 @@ function App() {
       else audio.solve(captureAudioContext(mode), mode === 'text' ? 'chrome' : 'screenshot');
       return;
     }
-    let sourceToUse = selectedTab ?? pickDefaultSource(allSources);
+    let sourceToUse = selectedTabRef.current ?? pickDefaultSource(allSourcesRef.current);
 
     // The user may have switched tabs (or the tab navigated) since the list was refreshed:
     // re-resolve the active tab of the selected tab's window right before sending anything.
-    if (sourceToUse && isChromeTab(sourceToUse) && cdpReady) {
+    if (sourceToUse && isChromeTab(sourceToUse)) {
+      const revision = ++sourceRevision.current;
       const selected: ChromeTab = sourceToUse;
       try {
+        if (!cdpReadyRef.current) throw new Error('Chrome disconnected');
         const tabs = await Promise.race([
           invoke<ChromeTab[]>('get_active_chrome_tabs', { windowId: selected.window_id ?? null }),
-          new Promise<ChromeTab[]>((_, reject) => setTimeout(() => reject('timeout'), 2000)),
+          new Promise<ChromeTab[]>((_, reject) => setTimeout(() => reject('timeout'), 5000)),
         ]);
+        if (revision !== sourceRevision.current) return;
         const current = activeTabForSelection(selected, tabs);
-        if (current) {
-          sourceToUse = { ...current, thumbnail: current.id === selected.id ? selected.thumbnail : undefined };
-          setSelectedTab(sourceToUse);
-          if (current.id !== selected.id) {
-            setMessage(`Selected: ${decodeHtmlEntities(current.title?.trim() || current.url)}`);
-          }
+        if (!current?.visible || !cdpReadyRef.current) throw new Error('Unconfirmed tab');
+        sourceToUse = { ...current, thumbnail: current.id === selected.id && current.url === selected.url ? selected.thumbnail : undefined };
+        setSelectedTab(sourceToUse);
+        if (current.id !== selected.id || current.title !== selected.title) {
+          setMessage(`Selected: ${decodeHtmlEntities(current.title?.trim() || current.url)}`);
         }
       } catch {
-        // Fall back to the cached tab info.
+        if (revision === sourceRevision.current) {
+          setSelectedTab({ ...selected, visible: false, thumbnail: undefined });
+          setMessage(CHROME_HIDDEN_MESSAGE);
+        }
+        return;
       }
     }
 
@@ -2114,6 +2137,7 @@ function App() {
   const messageActions = getMessageActions(message, { isPro: isPaidUser, isMac: runtimePlatform === 'macos', cdpReady });
 
   const handleSelectSource = (source: InputSource) => {
+    sourceRevision.current++;
     const wasAudio = selectedTab && isAudio(selectedTab);
     const nowAudio = isAudio(source);
     
@@ -2202,7 +2226,7 @@ function App() {
         cdpReady={cdpReady}
         isPaidUser={isPaidUser}
         onOpenChrome={openChromeCdp}
-        onRefresh={fetchTabs}
+        onRefresh={() => fetchTabs(true)}
         isRefreshing={isRefreshing}
         onSolve={() => solveWithAI('auto')}
         onListen={toggleListening}

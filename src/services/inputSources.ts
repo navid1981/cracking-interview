@@ -7,7 +7,8 @@ export interface ChromeTab {
   tab_type: string;
   thumbnail?: string; // Base64 data URL
   window_id?: number; // Chrome window this tab is the active tab of
-  visible?: boolean;  // false = window minimized/hidden (last known active tab)
+  visible?: boolean;  // false = hidden or ambiguous; not safe to capture
+  focused?: boolean;
 }
 
 export interface DisplayInfo {
@@ -52,13 +53,18 @@ export function pickDefaultSource(sources: InputSource[]): InputSource | null {
   return displays.find(d => d.is_main) ?? displays[0] ?? sources[0] ?? null;
 }
 
-export const CHROME_HIDDEN_MESSAGE = '❌ Chrome window is minimized or hidden. Bring it back on screen and try again.';
+export const CHROME_HIDDEN_MESSAGE = '❌ Could not confirm the active Chrome tab. Bring the tab to the front and refresh Input Source.';
 
 /**
- * The selected Chrome tab, replaced by its window's current active tab. Returns `undefined`
- * when the window is gone (caller falls back to the default source).
+ * Manual refresh can follow the frontmost Chrome window. Otherwise stay in the
+ * selected window even if its previous tab has since moved to another window.
  */
-export function activeTabForSelection(selected: ChromeTab, activeTabs: ChromeTab[]): ChromeTab | undefined {
-  return activeTabs.find(t => t.id === selected.id)
-    ?? (selected.window_id !== undefined ? activeTabs.find(t => t.window_id === selected.window_id) : undefined);
+export function activeTabForSelection(selected: ChromeTab, activeTabs: ChromeTab[], preferFocused = false): ChromeTab | undefined {
+  const visible = activeTabs.filter(t => t.visible !== false);
+  if (preferFocused) {
+    const focused = visible.filter(t => t.focused);
+    if (focused.length === 1) return focused[0];
+  }
+  return visible.find(t => selected.window_id !== undefined
+    ? t.window_id === selected.window_id : t.id === selected.id);
 }

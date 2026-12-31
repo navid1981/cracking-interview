@@ -26,6 +26,7 @@ pub struct ActiveTab {
     pub tab_type: String,
     pub window_id: i64,
     pub visible: bool,
+    pub focused: bool,
 }
 
 /// Result of probing one tab. `window_id: None` means the window lookup failed.
@@ -33,13 +34,35 @@ pub struct Probe {
     pub tab: ChromeTab,
     pub window_id: Option<i64>,
     pub visible: bool,
+    pub focused: bool,
 }
 
-/// Picks one tab per window: the visible one (ties broken by the last known active tab),
-/// else the last known active tab if still open (minimized/occluded window), else the
-/// window's first tab. `last_known` is updated only from visible picks. Output is ordered
-/// by window id; probes without a window are dropped.
-pub fn pick_active_per_window(probes: Vec<Probe>, last_known: &mut HashMap<i64, String>) -> Vec<ActiveTab> {
+// Chrome under automation can report multiple focused pages. Match only exact,
+// unique titles from on-screen Chrome windows; never send or log native titles.
+#[cfg(target_os = "macos")]
+fn chrome_titles() -> Vec<String> {
+    use core_foundation::string::CFString;
+    use core_graphics::window::*;
+    let Some(info) = create_window_list(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, 0)
+        .and_then(create_description_from_array) else { return vec![] };
+    let owner = CFString::new("kCGWindowOwnerName");
+    let title = CFString::new("kCGWindowName");
+    info.iter().filter_map(|entry| {
+        let name = entry.find(&owner)?.downcast::<CFString>()?.to_string();
+        if !name.starts_with("Google Chrome") && name != "Chromium" { return None; }
+        let text = entry.find(&title)?.downcast::<CFString>()?.to_string();
+        (!text.is_empty()).then_some(text)
+    }).collect()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn chrome_titles() -> Vec<String> { vec![] }
+
+fn pick_with_titles(probes: Vec<Probe>, last_known: &mut HashMap<i64, String>, titles: &[String]) -> Vec<ActiveTab> {
+    let mut counts = HashMap::new();
+    for p in &probes {
+        *counts.entry(p.tab.title.clone()).or_insert(0) += 1;
+    }
     let mut windows: std::collections::BTreeMap<i64, Vec<Probe>> = std::collections::BTreeMap::new();
     for p in probes {
         if let Some(w) = p.window_id {
@@ -52,15 +75,23 @@ pub fn pick_active_per_window(probes: Vec<Probe>, last_known: &mut HashMap<i64, 
         let known = last_known.get(&window_id).cloned();
         let is_known = |p: &Probe| known.as_deref() == Some(p.tab.id.as_str());
         let visible: Vec<&Probe> = tabs.iter().filter(|p| p.visible).collect();
-        let chosen = visible
-            .iter()
-            .find(|p| is_known(p))
-            .or_else(|| visible.first())
-            .copied()
+        let focused: Vec<_> = visible.iter().copied().filter(|p| p.focused).collect();
+        let matched: Vec<_> = tabs.iter().filter(|p| {
+            counts[&p.tab.title] == 1 && titles.iter().filter(|t| **t == p.tab.title).count() == 1
+        }).collect();
+        let confirmed = match (visible.as_slice(), matched.as_slice(), focused.as_slice()) {
+            // A late or failed probe for the window's actual tab must not
+            // authorize a background page that reports emulated visibility.
+            (_, [native], _) => native.visible.then_some(*native),
+            ([only], [], _) | (_, [], [only]) => Some(*only),
+            _ => None,
+        };
+        // A cached entry is only a disabled placeholder, never a capture target.
+        let chosen = confirmed
             .or_else(|| tabs.iter().find(|p| is_known(p)))
             .or_else(|| tabs.first());
         let Some(p) = chosen else { continue };
-        if p.visible {
+        if confirmed.is_some() {
             last_known.insert(window_id, p.tab.id.clone());
         }
         out.push(ActiveTab {
@@ -69,7 +100,12 @@ pub fn pick_active_per_window(probes: Vec<Probe>, last_known: &mut HashMap<i64, 
             title: p.tab.title.clone(),
             tab_type: p.tab.tab_type.clone(),
             window_id,
-            visible: p.visible,
+            visible: confirmed.is_some(),
+            focused: confirmed.is_some() && if matched.len() == 1 {
+                titles.first() == Some(&p.tab.title)
+            } else {
+                p.focused
+            },
         });
     }
     out
@@ -137,33 +173,31 @@ async fn tab_ws_urls() -> HashMap<String, String> {
 
 /// Reads `document.visibilityState` of one tab. Runs as its own task so the session is always
 /// closed (detached in WS mode), even when the caller stopped waiting for it.
-async fn visibility_task(id: String, window_id: i64, ws_url: Option<String>, tx: mpsc::UnboundedSender<(String, bool)>) {
+async fn visibility_task(id: String, ws_url: Option<String>, tx: mpsc::UnboundedSender<(String, bool, bool)>) {
     let session = match ws_url {
         Some(url) => tokio::time::timeout(PROBE_TIMEOUT, TabSession::open_ws_url(&url)).await,
         None => tokio::time::timeout(PROBE_TIMEOUT, TabSession::open(&id)).await,
     };
     let Ok(Ok(mut session)) = session else {
-        let _ = tx.send((id, false));
+        let _ = tx.send((id, false, false));
         return;
     };
     let vis = tokio::time::timeout(
         PROBE_TIMEOUT,
         session.call(
             "Runtime.evaluate",
-            serde_json::json!({"expression": "document.hasFocus() ? 'focused' : document.visibilityState", "returnByValue": true}),
+            serde_json::json!({"expression": "document.visibilityState === 'visible' && document.hasFocus() ? 'focused' : document.visibilityState", "returnByValue": true}),
         ),
     )
     .await;
-    session.close().await;
-    let visible = match vis {
-        Ok(Ok(v)) if v["result"]["value"] == "focused" => {
-            *LAST_FOCUSED_WINDOW.lock().unwrap() = Some(window_id);
-            true
-        }
-        Ok(Ok(v)) => v["result"]["value"] == "visible",
-        _ => false,
+    let (visible, focused) = match vis {
+        Ok(Ok(v)) if v["result"]["value"] == "focused" => (true, true),
+        Ok(Ok(v)) => (v["result"]["value"] == "visible", false),
+        _ => (false, false),
     };
-    let _ = tx.send((id, visible));
+    let _ = tx.send((id, visible, focused));
+    drop(tx);
+    session.close().await;
 }
 
 /// Never guess between multiple windows when Chrome hasn't reported focus.
@@ -180,26 +214,15 @@ pub async fn audio_chrome_tab() -> Result<String, String> {
         .ok_or_else(|| "Focus the Chrome tab you want to capture and try again.".into())
 }
 
-/// Gathers visibility reports until every window in `windows` (tab id -> window id) has a
-/// visible tab, all probes have reported (channel closed), or `deadline` passes. Tabs that
-/// never reported are absent from the result (treated as not visible).
+/// Collect all replies within the deadline: a visible page can reply before the focused one.
 async fn collect_visibility(
-    windows: &HashMap<String, i64>,
-    mut rx: mpsc::UnboundedReceiver<(String, bool)>,
+    mut rx: mpsc::UnboundedReceiver<(String, bool, bool)>,
     deadline: std::time::Duration,
-) -> HashMap<String, bool> {
-    let wanted: std::collections::HashSet<i64> = windows.values().copied().collect();
-    let mut satisfied = std::collections::HashSet::new();
+) -> HashMap<String, (bool, bool)> {
     let mut got = HashMap::new();
     let _ = tokio::time::timeout(deadline, async {
-        while satisfied.len() < wanted.len() {
-            let Some((id, visible)) = rx.recv().await else { break };
-            if visible {
-                if let Some(w) = windows.get(&id) {
-                    satisfied.insert(*w);
-                }
-            }
-            got.insert(id, visible);
+        while let Some((id, visible, focused)) = rx.recv().await {
+            got.insert(id, (visible, focused));
         }
     })
     .await;
@@ -218,23 +241,39 @@ pub async fn get_active_tabs(window_id: Option<i64>) -> Result<Vec<ActiveTab>, S
 
     let ws_urls = if super::get_ws_browser_handle().is_none() { tab_ws_urls().await } else { HashMap::new() };
     let (tx, rx) = mpsc::unbounded_channel();
-    for (id, &window) in &windows {
-        tokio::spawn(visibility_task(id.clone(), window, ws_urls.get(id).cloned(), tx.clone()));
+    for id in windows.keys() {
+        tokio::spawn(visibility_task(id.clone(), ws_urls.get(id).cloned(), tx.clone()));
     }
     drop(tx);
     // Probes time out at PROBE_TIMEOUT each (open + evaluate); small margin on top.
-    let visibility = collect_visibility(&windows, rx, PROBE_TIMEOUT * 2).await;
+    let visibility = collect_visibility(rx, PROBE_TIMEOUT * 2).await;
 
     let n = windows.len();
-    let probes = tabs
+    let probes: Vec<Probe> = tabs
         .into_iter()
         .filter_map(|tab| {
             let w = *windows.get(&tab.id)?;
-            let visible = visibility.get(&tab.id).copied().unwrap_or(false);
-            Some(Probe { tab, window_id: Some(w), visible })
+            let (visible, focused) = visibility.get(&tab.id).copied().unwrap_or_default();
+            Some(Probe { tab, window_id: Some(w), visible, focused })
         })
         .collect();
-    let out = pick_active_per_window(probes, &mut LAST_KNOWN.lock().unwrap());
+    // WindowServer can publish the new title a few frames after Chrome's tab
+    // switch. Only wait on conflicting reports, never on the normal path.
+    #[cfg(target_os = "macos")]
+    {
+        let mut seen = std::collections::HashSet::new();
+        if probes.iter().any(|p| p.visible && !seen.insert(p.window_id)) {
+            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        }
+    }
+    let titles = chrome_titles();
+    let out = pick_with_titles(probes, &mut LAST_KNOWN.lock().unwrap(), &titles);
+    if window_id.is_none() {
+        let mut focused = out.iter().filter(|tab| tab.focused);
+        if let (Some(tab), None) = (focused.next(), focused.next()) {
+            *LAST_FOCUSED_WINDOW.lock().unwrap() = Some(tab.window_id);
+        }
+    }
     println!("[active_tab] probed {} tabs in {} ms", n, started.elapsed().as_millis());
     Ok(out)
 }
@@ -242,6 +281,10 @@ pub async fn get_active_tabs(window_id: Option<i64>) -> Result<Vec<ActiveTab>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pick_active_per_window(probes: Vec<Probe>, last: &mut HashMap<i64, String>) -> Vec<ActiveTab> {
+        pick_with_titles(probes, last, &[])
+    }
 
     fn probe(id: &str, window: Option<i64>, visible: bool) -> Probe {
         Probe {
@@ -253,6 +296,7 @@ mod tests {
             },
             window_id: window,
             visible,
+            focused: false,
         }
     }
 
@@ -312,47 +356,65 @@ mod tests {
     }
 
     #[test]
-    fn multiple_visible_in_window_prefers_last_known() {
+    fn ambiguous_visibility_never_authorizes_cached_tab() {
         let mut last = HashMap::from([(1, "b".to_string())]);
-        let out = pick_active_per_window(
+        let out = pick_with_titles(
             vec![probe("a", Some(1), true), probe("b", Some(1), true)],
             &mut last,
+            &[],
         );
         assert_eq!(ids(&out), vec!["b"]);
-        assert!(out[0].visible);
+        assert!(!out[0].visible);
+    }
+
+    #[test]
+    fn chrome_window_title_breaks_emulated_focus_tie() {
+        let mut last = HashMap::from([(1, "youtube".to_string())]);
+        let mut tabs = vec![probe("youtube", Some(1), true), probe("leetcode", Some(1), true)];
+        for tab in &mut tabs { tab.focused = true; }
+        let out = pick_with_titles(tabs, &mut last, &["LEETCODE".into()]);
+        assert_eq!(ids(&out), vec!["leetcode"]);
+        assert!(out[0].visible && out[0].focused);
+        assert_eq!(last[&1], "leetcode");
+    }
+
+    #[test]
+    fn missing_foreground_probe_does_not_authorize_background_capture() {
+        let tabs = vec![probe("video", Some(1), true), probe("question", Some(1), false)];
+        let out = pick_with_titles(tabs, &mut HashMap::new(), &["QUESTION".into()]);
+        assert!(!out[0].visible);
     }
 
     #[tokio::test]
-    async fn collect_returns_once_each_window_has_visible_tab() {
-        let windows = HashMap::from([("a".to_string(), 1), ("b".to_string(), 1), ("c".to_string(), 2)]);
+    async fn later_focused_reply_beats_first_visible_and_cache() {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        tx.send(("a".to_string(), true)).unwrap();
-        tx.send(("c".to_string(), true)).unwrap();
-        // "b" never reports (frozen tab); tx stays alive.
-        let started = std::time::Instant::now();
-        let got = collect_visibility(&windows, rx, std::time::Duration::from_secs(5)).await;
-        assert!(started.elapsed() < std::time::Duration::from_millis(500));
-        assert_eq!(got, HashMap::from([("a".to_string(), true), ("c".to_string(), true)]));
+        tx.send(("a".to_string(), true, false)).unwrap();
+        tx.send(("b".to_string(), true, true)).unwrap();
         drop(tx);
+        let got = collect_visibility(rx, PROBE_TIMEOUT).await;
+        let mut last = HashMap::from([(1, "a".into())]);
+        let mut b = probe("b", Some(1), got["b"].0);
+        b.focused = got["b"].1;
+        let out = pick_with_titles(vec![probe("a", Some(1), got["a"].0), b], &mut last, &[]);
+        assert_eq!(ids(&out), vec!["b"]);
     }
 
     #[tokio::test]
     async fn collect_waits_for_all_when_window_has_no_visible_tab() {
-        let windows = HashMap::from([("a".to_string(), 1), ("b".to_string(), 1)]);
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        tx.send(("a".to_string(), false)).unwrap();
-        tx.send(("b".to_string(), false)).unwrap();
+        tx.send(("a".to_string(), false, false)).unwrap();
+        tx.send(("b".to_string(), false, false)).unwrap();
         drop(tx);
-        let got = collect_visibility(&windows, rx, std::time::Duration::from_secs(5)).await;
-        assert_eq!(got, HashMap::from([("a".to_string(), false), ("b".to_string(), false)]));
+        let got = collect_visibility(rx, PROBE_TIMEOUT).await;
+        assert_eq!(got.len(), 2);
+        assert!(got.values().all(|v| *v == (false, false)));
     }
 
     #[tokio::test]
     async fn collect_stops_at_deadline() {
-        let windows = HashMap::from([("a".to_string(), 1)]);
-        let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<(String, bool)>();
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let started = std::time::Instant::now();
-        let got = collect_visibility(&windows, rx, std::time::Duration::from_millis(100)).await;
+        let got = collect_visibility(rx, std::time::Duration::from_millis(100)).await;
         let took = started.elapsed();
         assert!(took >= std::time::Duration::from_millis(100) && took < std::time::Duration::from_millis(400));
         assert!(got.is_empty());

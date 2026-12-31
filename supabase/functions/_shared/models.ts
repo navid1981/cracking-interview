@@ -5,10 +5,10 @@ export interface ModelInfo {
 }
 
 export const PRO_MODELS: ModelInfo[] = [
+  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', provider: 'Google' },
+  { id: 'claude-sonnet-5.6', name: 'Claude Sonnet 5.6', provider: 'Anthropic' },
+  { id: 'grok-4.7', name: 'Grok 4.7', provider: 'xAI' },
   { id: 'gpt-5.2-codex', name: 'GPT-5.2 Codex', provider: 'OpenAI' },
-  { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', provider: 'Anthropic' },
-  { id: 'gemini-3-flash', name: 'Gemini 3 Flash', provider: 'Google' },
-  { id: 'grok-4.3', name: 'Grok 4.3', provider: 'xAI' },
 ];
 
 export const FREE_MODEL: ModelInfo = {
@@ -39,14 +39,16 @@ export const LEGACY_FREE_MODEL: ModelInfo = {
 // Deepgram speech-to-text model for live transcription (returned by `deepgram-key`).
 export const TRANSCRIPTION_MODEL = 'nova-3';
 
-export const DEFAULT_PRO_MODEL = 'gpt-5.2-codex';
+export const DEFAULT_PRO_MODEL = 'gemini-4-hydrogen';
+
+export const PRO_ROUTING = { sort: 'latency', allow_fallbacks: true } as const;
 
 export const PRO_MODEL_IDS = PRO_MODELS.map(m => m.id);
 
 export const MODEL_MAP: Record<string, string> = {
   'gpt-5.2-codex': 'openai/gpt-5.2-codex',
-  'claude-sonnet-5': 'anthropic/claude-sonnet-5',
-  'gemini-3-flash': 'google/gemini-3-flash-preview',
-  'grok-4.3': 'x-ai/grok-4.3',
+  'claude-sonnet-5.6': 'anthropic/claude-sonnet-5.6',
+  'gemini-4-hydrogen': 'google/gemini-4-hydrogen',
+  'grok-4.7': 'x-ai/grok-4.7',
   'gemini-3.5-flash-lite': 'google/gemini-3.5-flash-lite',
 };

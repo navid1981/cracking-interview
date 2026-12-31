@@ -14,8 +14,8 @@
  */
 
 // Direct import for Supabase Dashboard deployment
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PRO_MODEL_IDS, MODEL_MAP, FREE_MODEL as FREE_MODEL_INFO, DEFAULT_PRO_MODEL } from "../_shared/models.ts";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PRO_MODEL_IDS, MODEL_MAP, FREE_MODEL as FREE_MODEL_INFO, DEFAULT_PRO_MODEL, PRO_ROUTING } from "../_shared/models.ts";
 import {
   FREE_LIFETIME_CALL_LIMIT as FREE_LIFETIME_LIMIT,
   PRO_MONTHLY_REQUEST_LIMIT as MONTHLY_REQUEST_LIMIT,
@@ -133,6 +133,8 @@ Deno.serve(async (req) => {
       const newSubscription: UserSubscription = {
         id: user.id,
         subscription_status: null,
+        subscription_start_date: null,
+        subscription_end_date: null,
         lifetime_ai_calls: 0,
       };
       return await processRequest(req, user.id, newSubscription, supabase);
@@ -157,7 +159,7 @@ async function processRequest(
   req: Request,
   userId: string,
   subscription: UserSubscription,
-  supabase: ReturnType<typeof createClient>
+  supabase: SupabaseClient
 ): Promise<Response> {
   console.log('[ai-proxy] ========== PROCESS REQUEST ==========');
   
@@ -319,9 +321,7 @@ async function processRequest(
         messages,
         max_tokens,
         stream,
-        provider: {
-          sort: 'throughput',  // Prioritize fastest provider
-        },
+        provider: isPaid ? PRO_ROUTING : { sort: 'throughput' },
       }),
       signal: controller.signal,
     });

@@ -408,10 +408,10 @@ Frontend (`src/App.tsx`):
 
 Backend:
 
-- `get_active_chrome_tabs(window_id?)` → `chrome::active_tab::get_active_tabs()`: lists page targets (`chrome::get_all_tabs()`), asks the **browser process** for each tab's window (`Browser.getWindowForTarget` on the browser connection — no attach, so frozen tabs can't stall it), then reads `document.visibilityState` of each tab in its own spawned task (1500 ms timeout; the session is always detached, even if the caller stopped waiting). It returns as soon as every window has a visible tab, so a frozen background tab doesn't add latency. Returns **one tab per Chrome window** — the visible one. Read-only: never activates/focuses/scrolls a tab.
+- `get_active_chrome_tabs(window_id?)` → `chrome::active_tab::get_active_tabs()`: groups targets with `Browser.getWindowForTarget` and collects visibility and focus reports in parallel up to a deadline. Never accept the first visible reply alone: automated Chrome may report several focused pages. On macOS, a unique on-screen Chrome window title can disambiguate those reports. Detection never activates, focuses or scrolls a tab.
   - Window with no visible tab (minimized/occluded): returns the last tab seen visible in that window (`LAST_KNOWN`), else its first tab, with `visible: false`. Failed/timed-out probes count as not visible.
-  - `window_id` given: only that window's tabs get the visibility check (pre-send re-check measured ~8 ms).
-  - Pure logic: `pick_active_per_window()` and `collect_visibility()` (unit-tested). Live check: `CDP_TEST_PORT=<port> cargo test live_active_tabs -- --ignored --nocapture`.
+  - `window_id` given: only that window's tabs get the visibility check.
+  - Selection tests cover `pick_with_titles()` and `collect_visibility()`. Live check: `CDP_TEST_PORT=<port> cargo test live_active_tabs -- --ignored --nocapture`.
 - Input Source therefore lists only the active Chrome tab of each window (plus displays and Audio). `get_chrome_tabs` (all tabs) still exists but the UI no longer uses it.
 - thumbnails/screenshots are produced through CDP WebSocket per tab
 
@@ -420,7 +420,7 @@ Backend:
 Frontend:
 
 - Pre-send re-check (see "Automatic Tab Refresh"), then — no `activate_tab`, the tab is already the visible one
-- Chrome tab with `visible === false` (window minimized/hidden, tab is only last-known or guessed) → same "Chrome window is minimized or hidden…" error as screenshot mode; nothing is sent
+- Chrome tab with `visible === false` (hidden or ambiguous) → ask the user to bring the tab forward and refresh; nothing is sent
 - `extract_tab_text(tabId)` → `TabExtraction` (`extract.js`; waits up to 300ms for the page to settle)
 - If `extraction.images` is non-empty: `get_tab_images(tabId, urls)` → temp file paths (null where unavailable)
 - If `needsTabScreenshot(extraction)` or an image failed: optional `scroll_drawing_into_view(tabId, extraction.drawn[0])`, then `capture_tab_screenshot(tabId)`
@@ -469,7 +469,7 @@ Defined in `src-tauri/src/main.rs` and used by the frontend via `invoke(...)`.
 Chrome/CDP:
 
 - `get_chrome_tabs() -> Vec<ChromeTab>` (all page tabs; not used by the UI)
-- `get_active_chrome_tabs(window_id: Option<i64>) -> Vec<ActiveTab>` — active tab per window (`ActiveTab` = `ChromeTab` + `window_id`, `visible`)
+- `get_active_chrome_tabs(window_id: Option<i64>) -> Vec<ActiveTab>` — active tab per window (`ActiveTab` = `ChromeTab` + `window_id`, `visible`, `focused`)
 - `get_cdp_status() -> String` — always returns `"🟢 Chrome Ready"` or `"🔴 Chrome Not Running"`
 - `open_chrome_cdp() -> String` — auto-detects user Chrome first, falls back to launching new window
 - `get_chrome_connection_mode() -> String` — returns `"user"` (your Chrome), `"app"` (launched by app), or `"none"`
@@ -754,13 +754,13 @@ Still Pro-only: Stealth Mode, premium models, Audio/live transcription. **Not** 
 
 **Free Tier:**
 - Gemini 3.5 Flash-Lite via OpenRouter proxy (`FREE_MODEL`)
-- BYO Gemini API key: Gemini 3.5 Flash-Lite called directly on Google's API (`BYO_MODEL`). It must be a native Gemini model ID **on the Gemini API Free tier**, so users can create a key in Google AI Studio without a billing account or credit card. Don't use 2.5 models here — Google restricts them to accounts that already used them.
+- BYO Gemini API key: Gemini 3.5 Flash-Lite called directly on Google's API (`BYO_MODEL`). Use a native Gemini model ID on the Gemini API Free tier. Actual quotas depend on the user's project.
 
 **Pro Tier:**
+- Gemini 4 Hydrogen (Google, default)
+- Claude Sonnet 5.6 (Anthropic)
+- Grok 4.7 (xAI)
 - GPT-5.2 Codex (OpenAI)
-- Claude Sonnet 5 (Anthropic)
-- Gemini 3 Flash (Google)
-- Grok 4.3 (xAI)
 
 **Audio Input (Live Transcription):**
 - Speech-to-text is Deepgram `nova-3` (`TRANSCRIPTION_MODEL`, returned by `deepgram-key`); no audio is ever sent to an LLM
@@ -772,14 +772,14 @@ Still Pro-only: Stealth Mode, premium models, Audio/live transcription. **Not** 
 **OpenRouter Model Mapping:**
 - Frontend model IDs → OpenRouter API model IDs:
   - `gpt-5.2-codex` → `openai/gpt-5.2-codex`
-  - `claude-sonnet-5` → `anthropic/claude-sonnet-5`
-  - `gemini-3-flash` → `google/gemini-3-flash-preview`
-  - `grok-4.3` → `x-ai/grok-4.3`
+  - `claude-sonnet-5.6` → `anthropic/claude-sonnet-5.6`
+  - `gemini-4-hydrogen` → `google/gemini-4-hydrogen`
+  - `grok-4.7` → `x-ai/grok-4.7`
   - `gemini-3.5-flash-lite` → `google/gemini-3.5-flash-lite` (free tier)
 
 **Model Display Names** (used in stepper info):
 - Model IDs are mapped to human-readable names via `modelConfig` state (fetched from `get-models` edge function, cached in localStorage)
-- Example: `claude-sonnet-5` → "Claude Sonnet 5"
+- Example: `claude-sonnet-5.6` → "Claude Sonnet 5.6"
 - **No hardcoded fallback**: before the first successful fetch (and with no valid cache) `modelConfig` is `null`. The UI shows "Loading models…", the Pro upgrade card omits the model list, and Solve calls `ensureModelConfig()` to fetch on demand — failing with "Could not load AI models from the server" if it can't.
 - The `getTemplateLabel(templateId)` function in `prompts.ts` maps template IDs to labels (e.g., `'algorithm-optimal'` → "Algorithm - Optimal")
 
@@ -827,15 +827,15 @@ LLM model configurations are defined server-side in a single shared file and fet
 
 ```typescript
 PRO_MODELS: ModelInfo[] = [
+  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', provider: 'Google' },
+  { id: 'claude-sonnet-5.6', name: 'Claude Sonnet 5.6', provider: 'Anthropic' },
+  { id: 'grok-4.7', name: 'Grok 4.7', provider: 'xAI' },
   { id: 'gpt-5.2-codex', name: 'GPT-5.2 Codex', provider: 'OpenAI' },
-  { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', provider: 'Anthropic' },
-  { id: 'gemini-3-flash', name: 'Gemini 3 Flash', provider: 'Google' },
-  { id: 'grok-4.3', name: 'Grok 4.3', provider: 'xAI' },
 ];
 FREE_MODEL: { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', provider: 'Google' }
-BYO_MODEL:  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', provider: 'Google' }  // native Gemini API ID, Free tier
+BYO_MODEL:  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', provider: 'Google' }
 LEGACY_FREE_MODEL: { id: 'gemini-2.5-flash', ... }  // frozen; served only to old app releases (see below)
-DEFAULT_PRO_MODEL: 'gpt-5.2-codex'
+DEFAULT_PRO_MODEL: 'gemini-4-hydrogen'
 MODEL_MAP: Maps each ID → OpenRouter format (e.g., 'gpt-5.2-codex' → 'openai/gpt-5.2-codex')
 ```
 
@@ -869,7 +869,7 @@ The app supports two AI request paths:
    - Quota enforced (`PRO_MONTHLY_REQUEST_LIMIT`/billing period for paid, `FREE_LIFETIME_CALL_LIMIT` lifetime for free)
    - Uses `query_ai_via_proxy`, `query_ai_via_proxy_with_image` commands
    - Calls Supabase Edge Function → OpenRouter
-   - Provider sorted by throughput for fastest response
+   - Pro uses latency sorting with same-model provider fallback in both `ai-proxy` and `prompt-builder`. Complimentary calls retain throughput sorting.
 
 2. **Direct API calls** (saved BYO API key, non-Pro users only; the key section in AI Models is always shown to free users)
    - No quota limits from the app
@@ -1947,8 +1947,8 @@ The refresh button for non-Audio sources includes visual feedback:
 `refreshChromeTabsQuietly()` keeps the Chrome tab list current without the spinner (the manual 🔄 `fetchTabs()` still does a full refresh including displays):
 - Runs (while Chrome is connected) on window `focus` and when the input dropdown opens — no periodic polling (`TabDropdown` `onOpen`); skipped while a solve is in progress (`isLoadingRef`) or another refresh is running
 - Re-captures thumbnails only for new tabs or tabs whose URL changed, at most once per tab+URL (`thumbnailAttemptedRef`), since background tabs often can't be screenshotted
-- Reconciles the selection with `activeTabForSelection()`: if the user switched tabs, the selection moves to its window's current active tab (`Selected: <title>`); if the window was closed, selects the default source
-- `solveWithAI()` re-resolves the active tab of the selected tab's window (`get_active_chrome_tabs({ windowId })`, 2s timeout) **before sending any text or screenshot**, switching the selection if the user changed tabs — so content, the free-tier site check and `source_url` always come from the tab on screen (important for hotkey solves while the app is unfocused). On failure it falls back to the cached selection.
+- Quiet refresh follows the selected window, while manual refresh prefers a uniquely focused Chrome window when a Chrome source is selected. Older refreshes cannot overwrite a newer selection or Solve.
+- `solveWithAI()` rechecks the selected window (`get_active_chrome_tabs({ windowId })`, 5s timeout) before capture. On disconnection, failed lookup or ambiguous visibility it stops instead of sending a cached tab or switching to a full display.
 
 #### Always on Top
 
