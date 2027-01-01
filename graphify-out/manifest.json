@@ -29,12 +29,6 @@
     "ast_hash": "1c791ccf7113c78430df8812fe6cac9e",
     "semantic_hash": "1c791ccf7113c78430df8812fe6cac9e"
   },
-  "scripts/build-windows.ps1": {
-    "mtime": 1774153744.943048,
-    "seen": 1791314020.8597782,
-    "ast_hash": "7a2c42ebb05949e073c068b869348892",
-    "semantic_hash": "7a2c42ebb05949e073c068b869348892"
-  },
   "src-tauri/Cargo.toml": {
     "mtime": 1798744402.109284,
     "seen": 1798744581.062002,
@@ -402,9 +396,9 @@
     "semantic_hash": "1d3aed177b455eed97e241a67b23debe"
   },
   "readme.txt": {
-    "mtime": 1796622812.60918,
-    "seen": 1798493677.02366,
-    "ast_hash": "49b87dfcb97e3f62d241588a8bb4348c",
+    "mtime": 1798839924.367,
+    "seen": 1798842788.9392269,
+    "ast_hash": "469aef0038eeff89ea602e302a809b08",
     "semantic_hash": ""
   },
   "docs/Certificate.pdf": {
@@ -1857,6 +1851,12 @@
     "mtime": 1798743715.4536705,
     "seen": 1798743744.7019122,
     "ast_hash": "9b79d85c68b2011d038ca3cfaeb4bab5",
+    "semantic_hash": ""
+  },
+  "scripts/build-windows-azure.ps1": {
+    "mtime": 1798842795.8404548,
+    "seen": 1798842806.840429,
+    "ast_hash": "e8060f2f4277a6b0f00b01d7c2ce1dc2",
     "semantic_hash": ""
   }
 }

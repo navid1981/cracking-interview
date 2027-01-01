@@ -201,3 +201,23 @@ After 5 seconds total silence (3s threshold + 2s countdown) — the app automati
 
 ----------
 /Applications/CrackingInterview.app/Contents/MacOS/cracking-interview
+
+---------------
+Azure:
+
+cd "$HOME\AzureSigning"
+
+Add-Type -TypeDefinition @"
+using System;
+public class SigningTest {
+    public static void Main() {
+        Console.WriteLine("Azure signing test");
+    }
+}
+"@ -OutputAssembly "SigningTest.exe" -OutputType ConsoleApplication
+
+$SignTool = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe"
+
+$Dlib = "$env:LOCALAPPDATA\Microsoft\MicrosoftArtifactSigningClientTools\Azure.CodeSigning.Dlib.dll"
+
+$Metadata = "$HOME\AzureSigning\metadata.json"
